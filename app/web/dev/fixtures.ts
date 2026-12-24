@@ -205,27 +205,27 @@ const shownChanges = (key: string, changes: MockChange[]): MockChange[] => chang
 
 // description, department, starters, steps and document are what /api/processes derives from the BPMN (server/workflow/bpmn.ts,
 // server/workflow/progress.ts planSteps from the start). The fourth process declares no department: it lands in the "Khác" group.
-const planned = (...rows: [string, string, StepState][]) => rows.map(([id, name, state]) => ({ id, name, state }))
+const planned = (...rows: [string, string, StepState, who?: string][]) => rows.map(([id, name, state, who]) => ({ id, name, state, ...(id !== 'issue' && { ...(who && { who }), review: true }) }))
 
 export const processes = [
   { id: 'xac-nhan-sinh-vien:3:1', key: 'xac-nhan-sinh-vien', name: 'Giấy xác nhận sinh viên', fields: START_FORM['xac-nhan-sinh-vien'],
   description: 'Sinh viên xin giấy xác nhận đang học để vay vốn, hoãn nghĩa vụ quân sự hoặc đi xe buýt. Hồ sơ được đối chiếu với dữ liệu Phòng Đào tạo và Phòng CTSV; giấy có mã QR để bên nhận kiểm tra.',
   department: 'Phòng Công tác sinh viên', starters: ['sinh-vien'],
-  steps: planned(['ctsvReview', 'Phòng CTSV duyệt', 'next'], ['issue', 'Cấp giấy', 'next']), document: 'Giấy xác nhận sinh viên', congKhai: null },
+  steps: planned(['ctsvReview', 'Phòng CTSV duyệt', 'next', 'Phòng Công tác sinh viên'], ['issue', 'Cấp giấy', 'next']), document: 'Giấy xác nhận sinh viên', congKhai: null },
   { id: 'duyet-de-cuong:1:2', key: 'duyet-de-cuong', name: 'Duyệt đề cương học phần', fields: START_FORM['duyet-de-cuong'],
   description: 'Giảng viên gửi đề cương học phần. Trưởng bộ môn phụ trách học phần duyệt chuyên môn, Phòng Đào tạo ban hành; phiếu ban hành có mã QR, đối chiếu được với tệp đề cương gốc.',
   department: 'Phòng Đào tạo', starters: ['giang-vien'],
-  steps: planned(['tbmReview', 'Trưởng bộ môn duyệt', 'maybe'], ['pdtReview', 'Phòng Đào tạo duyệt', 'next'], ['issue', 'Ban hành đề cương', 'next']),
+  steps: planned(['tbmReview', 'Trưởng bộ môn duyệt', 'maybe'], ['pdtReview', 'Phòng Đào tạo duyệt', 'next', 'Phòng Đào tạo'], ['issue', 'Ban hành đề cương', 'next']),
   document: 'Phiếu ban hành đề cương học phần', congKhai: null },
   { id: 'duyet-to-trinh:1:3', key: 'duyet-to-trinh', name: 'Duyệt tờ trình', fields: START_FORM['duyet-to-trinh'],
   description: 'Nhân viên gửi tờ trình chi. Cấp duyệt được chọn theo ngưỡng và định mức còn lại của đơn vị; phiếu phê duyệt có mã QR.',
   department: 'Phòng Kế hoạch - Tài chính', starters: ['nhan-vien'],
-  steps: planned(['tpReview', 'Trưởng phòng duyệt', 'maybe'], ['bgdReview', 'Ban Giám đốc duyệt', 'maybe'], ['issue', 'Cấp phiếu phê duyệt', 'next']),
+  steps: planned(['tpReview', 'Trưởng phòng duyệt', 'maybe', 'Trưởng đơn vị của bạn'], ['bgdReview', 'Ban Giám đốc duyệt', 'maybe', 'Ban Giám đốc'], ['issue', 'Cấp phiếu phê duyệt', 'next']),
   document: 'Phiếu phê duyệt', congKhai: null },
   { id: 'de-nghi-khac:1:4', key: 'de-nghi-khac', name: 'Đề nghị khác gửi Phòng Hành chính - Tổng hợp', fields: START_FORM['de-nghi-khac'],
   description: 'Đề nghị chung gửi Phòng Hành chính - Tổng hợp xem xét khi chưa có quy trình riêng; không cấp văn bản.',
   department: '', starters: ['sinh-vien', 'giang-vien', 'nhan-vien'],
-  steps: planned(['hcthReview', 'Phòng Hành chính - Tổng hợp duyệt', 'next']), document: null, congKhai: null },
+  steps: planned(['hcthReview', 'Phòng Hành chính - Tổng hợp duyệt', 'next', 'Trưởng phòng Hành chính - Tổng hợp']), document: null, congKhai: null },
 ]
 const NAME: Record<string, string> = Object.fromEntries(processes.map((p) => [p.key, p.name]))
 // /api/processes for one mock user: the BFF lists only what server/requests/catalog.ts canStart allows over the starter groups.
@@ -302,7 +302,7 @@ export function requests() {
   // The AI label is the reviewers': /api/requests never sends it to the requester.
   return rows.map(({ task = null, end, documentId, aiVerdict, aiReview, ...r }, i) => ({
     id: i + 1, owner: sv, process_instance_id: `pi-${i + 1}`, process_key: i === 4 ? 'de-nghi-khac' : 'xac-nhan-sinh-vien', created_at: ago(i * 20 + 2),
-    process: i === 4 ? NAME['de-nghi-khac'] : NAME['xac-nhan-sinh-vien'], taskId: null as string | null, escalation: null as string | null, revisions: [] as MockRevision[], running: !r.done && !task, ...r, ...(PAPER_NEWS[`pi-${i + 1}`]?.revoked && { status: 'Đã thu hồi' }),
+    process: i === 4 ? NAME['de-nghi-khac'] : NAME['xac-nhan-sinh-vien'], amount: null as number | null, taskId: null as string | null, escalation: null as string | null, revisions: [] as MockRevision[], running: !r.done && !task, ...r, ...(PAPER_NEWS[`pi-${i + 1}`]?.revoked && { status: 'Đã thu hồi' }),
     guidance: requestGuidance(r.done ? { endTime: ago(1), endActivityId: end } : {}, { initiator: sv, documentId }, task, undefined, { paper: PAPER_NEWS[`pi-${i + 1}`], holder: task && !task.assignee ? { name: i === 4 ? 'Trưởng phòng Hành chính - Tổng hợp' : 'Phòng CTSV' } : null }),
   }))
 }
@@ -395,7 +395,7 @@ export function timeline(pid: string) {
     documentId, paper: news ? { revoked: news.revoked, note: paperNote(news, {}) } : null, steps, progress: progressOf(steps), events, seals,
     // The open step has waited since the last thing that happened (the BFF reads the task's createTime).
     waitingSince: waiting, overdue: waiting !== null && Date.now() - Date.parse(waiting) >= 72 * 3600e3,
-    sent, guidance: r.guidance, resend: again ? resendOf(r.process_key, vars) : null, canWithdraw: !r.done && !p.trail.length,
+    sent, guidance: r.guidance, resend: again ? resendOf(r.process_key, vars) : null, passedOver: null, canWithdraw: !r.done && !p.trail.length,
   }
 }
 

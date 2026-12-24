@@ -6,7 +6,7 @@ import type { ApiError } from './core/api-error.ts'
 import { isDestination } from '../../server/studio/presentation.ts'
 import { dateTime, money, personName } from './core/format.ts'
 import { RUN, REFRESH, RELOAD, NAVIGATE, ROUTE, createRun } from './core/run.ts'
-import { newRows, otherRows, sharedList, whileSeen } from './core/shared-list.ts'
+import { newRows, otherRows, sharedList, untilSettled, whileSeen } from './core/shared-list.ts'
 import { knownRoute, parseRoute, routeOf, type ParsedRoute, type RouteName, type RouteParamValues, type RouteQuery, type RouteQueryValues } from './core/router.ts'
 import { accountLinks, pages, navGroups, canCreate, canReview, dailyBar, shown, pageOf, itemOf, processTitle, routeOfItem, roleLabel, tabsOf, searchItems, type HubTabs, type RoleCatalogItem } from './layout/nav.ts'
 import { createPlaces } from './layout/places.ts'
@@ -327,6 +327,10 @@ const quietly = () => {
   dues.peek()
   told.peek()
 }
+// Right after sending, the system still works on the request: the list follows until a person has it.
+watch(() => route.value.name === 'mine', (open, _, cleanup) => { if (open) cleanup(untilSettled(() => { requests.peek() }, () => requests.value.some((r) => r.running))) }, { immediate: true })
+// A new application is in the menu: its form must be there too.
+watch(() => apps.value.map((a) => a.key).sort().join(), () => { if (processes.loaded) processes.peek() })
 const newWork = computed(() => (tasks.news && ['home', 'tasks'].includes(route.value.name) ? newRows(tasks.value, tasks.news) : null))
 function showNews() {
   tasks.showNews()
@@ -449,9 +453,9 @@ const current = computed(() => itemOf(route.value))
 const user = { name: personName(me), username: me.preferred_username }
 const unit = computed(() => roleLabel(roles, roleCatalog.value))
 // A click on the item already lit does nothing: "Việc cần làm" with a task open keeps the task and what was typed into it.
-// An application's own item leads back to its first page, and the canvas to the list it was opened from (its draft is kept).
+// From one's own request the item leads to the list (a supplement half written is kept). An application's own item leads back to its first page, and the canvas to the list it was opened from (its draft is kept).
 function openItem(id: string) {
-  if (id === current.value && !['appPage', 'appCase', 'canvas', 'canvasOpen'].includes(route.value.name)) return
+  if (id === current.value && !['track', 'appPage', 'appCase', 'canvas', 'canvasOpen'].includes(route.value.name)) return
   const { name, params } = routeOfItem(id, navCtx.value)
   navigate(name, params)
 }

@@ -2,7 +2,7 @@
 <!-- The facts of the open case. A page without a case has none. What nobody has filled in yet is one line at the end. -->
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { ResolvedBlock } from '../../../../../server/studio/app.ts'
+import type { FlowField, ResolvedBlock } from '../../../../../server/studio/app.ts'
 import DeviceValue from '../../requests/device/DeviceValue.vue'
 import { usePage } from '../context.ts'
 import { isFile, showValue } from '../view.ts'
@@ -13,7 +13,9 @@ const props = defineProps<{ block: ResolvedBlock }>()
 const page = usePage()
 const row = computed(() => page.value.data.record?.row)
 const filled = computed(() => (props.block.fields ?? []).filter((f) => showValue(f.type, row.value?.values[f.id]) !== '—'))
-const missing = computed(() => (props.block.fields ?? []).filter((f) => !filled.value.includes(f)).map((f) => f.name).join(', '))
+// Of two fields where one stands in for the other, one is enough.
+const answered = (f: FlowField) => filled.value.some((g) => g.insteadOf === f.id || g.id === f.insteadOf)
+const missing = computed(() => (props.block.fields ?? []).filter((f) => !filled.value.includes(f) && !answered(f)).map((f) => f.name).join(', '))
 const long = (v: unknown) => String(v ?? '').length > 60
 const place = (type: string) => type === 'location' && !page.value.designing
 </script>

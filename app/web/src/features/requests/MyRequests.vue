@@ -11,7 +11,7 @@ import { t } from '../../core/terms.ts'
 import { nounOf, startHref, useApplications } from './applications.ts'
 import { unfinished } from './start.ts'
 import { toneOf, requestStatus } from '../../ui/status.ts'
-import { shortDateTime } from '../../core/format.ts'
+import { money, shortDateTime } from '../../core/format.ts'
 import { processTitle, type NavProcess } from '../../layout/nav.ts'
 import BlockedTab from '../documents/BlockedTab.vue'
 import { useOpenFile } from '../documents/open-file.ts'
@@ -47,7 +47,7 @@ const options = computed(() => {
   if (!chosen.value && (names.size < 2 || ![...names.keys()].some((key) => apps.value.has(key)))) return []
   if (chosen.value && !names.has(chosen.value)) names.set(chosen.value, apps.value.get(chosen.value)?.name ?? 'Đã chọn')
   const count = (key: string) => props.requests.filter((r) => r.process_key === key).length
-  return [{ value: '', label: `Tất cả (${props.requests.length})` }, ...[...names].sort((a, b) => a[1].localeCompare(b[1], 'vi')).map(([value, name]) => ({ value, label: `${name} (${count(value)})` }))]
+  return [{ value: '', label: `Mọi loại ${t('deNghi')} (${props.requests.length})` }, ...[...names].sort((a, b) => a[1].localeCompare(b[1], 'vi')).map(([value, name]) => ({ value, label: `${name} (${count(value)})` }))]
 })
 const noun = computed(() => nounOf(apps.value.get(chosen.value), t('deNghi')))
 const trackHref = (r: RequestListItem) => routeOf('track', { id: r.process_instance_id })
@@ -55,17 +55,20 @@ const trackHref = (r: RequestListItem) => routeOf('track', { id: r.process_insta
 const caseHref = (r: RequestListItem) => (apps.value.get(keyOf(r))?.open ? routeOf('appCase', { key: r.process_key, id: r.process_instance_id }, { ve: 'mine' }) : trackHref(r))
 
 const isSupplement = (r: RequestListItem) => r.guidance?.nextAction === 'supplement'
-type Tab = 'all' | 'running' | 'done'
-const tab = computed<Tab>({ get: () => (({ 'dang-xu-ly': 'running', 'da-xong': 'done' }) as Record<string, Tab>)[route.value.query.loc ?? ''] ?? 'all',
-  set: (id) => go({ loc: { all: undefined, running: 'dang-xu-ly', done: 'da-xong' }[id], trang: undefined }) })
+type Tab = 'all' | 'running' | 'approved' | 'refused' | 'other' | 'done'
+const LOC: Partial<Record<Tab, string>> = { running: 'dang-xu-ly', approved: 'da-duyet', refused: 'tu-choi', other: 'khac', done: 'da-xong' }
+const tab = computed<Tab>({ get: () => (Object.keys(LOC) as Tab[]).find((id) => LOC[id] === route.value.query.loc) ?? 'all', set: (id) => go({ loc: LOC[id], trang: undefined }) })
+// How it ended: what was withdrawn, cancelled or revoked is neither approved nor refused.
+const endOf = (r: RequestListItem): Tab => (!r.done ? 'running' : ['Đã duyệt', 'Hoàn thành'].includes(r.status) ? 'approved' : r.status === 'Từ chối' ? 'refused' : 'other')
+const isIn = (r: RequestListItem, id: Tab) => id === 'all' || (id === 'done' ? r.done : endOf(r) === id)
 const page = computed({ get: () => Number(route.value.query.trang) || 1, set: (n) => go({ trang: n > 1 ? n : undefined }) })
-const tabs = computed(() => [
-  { id: 'all' as const, label: 'Tất cả', count: mine.value.length },
-  { id: 'running' as const, label: 'Đang xử lý', count: mine.value.filter((r) => !r.done).length },
-  { id: 'done' as const, label: 'Đã xong', count: mine.value.filter((r) => r.done).length },
-])
+const LABEL: Record<Tab, string> = { all: 'Tất cả', running: 'Đang xử lý', approved: 'Đã duyệt', refused: 'Từ chối', other: 'Khác', done: 'Đã xong' }
+// "Khác" only when there is one, "Đã xong" only for an address kept from before.
+const tabs = computed(() => (Object.keys(LABEL) as Tab[]).map((id) => ({ id, label: LABEL[id], count: mine.value.filter((r) => isIn(r, id)).length }))
+  .filter((x) => !['other', 'done'].includes(x.id) || x.id === tab.value || (x.id === 'other' && x.count)))
+const NONE: Record<Tab, string> = { all: '', running: 'đang xử lý', approved: 'được duyệt', refused: 'bị từ chối', other: 'kết thúc theo cách khác', done: 'đã xong' }
 // What waits for the sender comes first.
-const rows = computed(() => mine.value.filter((r) => tab.value === 'all' || r.done === (tab.value === 'done')).sort((a, b) => Number(isSupplement(b)) - Number(isSupplement(a))))
+const rows = computed(() => mine.value.filter((r) => isIn(r, tab.value)).sort((a, b) => Number(isSupplement(b)) - Number(isSupplement(a))))
 // One sentence, only when the state does not say it all: what somebody wrote, or what went wrong.
 const LEAD: Record<string, string> = { 'Từ chối': 'Lý do' }
 const note = (r: RequestListItem): string => r.guidance?.problem || r.guidance?.holder?.instead ? r.guidance.summary : r.comment ? `${isSupplement(r) ? 'Cần bổ sung' : LEAD[r.status] ?? 'Ý kiến'}: ${r.comment}` : ''
@@ -105,8 +108,8 @@ async function openPaper(id: string) {
       </UiEmpty>
     </UiPanel>
     <UiPanel v-else-if="loaded" flush>
-      <UiTable v-model:page="page" :columns="[]" :rows="rows" row-key="process_instance_id" :search="(r) => [r.title, r.process, r.status, requestStatus(r)]" search-label="Tìm theo tên, trạng thái…"
-        :empty="tab === 'all' ? `Bạn chưa gửi ${noun} nào.` : `Không có ${noun} nào ${tab === 'done' ? 'đã xong' : 'đang xử lý'}.`">
+      <UiTable v-model:page="page" :columns="[]" :rows="rows" row-key="process_instance_id" :search="(r) => [r.title, r.process, r.status, requestStatus(r), r.amount && money(r.amount)]" search-label="Tìm theo tên, trạng thái…"
+        :empty="tab === 'all' ? `Bạn chưa gửi ${noun} nào.` : `Không có ${noun} nào ${NONE[tab]}.`">
         <template #toolbar>
           <UiSelect v-if="options.length" id="mine-app" class="w-full sm:w-64" aria-label="Lọc theo ứng dụng" :model-value="chosen" :options="options" @update:model-value="(v: string) => go({ 'quy-trinh': v, trang: undefined })" />
           <UiFilterTabs id="mine" v-model="tab" :label="`Lọc ${t('deNghi')}`" :items="tabs" />
@@ -116,7 +119,7 @@ async function openPaper(id: string) {
             <UiRow v-for="r in shown" :key="r.process_instance_id">
               <template #title><a :id="`case-${r.process_instance_id}`" :href="caseHref(r)" class="min-w-0 py-0.5 font-semibold text-charcoal wrap-anywhere hover:text-blue hover:underline">{{ r.title || r.process }}</a></template>
               <template #status><UiBadge :tone="toneOf('request', r)">{{ requestStatus(r) }}</UiBadge></template>
-              <template #meta><template v-if="r.process && r.process !== r.title">{{ r.process }} · </template>gửi <time class="tabular-nums" :datetime="r.created_at">{{ shortDateTime(r.created_at) }}</time></template>
+              <template #meta><template v-if="r.process && r.process !== r.title">{{ r.process }} · </template><template v-if="r.amount">{{ money(r.amount) }} · </template>gửi <time class="tabular-nums" :datetime="r.created_at">{{ shortDateTime(r.created_at) }}</time></template>
               <p v-if="note(r)" class="mt-1 line-clamp-2 max-w-prose text-body text-charcoal wrap-anywhere">{{ note(r) }}</p>
               <p v-if="r.escalation && !r.guidance?.holder?.instead" class="mt-1 text-small text-amber">Tự động chuyển cấp: {{ r.escalation }}</p>
               <UiAlert v-if="paper?.id === r.process_instance_id" tone="error" class="mt-2">Chưa mở được {{ t('vanBan') }}: {{ paper.problem }}</UiAlert>

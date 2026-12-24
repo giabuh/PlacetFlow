@@ -39,6 +39,12 @@ test('the page of a case shows its photos and signature by name', async (t) => {
   assert.equal(gone.length, 3)
 })
 
+test('a supplier from the list, or the name of one who is not in it: the other is not said to be missing', async (t) => {
+  const fields = [{ id: 'sign', name: 'Nhà cung cấp', type: 'string', required: false }, { id: 'title', name: 'Tên nhà cung cấp', type: 'string', required: false, insteadOf: 'sign' }]
+  assert.doesNotMatch((await show(t, { fields: [fields[0]!, { ...fields[1]!, id: 'khac' }] })).view.text, /Chưa có/)
+  assert.doesNotMatch((await show(t, { fields: [{ ...fields[0]!, id: 'mst' }, { ...fields[1]!, insteadOf: 'mst' }] })).view.text, /Chưa có/)
+})
+
 test('a photo that does not load says so and can be tried again', async (t) => {
   let down = true
   const { view, images } = await show(t, { fields: [FIELDS[3]!] }, { file: async () => { if (down) throw new Error('mạng'); return new Blob(['x']) } })

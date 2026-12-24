@@ -7,7 +7,7 @@ import { UNSAFE_LITERAL, KEY, isLedgerUnit } from '../builder/spec.ts'
 import { ADMIN_ROLE } from '../workflow/ownership.ts'
 import { ISSUE, deriveKey } from './model.ts'
 import { DEVICE_KINDS } from '../workflow/bpmn.ts'
-import { keyColumn, fieldFitsKey, columnFitsKey } from './lookup-key.ts'
+import { keyColumn, fieldFitsKey, columnFitsKey, mayStayEmpty } from './lookup-key.ts'
 import { labelCtx, tableLabel } from './structure.ts'
 import { isChoiceOutput, valueOfCell, valueLabel, approverEligible, hasCatchAll } from './output-values.ts'
 import { labelsOf, nodeLabel, kindTitle, sourceLabel, rowWord, UNNAMED_FIELD } from './labels.ts'
@@ -67,7 +67,7 @@ export function ruleFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): CanvasFin
     const src = columnOf(l.from, earlier(l))
     return !!src && fromSender(src)
   }
-  const fromOk = (l: CanvasLookup): boolean => l.from === 'initiator' || fields.some((f) => f.id === l.from && f.required && f.type !== 'file') || !!columnOf(l.from, earlier(l))
+  const fromOk = (l: CanvasLookup): boolean => l.from === 'initiator' || fields.some((f) => f.id === l.from && (f.required || mayStayEmpty(l.column)) && f.type !== 'file') || !!columnOf(l.from, earlier(l))
 
   // A chain from a lookup whose source is unresolved cannot be checked until it is mapped.
   const viaUnresolved = (l: CanvasLookup, seen = new Set<CanvasLookup>()): boolean => {
@@ -277,7 +277,7 @@ export function ruleFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): CanvasFin
   rule(() => {
     for (const f of fields) {
       if (f.meaning === 'deadline' && f.type !== 'date') add('field-meaning-type', `Mục "${fieldName(f)}" phải là một ngày để mang ý nghĩa "${MEANING_LABEL.deadline}"`, { ...atStart, field: f.id })
-      if (f.meaning === 'wording' && f.type !== 'string') add('field-meaning-type', `Mục "${fieldName(f)}" phải là chữ để mang ý nghĩa "${MEANING_LABEL.wording}"`, { ...atStart, field: f.id })
+      if ((f.meaning === 'wording' || f.meaning === 'vendorName') && f.type !== 'string') add('field-meaning-type', `Mục "${fieldName(f)}" phải là chữ để mang ý nghĩa "${MEANING_LABEL[f.meaning]}"`, { ...atStart, field: f.id })
     }
   })
   rule(() => {

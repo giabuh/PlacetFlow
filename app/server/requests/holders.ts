@@ -22,6 +22,17 @@ const FROM_CASE = /^\$\{\s*(\w+)\s*\}$/
 const groupsOf = (offered: string, vars: Record<string, unknown>, canRead: (id: string) => boolean): string[] =>
   offered.split(',').flatMap((g) => { const from = FROM_CASE.exec(g.trim())?.[1]; return from ? canRead(from) ? String(vars[from] ?? '').split(',') : [] : [g] }).map((g) => g.trim()).filter(Boolean)
 
+// Who will be asked at a step, for somebody about to send: the groups by name, or the head of their own unit when the step takes its group
+// from their row of the staff list. Undefined when it depends on something else they fill in, or a name is missing.
+export function willAsk(doc: Document, step: string, lookups: { name: string; from: string }[], roles: Map<string, string | null>, ownHead: string): { who?: string; review: boolean } {
+  const { offered, review } = stepIn(doc, step)
+  const names = offered.split(',').map((g) => g.trim()).filter(Boolean).map((g) => {
+    const from = FROM_CASE.exec(g)?.[1]
+    return from ? lookups.some((l) => l.from === 'initiator' && from.startsWith(`${l.name}_`)) ? ownHead : undefined : roles.get(g)
+  })
+  return { ...(names.length && names.every(Boolean) && { who: names.join(' hoặc ') }), review }
+}
+
 // at: null when the time of this hand-over is not known (the log keeps the first time a person got a task).
 export type StandIn = { username: string; name: string; at: string | null }
 // The person a leader handed each of these tasks to, as long as the engine still offers it to them.
