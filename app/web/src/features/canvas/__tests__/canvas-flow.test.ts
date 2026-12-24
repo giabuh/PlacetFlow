@@ -2646,7 +2646,7 @@ test('an application in use stops taking requests from the menu of the editor, a
   assert.match(screen.text(), /Mất kết nối/, 'a refusal stays in the window')
   await screen.confirm()
   assert.ok(!screen.dialogOpen())
-  assert.match(screen.text(), /Đã ngừng nhận hồ sơ mới/)
+  assert.match(screen.text(), /Đã ngừng nhận · Chưa có thay đổi/)
   await screen.more('resume')
   assert.doesNotMatch(screen.text(), /Đã ngừng nhận/)
   assert.ok((await screen.menu()).includes('stop'))

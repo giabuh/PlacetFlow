@@ -848,17 +848,18 @@ function zipStore(files: { name: string; data: string }[]): Uint8Array {
 }
 
 // Fixed numbers with one ⚠ of each kind the card can show (a unit with no head, people with no unit, a role nobody holds).
+// ?nhomTrong=<ma>: nobody is in that group either.
 function readiness() {
-  const roles = B.catalog().roles
+  const roles = B.catalog().roles, none = roles.filter((r) => r.ma === params.get('nhomTrong')).map(({ ma, ten }) => ({ ma, ten }))
   return {
-    units: 5, unitsWithoutHead: [{ ma: 'kho', ten: 'Kho' }], usersWithoutUnit: 2, rolesWithoutHolder: [{ ma: 'thu-quy', ten: 'Thủ quỹ' }],
+    units: 5, unitsWithoutHead: [{ ma: 'kho', ten: 'Kho' }], usersWithoutUnit: 2, rolesWithoutHolder: [{ ma: 'thu-quy', ten: 'Thủ quỹ' }, ...none],
     myGroups: roles.filter((r) => r.ma !== 'quan-tri-quy-trinh' && user.realm_access.roles.includes(r.ma)).map((r) => r.ma),
     canManageOrg: user.realm_access.roles.includes('quan-tri-he-thong'),
   }
 }
-// The same organization as readiness(), as the check reads it. ?nhomTrong=<ma>: nobody is in that group.
+// The same organization as readiness(), as the check reads it.
 function organization() {
-  const { units, unitsWithoutHead, usersWithoutUnit, rolesWithoutHolder } = readiness(), roles = B.catalog().roles, empty = new Set([...rolesWithoutHolder.map((r) => r.ma), params.get('nhomTrong')])
+  const { units, unitsWithoutHead, usersWithoutUnit, rolesWithoutHolder } = readiness(), roles = B.catalog().roles, empty = new Set(rolesWithoutHolder.map((r) => r.ma))
   return { roles, holders: Object.fromEntries(roles.map((r) => [r.ma, empty.has(r.ma) ? 0 : 1])), usersWithoutUnit,
     units: [...unitsWithoutHead.map((u) => ({ ...u, head: null })), ...Array.from({ length: units - unitsWithoutHead.length }, (_, i) => ({ ma: `dv${i}`, ten: `Đơn vị ${i}`, head: 'ban-giam-doc' }))] }
 }

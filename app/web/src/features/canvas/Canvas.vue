@@ -373,7 +373,7 @@ const overlay = computed((): BoardOverlay | null => {
   if (pathMark.value) return { mode: 'path', path: pathMark.value.path }
   return null
 })
-const draftStatus = computed(() => [release.value?.stopped && `Đã ngừng nhận ${t('hoSo')} mới`, saveStatus.value].filter(Boolean).join(' · '))
+const draftStatus = computed(() => [release.value?.stopped && 'Đã ngừng nhận', saveStatus.value].filter(Boolean).join(' · '))
 const saveStatus = computed(() => (saveFailed.value ? 'Chưa lưu được bản nháp' : app.row.value ? (app.dirty.value ? 'Chưa lưu' : unchanged.value ? 'Chưa có thay đổi' : app.savedAt.value ? `Đã lưu lúc ${clock(app.savedAt.value)}` : 'Đã lưu') : unchanged.value ? 'Chưa có thay đổi' : savedAt.value ? `Đã lưu trên máy này lúc ${savedAt.value}` : ''))
 const clock = (at: number | string) => new Date(at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
 // The start screen offers these itself.
@@ -1295,7 +1295,7 @@ const openNewer = () => run('Đang mở…', async () => {
         </aside>
       </div>
       <!-- The dry-run docks as a column beside the steps or the board; v-show keeps its run under the inspector of the board. -->
-      <aside v-if="side === 'try'" v-show="view !== 'flow' || !panelOpen" aria-label="Chạy thử" class="flex w-inspector shrink-0 flex-col border-l border-ash bg-canvas">
+      <aside v-if="side === 'try'" v-show="view !== 'flow' || !panelOpen" aria-label="Chạy thử" class="flex w-inspector shrink-0 dock:w-112 flex-col border-l border-ash bg-canvas">
         <TryPanel :graph="graph" :base-version="baseVersion" :catalog="catalog" :error-count="flowErrors.length" :ask="askTry" :test-plugin="testPlugin" :ask-batch="askBatch" @play="onPlay" @coverage="onCoverage" @focus-edge="showWay($event)" />
         <div class="shrink-0 border-t border-ash px-4 py-2"><UiButton id="c-try-close" variant="quiet" @click="setMode(null)">Đóng chạy thử</UiButton></div>
       </aside>
