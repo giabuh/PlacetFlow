@@ -5,6 +5,7 @@
 import { computed } from 'vue'
 import type { HoiDapSimilarResponse, TaskImpactResponse } from '../../../../server/ekg/types.ts'
 import type { RevisionEntry } from '../../../../server/requests/types.ts'
+import type { UnitRegisters as Registers } from '../../../../server/registers/routes.ts'
 import type { LinkedBlock } from '../../../../server/sources/types.ts'
 import type { GoiYGia } from '../../../../server/tro-ly/types.ts'
 import { date, dateTime, money } from '../../core/format.ts'
@@ -20,8 +21,9 @@ import MiniGraph from '../ekg/MiniGraph.vue'
 import { groupFactors } from '../ekg/impact.ts'
 import { assistantHere, openAssistant } from '../tro-ly/ask.ts'
 import GiaDiem from '../tro-ly/GiaDiem.vue'
+import UnitRegisters from './UnitRegisters.vue'
 
-const props = defineProps<{ linked: LinkedBlock[]; similar: HoiDapSimilarResponse | null; revisions: RevisionEntry[]; lastComment?: unknown; impact: TaskImpactResponse | null; rest: TaskImpactResponse['factors']; noun: string; ask?: boolean }>()
+const props = defineProps<{ linked: LinkedBlock[]; registers?: Registers | null; similar: HoiDapSimilarResponse | null; revisions: RevisionEntry[]; lastComment?: unknown; impact: TaskImpactResponse | null; rest: TaskImpactResponse['factors']; noun: string; ask?: boolean }>()
 const SIMILAR_TONE: Record<string, Tone> = { approved: 'good', rejected: 'bad', pending: 'wait', returned: 'wait', other: 'neutral' }
 // Only a search by meaning is shown, as the assistant's page facts expect.
 const near = computed(() => (props.similar?.search === 'semantic' ? props.similar.items ?? [] : []))
@@ -32,7 +34,7 @@ const asOf = computed(() => `Số liệu lúc hệ thống kiểm tra ${props.no
 </script>
 
 <template>
-  <UiPanel v-if="linked.length" title="Dữ liệu đối chiếu">
+  <UiPanel v-if="linked.length || registers" title="Dữ liệu đối chiếu">
     <p v-if="linked.some((c) => c.found)" id="so-lieu-luc" class="mb-2 text-small text-fog">{{ asOf }}</p>
     <div v-for="c in linked" :id="`doi-chieu-${c.name}`" :key="c.name">
       <UiDisclosure v-if="c.found && c.fields?.length" :summary="`${c.source} · ${c.department}`">
@@ -48,6 +50,7 @@ const asOf = computed(() => `Số liệu lúc hệ thống kiểm tra ${props.no
         <UiBadge :tone="toneOf('lookup', c.found)">{{ c.found ? 'Chưa chọn cột nào để hiện' : 'Không tìm thấy' }}</UiBadge>
       </div>
     </div>
+    <UnitRegisters v-if="registers" :class="linked.length && 'mt-1.5'" :found="registers" />
   </UiPanel>
 
   <UiDisclosure v-if="near.length" id="mo-gan-giong" framed :summary="`${capitalize(noun)} tương tự (${near.length})`">

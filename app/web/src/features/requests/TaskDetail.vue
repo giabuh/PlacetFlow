@@ -38,7 +38,6 @@ import { reviewOf } from './review-points.ts'
 import SendNotice from './SendNotice.vue'
 import { givenValues } from './step-answers.ts'
 import StepNotes from './StepNotes.vue'
-import UnitRegisters from './UnitRegisters.vue'
 import { caseTitleOf, type TaskDetailView } from './task-view.ts'
 import { useCaseData } from './use-case-data.ts'
 import { useStepAnswers } from './use-step-answers.ts'
@@ -76,7 +75,7 @@ const isSupplement = computed(() => !isReview.value && !isStaff.value)
 const confirmation = computed(() => isLienThong(props.task))
 const inline = computed(() => !!props.presentation)
 
-const { proposal, proposalError, proposalLoading, impact, impactError, impactLoading, similar, daXem } = useCaseData({ task: () => props.task, mode: () => mode.value, given: () => props.impact, callApi: props.callApi })
+const { proposal, proposalError, proposalLoading, impact, impactError, impactLoading, similar, registers, daXem } = useCaseData({ task: () => props.task, mode: () => mode.value, given: () => props.impact, callApi: props.callApi })
 const rule = computed(() => ruleVerdict(props.task.rule))
 const review = computed(() => reviewOf({ rule: rule.value, impact: impact.value, ai: props.task.ai, changes: props.task.changes, reply: props.task.revisions?.at(-1)?.reply, revisedAt: props.task.revisions?.at(-1)?.at, approvedAt: props.task.approvedAt, escalation: props.task.escalation, issueError: props.task.issueError, empty: props.task.empty }))
 
@@ -216,7 +215,7 @@ const split = computed(() => hasFacts.value && isReview.value)
 const formFirst = computed(() => props.factsLast || (isStaff.value && !props.record))
 // Beside an open case stand its steps, so what to check against follows in the same column there.
 const wide = computed(() => hasAside.value && !inline.value && !props.record)
-const hasAside = computed(() => !isSupplement.value && !confirmation.value && !!(props.task.linked?.length || impact.value || similar.value || props.task.revisions?.length || props.task.lastComment))
+const hasAside = computed(() => !isSupplement.value && !confirmation.value && !!(props.task.linked?.length || registers.value || impact.value || similar.value || props.task.revisions?.length || props.task.lastComment))
 const question = computed(() => (isSupplement.value && !props.inRequest && props.task.lastComment ? String(props.task.lastComment) : ''))
 </script>
 
@@ -235,8 +234,6 @@ const question = computed(() => (isSupplement.value && !props.inRequest && props
 
         <CaseFacts v-if="hasFacts" :class="formFirst && 'order-last'" :task="task.id" :title="task.page?.context || (isStaff ? `Nội dung ${noun}` : `Nội dung ${t('deNghi')}`)" :details="task.details ?? []" :empty="task.empty" :changes="task.changes" :staff-data="task.staffData" :layout="task.page?.layout" :call-api="props.callApi" />
         <ReviewPoints v-if="split" part="later" :review="review" />
-
-        <UnitRegisters v-if="isReview && !confirmation && !task.ownRequest" :task="task.id" :call-api="props.callApi" />
 
         <UiPanel v-if="pageForm.length" :data-palette="task.page?.layout?.palette" :title="isSupplement ? 'Nội dung cần bổ sung' : task.page?.heading || 'Bạn cần điền'">
           <div class="flex flex-col gap-4">
@@ -259,7 +256,7 @@ const question = computed(() => (isSupplement.value && !props.inRequest && props
         <SendNotice v-if="!bar?.isOpen" :class="formFirst && 'order-last'" :problem="problem" :unsure="unsure" :busy="!!busy" @check="checkSent" />
       </div>
       <aside v-if="hasAside" id="case-aside" class="flex min-w-0 flex-col gap-4" aria-label="Để đối chiếu">
-        <CaseEvidence :linked="task.linked ?? []" :similar="similar" :revisions="task.revisions ?? []" :last-comment="task.lastComment" :impact="impact" :rest="review.rest" :noun="noun" :ask="presentation !== 'dialog'" />
+        <CaseEvidence :linked="task.linked ?? []" :registers="registers" :similar="similar" :revisions="task.revisions ?? []" :last-comment="task.lastComment" :impact="impact" :rest="review.rest" :noun="noun" :ask="presentation !== 'dialog'" />
       </aside>
     </div>
     <CaseEvidence v-if="isSupplement && !inRequest && task.revisions?.length" :linked="[]" :similar="null" :revisions="task.revisions" :impact="null" :rest="[]" :noun="noun" />
