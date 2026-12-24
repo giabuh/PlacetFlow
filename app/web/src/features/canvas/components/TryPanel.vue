@@ -52,6 +52,7 @@ const generated = shallowRef<{ scenarios: Scenario[]; uncovered: UncoveredEdge[]
 const scenarios = shallowRef<Scenario[]>([])
 const status = reactive<Record<string, ScenarioStatus>>({}) // scenario id -> { tone, text, tip }
 const passed = reactive<Record<string, RunWord[]>>({}) // scenario id -> its way, step by step
+const cases = ref<HTMLElement | null>(null)
 const coverage = shallowRef<TryCoverage | null>(null) // { ran, odd: to look at again, gaps: [{ edge, text, reason }] }
 const failure = ref('')
 const findings = ref<string[]>([])
@@ -227,6 +228,7 @@ async function runAll() {
     const byHandN = byHand.value.length
     const own = auto.value.length - list.length
     const skipped = [byHandN && `${byHandN} cần điền tay nên bỏ qua`, own && `${own} tra ${t('hoSo')} thật nên chạy riêng`].filter(Boolean).join('; ')
+    cases.value?.scrollTo?.({ top: 0 }) // what came out stands above the cases
     emit('coverage', {
       uncovered: gaps.map((g) => g.edge),
       note: `Đã thử ${list.length}/${scenarios.value.length} trường hợp${skipped ? ` (${skipped})` : ''}. Bấm “Chạy” ở một trường hợp để xem lại trên sơ đồ.`,
@@ -331,8 +333,11 @@ async function readReal(name: string) {
         {{ failure }}
         <ul v-if="findings.length" class="list-disc pl-5"><li v-for="(m, i) in findings" :key="i">{{ m }}</li></ul>
       </UiAlert>
-      <section v-if="coverage" id="try-coverage" aria-live="polite" class="flex max-h-40 flex-col gap-2 overflow-auto rounded-card border p-3 text-small" :class="coverage.odd || coverage.gaps.length ? 'border-amber-tint bg-amber-tint' : 'border-green-tint bg-green-tint'">
-        <p class="text-body font-semibold">{{ coverage.odd ? `Đã thử ${coverage.ran} trường hợp: ${coverage.ran - coverage.odd} đúng như mong đợi, ${coverage.odd} cần xem lại.` : `Đã thử ${coverage.ran} trường hợp: đúng như mong đợi.` }}</p>
+    </header>
+
+    <div ref="cases" class="flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-4 py-3">
+      <section v-if="coverage" id="try-coverage" aria-live="polite" class="flex shrink-0 flex-col gap-2 rounded-card border p-3 text-small" :class="coverage.odd || coverage.gaps.length ? 'border-amber-tint bg-amber-tint' : 'border-green-tint bg-green-tint'">
+        <p class="text-body font-semibold">{{ coverage.odd ? `Đã thử ${coverage.ran} trường hợp: ${coverage.ran - coverage.odd} đi đúng các bước bạn đặt, ${coverage.odd} cần xem lại.` : `Đã thử ${coverage.ran} trường hợp: tất cả đi đúng các bước bạn đặt.` }}</p>
         <p>{{ coverage.gaps.length ? `Còn ${coverage.gaps.length} đường chưa được thử:` : 'Mọi đường các bước dẫn tới đều đã được thử.' }}</p>
         <ul v-if="coverage.gaps.length" class="flex flex-col gap-1">
           <li v-for="(g, i) in coverage.gaps" :key="g.edge">
@@ -340,9 +345,6 @@ async function readReal(name: string) {
           </li>
         </ul>
       </section>
-    </header>
-
-    <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-4 py-3">
       <template v-for="grp in [{ id: 'auto', title: 'Đã điền sẵn giá trị', list: auto, run: 'Chạy', hand: false }, { id: 'hand', title: 'Cần bạn điền giá trị', list: byHand, run: 'Điền giá trị', hand: true }]" :key="grp.id">
         <section v-if="grp.list.length" :aria-label="grp.title" class="flex flex-col gap-2">
           <h4 class="text-small font-semibold text-slate">{{ `${grp.title} (${grp.list.length})` }}</h4>
@@ -367,12 +369,11 @@ async function readReal(name: string) {
           </article>
         </section>
       </template>
+      <footer class="flex shrink-0 flex-col gap-1 text-small text-fog">
+        <p v-if="graph.nodes.some((n) => n.kind === 'screening')">Bước nhận xét không chạy thật khi chạy thử, kết quả là giả lập</p>
+        <p>{{ `Không dùng ${t('hoSo')} thật của người khác` }}</p>
+      </footer>
     </div>
-
-    <footer class="flex shrink-0 flex-col gap-1 border-t border-ash px-4 py-2 text-small text-fog">
-      <p v-if="graph.nodes.some((n) => n.kind === 'screening')">Bước nhận xét không chạy thật khi chạy thử, kết quả là giả lập</p>
-      <p>{{ `Không dùng ${t('hoSo')} thật của người khác` }}</p>
-    </footer>
 
     <TryInspector v-if="inspector && inspected" :graph="inspected.asked" :answer="inspected.answer" :busy="trying" :failure="failure"
       @close="inspector = false; failure = ''" @replay="revisit" @send="revisit($event, 'send')" />

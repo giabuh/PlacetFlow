@@ -18,7 +18,7 @@ defineEmits(['path', 'all'])
     <p class="flex flex-wrap items-center gap-x-2">
       <strong class="font-semibold">{{ text }}</strong>
       <span class="text-fog">{{ `· ${steps} bước` }}</span>
-      <span v-if="ok !== null" class="inline-flex items-center gap-1 font-semibold" :class="ok ? 'text-green' : 'text-red-deep'"><UiIcon :name="ok ? 'check' : 'x'" class="size-4" />{{ ok ? 'đúng như mong đợi' : 'khác mong đợi' }}</span>
+      <span v-if="ok !== null" class="inline-flex items-center gap-1 font-semibold" :class="ok ? 'text-green' : 'text-red-deep'"><UiIcon :name="ok ? 'check' : 'x'" class="size-4" />{{ ok ? 'đi đúng các bước bạn đặt' : 'khác các bước bạn đặt' }}</span>
     </p>
     <div class="flex flex-wrap gap-2">
       <UiButton id="run-view-path" size="sm" @click="$emit('path')">Xem cả đường đi</UiButton>

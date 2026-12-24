@@ -85,7 +85,7 @@ test('Chạy sends that scenario once, says how it ended and who did each step, 
 test('a different path is told apart and says where; an unexpected stop reads Dừng', async () => {
   const wrong = await mount({ answer: WRONG })
   await wrong.page.click(`try-run-${first.id}`)
-  assert.ok(wrong.page.text.includes('Khác mong đợi'))
+  assert.ok(wrong.page.text.includes('Khác các bước bạn đặt'))
   assert.equal(plays(wrong.events).at(-1)![1]!.ok, false)
   const stop = await mount({ answer: { ...WRONG, outcome: 'stopped', stoppedAt: { node: graph.nodes[0].id, message: 'Cổng chưa nối' } } })
   await stop.page.click(`try-run-${first.id}`)
@@ -105,6 +105,7 @@ test('a refusal that ends approved is never counted as expected, though the way 
 test('Chạy hết sends one batch without own record or keys, then marks what was not walked', async () => {
   const { page, batches, calls, events } = await mount()
   await page.click('try-all')
+  assert.match(page.text, /đi đúng các bước bạn đặt/)
   assert.equal(batches.length, 1)
   assert.equal(calls.length, 0)
   assert.equal(batches[0].runs.length, auto.length)
