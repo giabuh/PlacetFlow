@@ -9,6 +9,7 @@ import type { CanvasField, CanvasGraph } from '../../server/canvas/types.ts'
 import type { HandledRequestItem, ProcessCatalogItem, RequestListItem, RequestTimelineResponse, TaskDetailResponse, TaskSummary } from '../../server/requests/types.ts'
 import { requestGuidance } from '../../server/requests/assistance.ts'
 import { whoDecides } from '../../server/requests/level-up.ts'
+import type { Holder } from '../../server/requests/holder.ts'
 import { flowOf, resolveApp, type ResolvedBlock } from '../../server/studio/app.ts'
 import { applicationTemplates } from '../../server/studio/templates.ts'
 import { defaultWorkspace, views, type Block, type Workspace } from '../../server/studio/workspace.ts'
@@ -139,11 +140,17 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
   const takenBack = (c: Case) => c.outcome === 'withdrawn' ? [{ at: iso(c.since), text: 'Rút lại đề nghị' }] : []
   const varsOf = (a: App, c: Case) => ({ initiator: me, approvalTrail: JSON.stringify(a.flow.steps.slice(0, c.step).filter((s) => s.kind === 'review').map((s) => ({ step: s.name, decision: 'duyet' }))) })
   const endingOf = (a: App, c: Case) => c.outcome === 'open' ? null : endWord({ approved: 'end-approved', rejected: 'end-rejected', cancelled: null, withdrawn: null }[c.outcome], varsOf(a, c), c.outcome === 'withdrawn' ? WITHDRAWN : null)
+  // As the server: every third open case stands with somebody else than its group, and only its sender and a manager read with whom.
+  const holderOf = (a: App, c: Case): Holder | null => {
+    if (c.outcome !== 'open') return null
+    const work = a.flow.steps[c.step]!.kind === 'review' ? {} : { work: true as const }, group = c.step % 2 ? 'Trưởng phòng Vận hành' : 'Tổ Vận hành'
+    return a.cases.indexOf(c) % 6 !== 3 ? { name: group, ...work } : c.by === me || manager ? { name: 'Ban Giám đốc', instead: group, ...work } : null
+  }
   const rowOf = (a: App, c: Case): RecordRow => {
     const step = c.outcome === 'open' ? a.flow.steps[c.step]! : null
     const names = new Map([...a.start, ...a.flow.steps.flatMap((s) => a.inputs(s.id))].map((f) => [f.id, f]))
     const shown = Object.fromEntries(Object.entries(c.values).map(([id, v]) => [id, names.get(id)?.values?.find((x) => x.id === v)?.name ?? v]))
-    return { id: c.id, title: c.title, step: step && { id: step.id, name: step.name }, outcome: c.outcome, ending: endingOf(a, c), startedAt: iso(c.at), since: step ? iso(c.since) : null, endedAt: step ? null : iso(c.since),
+    return { id: c.id, title: c.title, step: step && { id: step.id, name: step.name }, holder: holderOf(a, c), outcome: c.outcome, ending: endingOf(a, c), startedAt: iso(c.at), since: step ? iso(c.since) : null, endedAt: step ? null : iso(c.since),
       mine: c.by === me, taskId: mayDo(a, c) ? `wt-${c.id}-${c.step}` : null, values: { title: c.title, ...shown } }
   }
   const summary = (a: App): WorkspaceSummary => ({ key: a.id, name: a.app.name, subject: a.app.subject, create: a.app.create, palette: a.w.palette, waiting: a.cases.filter((c) => mayDo(a, c)).length, canStart: maySend(a), manage: a.fresh || manager })
@@ -198,7 +205,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
   const resend = (a: App, c: Case) => { const once = entered(a, c).filter((f) => f.type === 'signature' || f.type === 'location')
     return { definition: a.item.id, again: once.map((f) => f.name), fields: a.start.map((f) => { const { id, name, type, device } = formField(f) as { id: string; name: string; type: string; device?: 'photo' }; return { id, name, type, ...(device && { device }) } }),
       values: { title: c.title, ...Object.fromEntries(entered(a, c).filter((f) => !once.includes(f)).map((f) => [f.id, String(c.values[f.id])])) } } }
-  const guidanceOf = (a: App, c: Case) => requestGuidance(c.outcome === 'open' ? {} : { endTime: iso(c.since), endActivityId: { approved: 'end-approved', rejected: 'end-rejected', cancelled: null, withdrawn: null }[c.outcome], deleteReason: c.outcome === 'withdrawn' ? WITHDRAWN : null }, varsOf(a, c), null, { hoSo: a.app.subject, deNghi: a.app.subject }, { hasIssue: false })
+  const guidanceOf = (a: App, c: Case) => requestGuidance(c.outcome === 'open' ? {} : { endTime: iso(c.since), endActivityId: { approved: 'end-approved', rejected: 'end-rejected', cancelled: null, withdrawn: null }[c.outcome], deleteReason: c.outcome === 'withdrawn' ? WITHDRAWN : null }, varsOf(a, c), null, { hoSo: a.app.subject, deNghi: a.app.subject }, { hasIssue: false, holder: holderOf(a, c) })
   function timeline(id: string): RequestTimelineResponse {
     const { a, c } = caseOf(id)!
     const state = (i: number) => i < c.step ? 'done' : c.outcome !== 'open' ? 'skipped' : i === c.step ? 'current' : 'next'
@@ -216,7 +223,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
     handled: (): HandledRequestItem[] => apps.flatMap((a) => a.cases.filter((c) => c.past.some((p) => p.by === me)).map((c) => {
       const k = c.past.findLastIndex((p) => p.by === me)
       return { processInstanceId: c.id, process: a.app.name, title: c.title, decision: a.flow.steps[k]?.kind === 'review' ? c.outcome === 'rejected' && k === c.past.length - 1 ? 'tu-choi' : 'duyet' : null, decidedAt: iso(c.past[k]!.at),
-        waitingFor: c.outcome === 'open' ? a.flow.steps[c.step]!.name : null, ending: endingOf(a, c), endedAt: c.outcome === 'open' ? null : iso(c.since), escalation: null, issueError: null, href: `#/ung-dung/${a.id}/ho-so/${c.id}` }
+        waitingFor: c.outcome === 'open' ? a.flow.steps[c.step]!.name : null, holder: holderOf(a, c), ending: endingOf(a, c), endedAt: c.outcome === 'open' ? null : iso(c.since), escalation: null, issueError: null, href: `#/ung-dung/${a.id}/ho-so/${c.id}` }
     })),
     requests: (): RequestListItem[] => apps.flatMap((a) => a.cases.filter((c) => c.by === me).slice(0, 4).map((c) => ({ owner: me, process_instance_id: c.id, process_key: a.id, title: c.title, created_at: iso(c.at), process: a.app.name, status: statusOf(a, c),
       done: c.outcome !== 'open', running: false, comment: null, taskId: null, escalation: null, guidance: guidanceOf(a, c), revisions: [] }) as RequestListItem)),
@@ -310,8 +317,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
       return { row: rowOf(a, c), events: [{ at: iso(c.at), text: a.app.create }, ...c.past.map((p) => ({ at: iso(p.at), text: p.step + (p.by === me ? ' (bạn)' : '') })), ...takenBack(c)], done: c.past.flatMap((p, i) => p.by === me ? [`wt-${c.id}-${i}`] : []),
         steps: [...c.past.map((p, i) => ({ id: a.flow.steps[i]!.id, name: p.step, state: 'done' as const, at: iso(p.at), ...(a.flow.steps[i]!.kind === 'review' && { decision: c.outcome === 'rejected' && i === c.past.length - 1 ? 'tu-choi' : 'duyet' }),
           ...(p.by === me ? { byName: 'Bạn' } : (manager || c.by === me) && a.flow.steps[i]!.kind === 'review' && { byName: PEOPLE[p.by] ?? p.by }) })),
-        ...(c.outcome === 'open' ? a.flow.steps.slice(c.step).map((s, i) => ({ id: s.id, name: s.name, state: i ? 'next' as const : 'current' as const })) : [])],
-        holders: c.outcome === 'open' ? [c.step % 2 ? OTHERS : MINE] : [] } satisfies RecordDetail
+        ...(c.outcome === 'open' ? a.flow.steps.slice(c.step).map((s, i) => ({ id: s.id, name: s.name, state: i ? 'next' as const : 'current' as const })) : [])] } satisfies RecordDetail
     },
   }
 }

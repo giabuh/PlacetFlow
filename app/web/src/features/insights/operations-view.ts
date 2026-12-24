@@ -5,7 +5,7 @@ import type { ProgressRow } from '../../../../server/insights/types.ts'
 import type { RouteQuery } from '../../core/router.ts'
 import { routeOf } from '../../core/router.ts'
 import { t } from '../../core/terms.ts'
-import { roleName, type RoleCatalogItem } from '../../layout/nav.ts'
+import { standsAt } from '../../ui/status.ts'
 
 export type ProgressFilter = '' | 'qua-han' | 'nguoi-gui'
 export type ProgressView = { process: string; step: string; only: ProgressFilter; page: number }
@@ -21,10 +21,12 @@ export function progressPath(v: ProgressView): string {
 export const backHere = (href: string): string => `${href}?${href.startsWith('#/de-nghi/') ? 'tu' : 've'}=operations`
 export const hrefOf = (r: Pick<ProgressRow, 'taskId' | 'href'>): string | undefined => (r.taskId ? routeOf('task', { id: r.taskId }, { tu: 'operations' }) : r.href ? backHere(r.href) : undefined)
 
-// Where it stands and who has it. A group the server could not tell is left out: the step says enough.
-export function standing(r: Pick<ProgressRow, 'step' | 'waitsFor' | 'holders'>, roles: RoleCatalogItem[] | null): string {
+// Who has it, at which step. A group the server could not tell is left out: the step says enough.
+export function standing(r: Pick<ProgressRow, 'step' | 'waitsFor' | 'holder'>): string {
   if (r.waitsFor === 'system') return 'Hệ thống đang tự xử lý'
   if (r.waitsFor === 'sender') return `Chờ ${t('nguoiGui')} làm bước “${r.step}”`
-  const who = roles ? r.holders.map((g) => roleName(g, roles)).join(', ') : ''
-  return `Đang ở bước “${r.step}”${who ? ` · ${who} đang giữ` : ''}`
+  return standsAt(r.step!, r.holder) + (r.holder ? ` · bước “${r.step}”` : '')
 }
+
+// Following is not reading (D65): said on every line that does not open.
+export const WHO_OPENS = (): string => `Chỉ ${t('nguoiGui')}, ${t('nguoiDuyet')} và người quản trị ${t('quyTrinh')} mở được.`
