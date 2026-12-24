@@ -6,7 +6,7 @@
 import { computed, defineAsyncComponent, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, type PropType, type Ref } from 'vue'
 import type { CanvasAssistantNote, CanvasCheckResponse, CanvasFromSpecResponse, CanvasOpenResponse, CanvasProcessResponse, CanvasReadinessResponse, CanvasTemplateItem, CanvasTemplatesResponse, CanvasTryBatchResponse, CanvasTryResponse, NhapDetailResponse } from '../../../../server/canvas/types.ts'
 import type { ThayDoiImpactResponse } from '../../../../server/ekg/types.ts'
-import type { AdminProcessesResponse } from '../../../../server/workflow/types.ts'
+import type { AdminProcessesResponse, AdminProcessRow } from '../../../../server/workflow/types.ts'
 import type { Field, Summary } from '../../../../server/registers/model.ts'
 import { api } from '../../core/api.ts'
 import { NAVIGATE, REFRESH, RELOAD, ROUTE, RUN } from '../../core/run.ts'
@@ -66,6 +66,9 @@ import { tabSlots } from './model/draft-slots.ts'
 import { roleNamer } from './model/managers.ts'
 import { isLinkProblem } from './model/record-link.ts'
 import { studioKey } from '../../../../server/studio/workspace.ts'
+import { isStudioKey } from '../../../../server/workflow/system.ts'
+import { intakeItem } from '../workflow/admin-apps.ts'
+import IntakeStop from '../workflow/IntakeStop.vue'
 import { appFindings, type AppCanvasFinding, type PageRef } from './model/app-workspace.ts'
 import { applicationTemplates as apps } from '../../../../server/studio/templates.ts'
 import CanvasAssistant from './components/CanvasAssistant.vue'
@@ -293,6 +296,7 @@ const app = useAppSession({ client: appClient(api), graph, store, run,
   },
   async released(message, first) {
     await refresh()
+    readInUse()
     if (first === null) toast({ title: graph.value.process.name, message })
     else inUse.value = { key: studioKey(app.row.value!.id), later: !first }
   },
@@ -302,6 +306,15 @@ const isApp = computed(() => {
   const { workspace, keySource, key } = graph.value.process
   return isNew.value && !studio.value && !!workspace && !(keySource === 'imported' && !key.startsWith('pfapp-') && replaces.value)
 })
+// What runs under this draft, as the list of processes says it: only with it can the editor stop taking cases, or take them again.
+const listed = shallowRef<AdminProcessRow[]>([])
+const intake = ref<InstanceType<typeof IntakeStop> | null>(null)
+const release = computed(() => {
+  const key = app.row.value ? app.row.value.active !== null && studioKey(app.row.value.id) : baseVersion.value !== null && props.processKey && !isStudioKey(props.processKey) && props.processKey
+  return (key && listed.value.find((p) => p.key === key)) || null
+})
+const readInUse = () => { if (wide) api<AdminProcessesResponse>('/admin/processes').then((list) => { listed.value = list }, () => {}) }
+const intakeOf = () => ({ key: release.value!.key, name: release.value!.name ?? processName.value, running: release.value!.running })
 // The process just put into use, while its panel is open.
 const inUse = shallowRef<{ key: string; later: boolean } | null>(null)
 // An ordinary process as the server gave it: equal to the board, there is nothing to put into use.
@@ -360,15 +373,18 @@ const overlay = computed((): BoardOverlay | null => {
   if (pathMark.value) return { mode: 'path', path: pathMark.value.path }
   return null
 })
-const draftStatus = computed(() => (saveFailed.value ? 'Chưa lưu được bản nháp' : app.row.value ? (app.dirty.value ? 'Chưa lưu' : unchanged.value ? 'Chưa có thay đổi' : app.savedAt.value ? `Đã lưu lúc ${clock(app.savedAt.value)}` : 'Đã lưu') : unchanged.value ? 'Chưa có thay đổi' : savedAt.value ? `Đã lưu trên máy này lúc ${savedAt.value}` : ''))
+const draftStatus = computed(() => [release.value?.stopped && 'Đã ngừng nhận', saveStatus.value].filter(Boolean).join(' · '))
+const saveStatus = computed(() => (saveFailed.value ? 'Chưa lưu được bản nháp' : app.row.value ? (app.dirty.value ? 'Chưa lưu' : unchanged.value ? 'Chưa có thay đổi' : app.savedAt.value ? `Đã lưu lúc ${clock(app.savedAt.value)}` : 'Đã lưu') : unchanged.value ? 'Chưa có thay đổi' : savedAt.value ? `Đã lưu trên máy này lúc ${savedAt.value}` : ''))
 const clock = (at: number | string) => new Date(at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
 // The start screen offers these itself.
 const menu = computed(() => showStart.value ? [] : [
   ...(isApp.value && app.row.value ? [{ id: 'history', label: 'Phiên bản', disabled: !!props.busy }] : []),
   ...(!studio.value ? [{ id: 'import', label: 'Nhập và xuất' }] : []),
+  ...(release.value ? [{ ...intakeItem(release.value.stopped), disabled: !!props.busy }] : []),
   ...(config.value.ai && isNew.value && !studio.value && !isApp.value ? [{ id: 'ai', label: `AI vẽ ${t('quyTrinh')}` }] : []),
 ])
-const MENU: Record<string, () => unknown> = { history: () => app.openHistory(), import: () => openImport(), ai: () => openAssistant() }
+const MENU: Record<string, () => unknown> = { history: () => app.openHistory(), import: () => openImport(), ai: () => openAssistant(),
+  stop: () => intake.value!.stop(intakeOf()), resume: () => intake.value!.resume(intakeOf()) }
 const pickMenu = (id: string) => { MENU[id]?.() }
 const conflictBox = ref<HTMLElement | null>(null)
 const checkFailedBox = ref<HTMLElement | null>(null)
@@ -434,6 +450,7 @@ async function load() {
     store.replace({ graph: next, viewOnly: next.viewOnly })
     layoutOnce(next)
     app.saved.value = graph.value
+    readInUse()
     return
   }
   if (!props.processKey) {
@@ -442,6 +459,7 @@ async function load() {
     return
   }
   holdProcess(await readProcess(props.processKey))
+  readInUse()
 }
 // Only on opening. A draft that is not a canvas graph is dropped, not offered.
 function offerDraft() {
@@ -474,8 +492,11 @@ async function convertOld() {
   convertError.value = (done as { failed?: string })?.failed ? `Chưa mở được bản nháp cũ: ${(done as { failed?: string }).failed}` : ''
 }
 const reloadCatalog = () => api<LiveCatalog>('/admin/builder/catalog').then((c) => { catalog.value = c; readOrg() }, () => {})
-// Who lacks a unit or a head is said where an approver is chosen; without it that is only left out.
-const readOrg = () => { api<CanvasReadinessResponse>('/admin/canvas-readiness').then((org) => { if (catalog.value) catalog.value = { ...catalog.value, org } }, () => {}) }
+// Who lacks a unit or a head, and which groups nobody is in, is said where people are chosen; without it that is only left out.
+const readOrg = () => { api<CanvasReadinessResponse>('/admin/canvas-readiness').then((org) => {
+  const empty = new Set(org.rolesWithoutHolder.map((r) => r.ma))
+  if (catalog.value) catalog.value = { ...catalog.value, org, roles: catalog.value.roles.map((r) => (empty.has(r.ma) ? { ...r, nobody: true } : r)) }
+}, () => {}) }
 // One load at a time: a second answer arriving after the person began drawing would overwrite what was drawn.
 let loading: Promise<void> | null = null
 const open = () => {
@@ -1274,7 +1295,7 @@ const openNewer = () => run('Đang mở…', async () => {
         </aside>
       </div>
       <!-- The dry-run docks as a column beside the steps or the board; v-show keeps its run under the inspector of the board. -->
-      <aside v-if="side === 'try'" v-show="view !== 'flow' || !panelOpen" aria-label="Chạy thử" class="flex w-inspector shrink-0 flex-col border-l border-ash bg-canvas">
+      <aside v-if="side === 'try'" v-show="view !== 'flow' || !panelOpen" aria-label="Chạy thử" class="flex w-inspector shrink-0 dock:w-trial flex-col border-l border-ash bg-canvas">
         <TryPanel :graph="graph" :base-version="baseVersion" :catalog="catalog" :error-count="flowErrors.length" :ask="askTry" :test-plugin="testPlugin" :ask-batch="askBatch" @play="onPlay" @coverage="onCoverage" @focus-edge="showWay($event)" />
         <div class="shrink-0 border-t border-ash px-4 py-2"><UiButton id="c-try-close" variant="quiet" @click="setMode(null)">Đóng chạy thử</UiButton></div>
       </aside>
@@ -1307,6 +1328,7 @@ const openNewer = () => run('Đang mở…', async () => {
         <p class="text-small text-slate">Dùng bản trên máy chủ rồi vẫn có thể bấm Hoàn tác để lấy lại bản của bạn.</p>
       </UiDialog>
       <InUseDialog v-if="inUse" :graph="graph" :catalog="catalog" :process-key="inUse.key" :later="inUse.later" :user-roles="userRoles" @close="closeInUse" @send="navigate('start', { key: inUse.key })" />
+      <IntakeStop ref="intake" :busy="busy" :call-api="api" @changed="readInUse" />
       <DeployDialog v-if="confirming" :graph="graph" :catalog="catalog" :try-all="tryAll" :first="baseVersion === null" :running="replaces?.running ?? 0" :stopped="replaces?.stopped" :renamed="!!renamed" :overwrites="overwrites" :warnings="warnings" :impact="impact" :impact-error="impactError" :error="deployError" :busy="!!busy" @close="closeDeploy" @confirm="deploy" />
     </template>
 

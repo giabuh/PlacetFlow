@@ -42,6 +42,8 @@ export const factsOf = (row: AdminRow): string => [
   !row.draft && !row.health && 'Chưa đọc được tình trạng',
 ].filter(Boolean).join(' · ')
 
+// Also in the menu of the editor.
+export const intakeItem = (stopped: boolean): MenuItem => (stopped ? { id: 'resume', label: `Nhận ${t('hoSo')} mới trở lại` } : { id: 'stop', label: `Ngừng nhận ${t('hoSo')} mới` })
 // The same right as putting a version into use: an application belongs to whoever made it.
 export function actionsOf(row: AdminRow): MenuItem[] {
   const own = !!row.studio || !isStudioKey(row.key)
@@ -51,7 +53,7 @@ export function actionsOf(row: AdminRow): MenuItem[] {
     // Beside a stuck case only the button for that one stands on the row.
     ...(row.refusals?.length && row.health?.deadLetters ? [{ id: 'fix', label: 'Xem điểm cần sửa' }] : []),
     ...(row.version !== null && row.version > 1 ? [{ id: 'impact', label: 'Xem lần thay đổi gần nhất' }] : []),
-    ...(!row.draft && own ? [row.stopped ? { id: 'resume', label: `Nhận ${t('hoSo')} mới trở lại` } : { id: 'stop', label: `Ngừng nhận ${t('hoSo')} mới` }] : []),
+    ...(!row.draft && own ? [intakeItem(row.stopped)] : []),
     ...(row.draft && row.studio ? [{ id: 'drop', label: 'Xóa bản nháp', danger: true }] : []),
   ]
 }

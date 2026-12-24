@@ -185,6 +185,7 @@ export type CanvasCatalogRole = {
   ma: string
   ten: string
   phong_ban?: string | null
+  nobody?: boolean // nobody holds it; known once the organization was read
 }
 
 export type CanvasCatalogTemplate = {

@@ -74,7 +74,7 @@ try {
   await reach(/^i-grp/)
   await page.keyboard.type('Ban Giám đốc')
   await page.keyboard.press('Enter')
-  await page.getByText('Ban Giám đốc duyệt.').first().waitFor()
+  await page.getByRole('heading', { name: 'Ban Giám đốc duyệt', exact: true }).waitFor()
 
   await page.getByText('Sẵn sàng đưa vào sử dụng').waitFor()
   assert.ok(await page.locator('#c-deploy').isEnabled())

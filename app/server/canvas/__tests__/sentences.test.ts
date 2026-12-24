@@ -41,6 +41,19 @@ test('everyone, the head of the sender’s unit and what is not chosen yet are s
   assert.deepEqual([step!.text, step!.ways[0]!.to, step!.ways[0]!.then], ['Chưa chọn ai duyệt.', null, 'chưa chọn bước tiếp theo'])
 })
 
+test('a lookup says what it is for, and that is no change of its own when another step stops using it', () => {
+  const step = (g: CanvasGraph) => sentencesOf(g, ctx).find((s) => s.kind === 'lookup')!
+  const g = byHead(leave())
+  g.nodes.push({ id: 'tra', kind: 'lookup', name: 'Tra dữ liệu', position: { x: 0, y: 0 }, size: { w: 240, h: 96 }, doc: '', props: {}, parts: {}, timer: null })
+  assert.deepEqual([step(g).text, step(g).detail], ['Hệ thống tra Hồ sơ cán bộ theo người gửi.', 'Để biết ai là trưởng đơn vị của người gửi'])
+  const later = structuredClone(g)
+  Object.assign(approval(later).props, { groups: ['gd'], groupFrom: null })
+  assert.equal(step(later).detail, '', 'nothing is claimed of data no step uses')
+  assert.deepEqual(changedSentences(g, later, ctx).map((c) => c.id), [approval(g).id])
+  later.nodes.push({ id: 'chia', kind: 'branch', name: 'Đã có đơn vị?', position: { x: 0, y: 0 }, size: { w: 240, h: 96 }, doc: '', props: { rows: [{ id: 'r1', when: [{ var: 'cb_found', op: '==', value: true }], reason: '' }], otherwise: true }, parts: {}, timer: null })
+  assert.equal(step(later).detail, 'Để dùng ở bước “Đã có đơn vị?”')
+})
+
 test('the organization’s words are used, and a code is never shown where a name exists', () => {
   const own = { ...ctx, words: wordsFrom({ nguoiGui: 'phụ huynh', hoSo: 'đơn' }) }
   assert.match(wayOf(byHead(leave()), own), /Trưởng đơn vị của phụ huynh duyệt/)

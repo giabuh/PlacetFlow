@@ -78,7 +78,7 @@ function listen(on: boolean) {
 }
 onBeforeUnmount(() => listen(false))
 const type = (e: Event) => { query.value = (e.target as HTMLInputElement).value; act.value = 0; open.value = true }
-const clear = () => emit('change', [])
+const clear = () => { emit('change', []); field.value?.focus?.() } // the button goes away with the last group
 function drop(ma: string) { change(ma, false); field.value?.focus?.() }
 
 function key(e: KeyboardEvent) {
@@ -111,6 +111,7 @@ defineExpose({
     <div class="flex cursor-text flex-wrap items-center gap-1.5 rounded-input border border-field bg-canvas p-1.5 focus-frame" @click="field?.focus?.()">
       <span v-for="r in chosen" :key="r.ma" :title="dept(r) ? `${r.ten} – ${dept(r)}` : r.ten" class="inline-flex max-w-full items-center gap-0.5 rounded-pill border border-blue/30 bg-blue-tint py-0.5 pr-0.5 pl-2.5 text-small font-medium text-blue-deep">
         <span class="truncate">{{ r.ten }}</span>
+        <span v-if="r.nobody" class="shrink-0 text-amber">· chưa có ai</span>
         <button type="button" class="grid size-6 shrink-0 cursor-pointer place-items-center rounded-pill hover:bg-canvas" :aria-label="`Bỏ ${r.ten}`" @click.stop="drop(r.ma)"><UiIcon name="x" class="size-4" /></button>
       </span>
       <input ref="field" :id="`${idPrefix}-q`" :data-autofocus="autofocusFirst ? '' : undefined" type="text" role="combobox" autocomplete="off" class="h-7 min-w-30 flex-1 basis-35 border-0 bg-transparent px-1 text-body text-charcoal outline-none placeholder:text-silver"
@@ -124,6 +125,7 @@ defineExpose({
             class="group flex cursor-pointer items-center gap-2.5 px-3 py-1.5 text-body text-charcoal" :class="flat[act]?.ma === r.ma && 'bg-paper'" @click="act = flat.indexOf(r); toggle(r)">
             <input :type="single ? 'radio' : 'checkbox'" tabindex="-1" aria-hidden="true" class="pointer-events-none shrink-0" :checked="modelValue.includes(r.ma)" />
             <span><template v-for="(p, i) in parts(r.ten, query)" :key="i"><mark v-if="i === 1" class="bg-transparent font-semibold text-blue-deep">{{ p }}</mark><template v-else>{{ p }}</template></template></span>
+            <span v-if="r.nobody" class="ml-auto shrink-0 text-small text-amber">Chưa có ai trong nhóm</span>
           </li>
         </template>
       </ul>

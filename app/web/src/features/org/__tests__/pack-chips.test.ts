@@ -133,3 +133,10 @@ test('blur closes the list and clears the text; "Bỏ hết" clears; the empty w
   assert.match(none.page.text, /5 nhóm để chọn/)
   assert.equal(field(none.page).props.placeholder, 'Tìm và thêm nhóm…')
 })
+
+test('a group nobody is in says so in the list, and still once it is chosen', async () => {
+  const { page } = await mount(['c'], { choices: choices.map((r) => (r.ma === 'c' ? { ...r, nobody: true } : r)) })
+  assert.match(page.text, /Thủ quỹ\s*· chưa có ai/)
+  await focus(page)
+  assert.deepEqual(names(page).filter((n) => /Chưa có ai/.test(n)), ['Thủ quỹChưa có ai trong nhóm'])
+})

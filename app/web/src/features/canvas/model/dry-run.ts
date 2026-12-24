@@ -38,7 +38,7 @@ export function wordOfRun(graph: CanvasGraph, said: Map<string, Sentence>, { nod
     case 'staff': case 'revise': return { ...at, text: own, result: late }
     case 'approval': case 'approvalTask': {
       const [, answer = '', more = ''] = /^(Duyệt|Từ chối|Yêu cầu bổ sung)?(?:\. )?(.*)$/s.exec(why ?? '')!
-      return { ...at, text: [own, more].filter(Boolean).join('. '), result: late || (way === 'Xong' ? answer : way) }
+      return { ...at, text: [own !== at.name && own, more].filter(Boolean).join('. '), result: late || (way === 'Xong' ? answer : way) }
     }
     default: return { ...at, text: late ? '' : cleanWhy(why), result: late || (node?.kind === 'plugin' || node?.kind === 'issue' ? way : '') }
   }
@@ -56,8 +56,8 @@ export function statusOfRun(graph: CanvasGraph, sc: Scenario, answer: CanvasTryR
   if (ok) return stopped ? { ok, tone: 'wait', text: `Dừng ở “${nodeName(graph, answer.stoppedAt?.node)}”`, tip: answer.stoppedAt?.message ?? '' }
     : { ok, ...(answer.outcome === 'approved' ? { tone: 'good', text: 'Được duyệt' } : { tone: 'neutral', text: 'Bị từ chối' }) }
   if (stopped) return { ok, tone: 'wait', text: `Dừng: ${answer.stoppedAt?.message ?? ''}` }
-  const tip = at >= 0 ? `Bước ${at + 1}: mong đợi ${edgeText(graph, sc.expected?.edges?.[at], catalog)}, thực tế ${edgeText(graph, answeredEdges(answer)[at], catalog)}` : 'Kết thúc ở nơi khác với các bước bạn đặt'
-  return { ok, tone: 'bad', text: 'Khác mong đợi', tip }
+  const tip = at >= 0 ? `Bước ${at + 1}: các bước bạn đặt là ${edgeText(graph, sc.expected?.edges?.[at], catalog)}, chạy thử lại đi ${edgeText(graph, answeredEdges(answer)[at], catalog)}` : 'Kết thúc ở nơi khác với các bước bạn đặt'
+  return { ok, tone: 'bad', text: 'Khác các bước bạn đặt', tip }
 }
 
 export async function runBatch(graph: CanvasGraph, baseVersion: number | null, inputs: TryInputs, list: Scenario[], ask: AskBatch, started?: (part: Scenario[]) => void): Promise<CanvasTryBatchResponse['results']> {

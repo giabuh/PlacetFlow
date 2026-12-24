@@ -74,7 +74,7 @@ const last = (item: StepItem) => item.ways.find((w) => w.port === (mainPort(node
           <span class="grid size-7 shrink-0 place-items-center rounded-pill bg-paper text-small font-semibold text-slate" aria-hidden="true">{{ ctx.numbers.value.get(item.id) }}</span>
           <div class="flex min-w-0 flex-1 flex-col gap-0.5">
             <h3 class="text-body font-semibold text-charcoal wrap-anywhere">{{ sayOf(item.id).name }}</h3>
-            <p v-if="nodeOf(item.id).kind !== 'branch'" class="text-body text-slate wrap-anywhere">{{ sayOf(item.id).text }}</p>
+            <p v-if="nodeOf(item.id).kind !== 'branch' && sayOf(item.id).text !== `${sayOf(item.id).name}.`" class="text-body text-slate wrap-anywhere">{{ sayOf(item.id).text }}</p>
             <p v-if="sayOf(item.id).detail" class="text-small text-slate wrap-anywhere">{{ sayOf(item.id).detail }}</p>
           </div>
           <div v-if="!ctx.props.readonly" class="flex shrink-0 items-center gap-1">

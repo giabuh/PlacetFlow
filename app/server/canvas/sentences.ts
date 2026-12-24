@@ -87,6 +87,17 @@ function portsOf(n: CanvasNode): string[] {
   return n.timer ? [...own, 'timer'] : own
 }
 
+// What the looked-up data is for: without it nobody dares to take the step out, or to leave it in.
+function lookedUpFor(graph: CanvasGraph, ctx: SentenceCtx): string {
+  const from = (v: string | null | undefined, l: { name: string }): boolean => !!v?.startsWith(l.name + '_')
+  const whos = graph.nodes.flatMap((n) => (n.kind === 'approval' || n.kind === 'approvalTask' || n.kind === 'staff' ? [n.props.groupFrom] : []))
+  const head = graph.lookups.some((l) => l.from === 'initiator' && whos.some((w) => from(w, l) && HEAD.test(w!.slice(l.name.length + 1))))
+  const used = graph.nodes.filter((n) => graph.lookups.some((l) => (n.kind === 'branch' ? n.props.rows.some((r) => r.when.some((c) => from(c.var, l) || from(c.ref, l)))
+    : n.kind === 'rule' && graph.tables.some((x) => x.key === n.props.table && x.inputs.some((i) => from(i.var, l)))))).map((n) => `“${nodeLabel(graph, ctx, n.id)}”`)
+  if (head) return `Để biết ai là trưởng ${ctx.words.t('donVi')} của ${ctx.words.t('nguoiGui')}`
+  return used.length ? `Để dùng ở bước ${used.length > 3 ? `${used.slice(0, 3).join(', ')} và ${used.length - 3} bước khác` : used.join(', ')}` : ''
+}
+
 // Each row of a rule table as "Nếu … thì …", by row id. For the impact tables and the regulation links, which show single rows.
 export function ruleSentences(graph: CanvasGraph, table: CanvasTable, ctx: SentenceCtx): Map<string, string> {
   const label = labelsOf(graph, ctx), value = valueNamer(graph, ctx)
@@ -211,7 +222,7 @@ export function sentencesOf(graph: CanvasGraph, ctx: SentenceCtx): Sentence[] {
         return [who ? `${who} duyệt.` : 'Chưa chọn ai duyệt.', n.props.confirm === 'passkey' ? 'Xác nhận bằng vân tay hoặc khuôn mặt' : ''] }
       case 'staff': { const who = whoOf(n, graph, ctx); return [who ? `${who} điền thêm thông tin.` : 'Chưa chọn ai điền thông tin.', fields(n.props.fields)] }
       case 'revise': return [`${T('nguoiGui')} sửa rồi gửi lại.`, fields(n.props.fields)]
-      case 'lookup': return [graph.lookups.length ? `Hệ thống tra ${graph.lookups.map((l) => `${sourceLabel(ctx, l.view)} theo ${l.from === 'initiator' ? t('nguoiGui') : label(l.from)}`).join(', ')}.` : 'Chưa chọn dữ liệu cần tra.', '']
+      case 'lookup': return [graph.lookups.length ? `Hệ thống tra ${graph.lookups.map((l) => `${sourceLabel(ctx, l.view)} theo ${l.from === 'initiator' ? t('nguoiGui') : label(l.from)}`).join(', ')}.` : 'Chưa chọn dữ liệu cần tra.', lookedUpFor(graph, ctx)]
       case 'rule': {
         const table = graph.tables.find((x) => x.key === n.props.table)
         if (!table?.rows.length) return ['Chưa có quy tắc nào.', '']
@@ -245,7 +256,8 @@ export const waysText = ({ kind, ways }: Pick<Sentence, 'kind' | 'ways'>): strin
 export type SentenceChange = { id: string; name: string; before: string | null; after: string | null }
 export function changedSentences(before: CanvasGraph, after: CanvasGraph, ctx: SentenceCtx): SentenceChange[] {
   // The one way out of a step counts too: two steps in another order read the same one by one.
-  const whole = (s: Sentence) => [withOnly(s), s.detail && s.detail + '.', (waysText(s) || s.ways.map((w) => `Sau đó ${w.then}`).join('')) + (s.ways.length ? '.' : '')].filter(Boolean).join(' ')
+  // What a lookup is for changes with the steps that use it, and they say so themselves.
+  const whole = (s: Sentence) => [withOnly(s), s.kind !== 'lookup' && s.detail && s.detail + '.', (waysText(s) || s.ways.map((w) => `Sau đó ${w.then}`).join('')) + (s.ways.length ? '.' : '')].filter(Boolean).join(' ')
   // An end is a line of its own once somebody is told of it, before or after.
   const told = new Set([before, after].flatMap((g) => g.nodes).flatMap((n) => (n.kind === 'end' && n.props.tell?.length ? [n.id] : [])))
   const lines = (g: CanvasGraph) => { const ends = new Map(g.nodes.flatMap((n) => (n.kind === 'end' ? [[n.id, n] as const] : [])))
