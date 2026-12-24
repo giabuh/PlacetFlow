@@ -22,16 +22,17 @@ const open = async (setup = false) => { const page = await mountSfc('features/or
 const type = async (page: MountedPage, id: string, value: string) => { (page.need(id).props['onUpdate:modelValue'] as (v: string) => void)(value); await page.settle() }
 const save = async (page: MountedPage) => { (page.need('settings-form').props.onSubmit as (e: unknown) => void)({ preventDefault() {} }); for (let i = 0; i < 4; i++) await page.settle() }
 
-test('nothing to save until something changed; what was typed is there after a look at another page, and can be dropped', async () => {
+test('saving is in sight and rests until something changed; what was typed is there after a look at another page, and can be dropped', async () => {
   const page = await open()
-  assert.equal(page.el('settings-save'), null)
+  assert.equal(page.need('settings-save').props.disabled, true)
   await type(page, 'settings-phone', '028 1234')
-  assert.ok(page.el('settings-save'))
+  assert.equal(page.need('settings-save').props.disabled, false)
   page.unmount()
   const again = await open()
   assert.equal(again.need('settings-phone').value, '028 1234')
   await again.click('settings-undo')
-  assert.equal(again.el('settings-save'), null)
+  assert.equal(again.need('settings-save').props.disabled, true)
+  assert.equal(again.el('settings-undo'), null)
   again.unmount()
   assert.equal((await open()).need('settings-phone').value, config.value.phone)
 })
@@ -43,7 +44,7 @@ test('a word shows where it is read while it is typed, and is saved', async () =
   assert.match(page.text, /Theo dõi phiếu/)
   await save(page)
   assert.equal(sent.at(-1)!.terms.hoSo, 'phiếu')
-  assert.equal(page.el('settings-save'), null)
+  assert.equal(page.need('settings-save').props.disabled, true)
   assert.match(page.text, /phiếu/)
   page.unmount()
 })
