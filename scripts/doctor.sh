@@ -114,6 +114,7 @@ check_stack() {
   local svcs running gw sick code issuer
   export COMPOSE_PATH_SEPARATOR=:
   if ! svcs=$(docker compose config --services 2>/dev/null) || ! running=$(docker compose ps --status running --services 2>/dev/null); then
+    if [ ! -f .env ]; then echo "ℹ Chưa có tệp .env (bản mới, ./scripts/up.sh sẽ tạo): chưa có dịch vụ nào để kiểm"; return; fi
     echo "ℹ Không đọc được trạng thái Compose (.env lỗi hoặc Docker chưa bật): bỏ qua phần kiểm dịch vụ"; return
   fi
   # Only the services of the active profiles, as up.sh does: a stale container of a profile turned off is ignored.
