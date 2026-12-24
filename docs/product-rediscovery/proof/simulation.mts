@@ -21,7 +21,7 @@ try {
   await click('try-step')
   await dialog.getByText(/Đã chạy riêng/).waitFor()
   assert.equal(await option.inputValue(), 'tu-choi')
-  assert.match(await dialog.innerText(), /Đầu vào[\s\S]+Đầu ra[\s\S]+Từ chối/)
+  assert.match(await dialog.innerText(), /Bước này đọc[\s\S]+Bước này ghi thêm[\s\S]+Từ chối/)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.locator('#try-visit').waitFor()
   await click('try-continue')

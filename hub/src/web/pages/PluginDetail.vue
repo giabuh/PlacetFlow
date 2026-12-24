@@ -8,7 +8,7 @@ import UiField from '@core-ui/UiField.vue'
 import UiPageHeader from '@core-ui/UiPageHeader.vue'
 import UiPanel from '@core-ui/UiPanel.vue'
 import { input } from '../../../../app/web/src/ui/classes.ts'
-import { permissionLines } from '../../../../app/web/src/features/system/plugin-admin.ts'
+import { permissionGroups } from '../../../../app/web/src/features/system/plugin-admin.ts'
 import { api } from '../lib/api.ts'
 import { readyLabel } from '../lib/browse.ts'
 import { canInstall, pluginUse } from '../lib/use.ts'
@@ -82,7 +82,11 @@ const td = 'border-t border-ash px-3 py-2 align-top wrap-anywhere'
 
       <div class="flex min-w-0 flex-col gap-5 lg:col-span-2 lg:row-start-1">
         <UiPanel title="Tiện ích này làm gì với hồ sơ" :description="`Theo khai báo của người đăng${d.author ? ` (${d.author})` : ''}. Người kiểm duyệt đã đọc khai báo này, không đọc mã nguồn.`">
-          <ul class="flex list-disc flex-col gap-1.5 pl-5"><li v-for="(line, i) in permissionLines(m)" :key="i">{{ line }}</li></ul>
+          <div v-for="(group, i) in permissionGroups(m)" :key="i" class="mb-3 last:mb-0">
+            <h3 v-if="group.title" class="mb-1.5 font-semibold">{{ group.title }}</h3>
+            <ul class="flex list-disc flex-col gap-1.5 pl-5"><li v-for="line in group.lines" :key="line">{{ line }}</li></ul>
+          </div>
+          <p class="mt-3 text-small text-steel">Giấy phép: {{ m.license }}</p>
         </UiPanel>
 
         <UiPanel v-if="d.usedBy.length" title="Mẫu có dùng tiện ích này">

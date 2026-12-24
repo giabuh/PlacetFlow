@@ -130,6 +130,7 @@
   --spacing-topbar: 3.75rem; /* the bar that stays at the top of the shell */
   --spacing-below-topbar: calc(3.75rem + 1rem); /* scroll-mt-below-topbar: scrolled to, it stands clear of that bar */
   --spacing-inspector: 360px; /* the canvas side panel */
+  --spacing-trial: 440px; /* the trial beside the steps, where there is room */
   --spacing-assistant: 400px; /* the assistant's column or sheet */
   --spacing-beside-assistant: 420px; /* what stands in the page's corner, clear of that column */
   --spacing-vw2: 2vw; --spacing-vw3: 3vw; --spacing-vw4: 4vw; --spacing-vw15: 1.5vw; /* hall screen gaps */
