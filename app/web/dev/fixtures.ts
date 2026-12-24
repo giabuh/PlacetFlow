@@ -1370,11 +1370,14 @@ type MockBlackBox = {
   seq: number; ago: number; decision: string; who: string; level: ImpactLevel | null; title: string; amount: number; ok: boolean;
   goiY?: { muc: 'ok' | 'luu-y' | 'chan'; ketLuan: string; chips: { ma: string; muc: string; nhan: string }[] };
   hienThi?: HienThi; // absent: sealed before it was kept
+  said?: { yKien: string; ngoaiLe?: string; quyTac?: { dat: boolean; lyDo: string[] } } // the same
 }
 const BLACK_BOX: MockBlackBox[] = [
   { seq: 128, ago: 5, decision: 'duyet', who: 'tp', level: 'trung-binh', title: 'In ấn tài liệu sự kiện cuối năm', amount: 21_000_000, ok: true, hienThi: 'da-hien',
+    said: { yKien: 'Đồng ý. Lần sau gửi trước ít nhất một tuần.', ngoaiLe: 'Nhà in cũ ngừng nhận việc, sự kiện diễn ra trong ba ngày nữa nên không kịp xin đủ ba báo giá.', quyTac: { dat: false, lyDo: ['Khoản trên 20 triệu đồng cần đủ ba báo giá'] } },
     goiY: { muc: 'luu-y', ketLuan: 'Nên duyệt, nhưng xem lại ngân sách', chips: [{ ma: 'budget.after', muc: 'luu-y', nhan: 'Ngân sách 85% sau khoản này' }, { ma: 'precedent.price', muc: 'ok', nhan: 'Giá như thường lệ' }] } },
   { seq: 121, ago: 30, decision: 'bo-sung', who: 'tp', level: 'cao', title: 'Mua máy chiếu cho phòng họp lớn', amount: 64_000_000, ok: true, hienThi: 'chua-hien',
+    said: { yKien: 'Bạn gửi thêm báo giá của một nơi khác.', quyTac: { dat: true, lyDo: [] } },
     goiY: { muc: 'ok', ketLuan: 'Có thể duyệt', chips: [{ ma: 'budget.after', muc: 'ok', nhan: 'Ngân sách 62% sau khoản này' }] } },
   { seq: 117, ago: 80, decision: 'tu-choi', who: 'lead', level: 'nghiem-trong', title: 'Thuê đơn vị tổ chức hội nghị khách hàng', amount: 240_000_000, ok: false,
     goiY: { muc: 'chan', ketLuan: 'Nên yêu cầu bổ sung: vượt hạn mức năm', chips: [{ ma: 'budget.over', muc: 'chan', nhan: 'Vượt hạn mức năm' }, { ma: 'precedent.price', muc: 'luu-y', nhan: 'Giá +18% so với thường lệ' }] } },
@@ -1383,7 +1386,7 @@ const BLACK_BOX: MockBlackBox[] = [
 const boxWho = (w: string) => ({ username: USERS[w].preferred_username, name: USERS[w].name })
 // The figures went to `impact` when the decider saw them (or nobody asked yet), else to `tinhToan`.
 const shownIn = (b: MockBlackBox): boolean => !b.hienThi || b.hienThi === 'da-hien'
-const boxRow = (b: MockBlackBox) => ({ seq: b.seq, at: ago(b.ago), processInstanceId: `pi-${b.seq}`, process: 'Duyệt tờ trình', title: b.title, decision: b.decision, by: boxWho(b.who), level: shownIn(b) ? b.level : null, amount: shownIn(b) ? b.amount : null, why: shownIn(b) && (b.level === 'cao' || b.level === 'nghiem-trong') ? b.goiY!.chips[0]!.nhan : null, hienThi: b.hienThi ?? null })
+const boxRow = (b: MockBlackBox) => ({ seq: b.seq, at: ago(b.ago), processInstanceId: `pi-${b.seq}`, process: 'Duyệt tờ trình', title: b.title, decision: b.decision, by: boxWho(b.who), level: shownIn(b) ? b.level : null, amount: b.amount, why: shownIn(b) && (b.level === 'cao' || b.level === 'nghiem-trong') ? b.goiY!.chips[0]!.nhan : null, hienThi: b.hienThi ?? null })
 
 // Who reads a record: its decider, the leadership and the process admins; the requester gets an empty list and a 404.
 const boxReads = (who: string): boolean => ['tp', 'lead', 'admin'].includes(who)
@@ -1426,7 +1429,7 @@ export const hopDenRecord = (who: string, seq: string | number) => {
     body: {
       v: 1, quyChe: QUY_CHE, request: { pid: `pi-${b.seq}`, key: `Request:pi:pi-${b.seq}`, title: b.title, amount: b.amount, unit: 'hcth', category: 'van-phong-pham' },
       decider: boxWho(b.who), step: 'Trưởng phòng duyệt', graph: { version: 7, syncedAt: ago(b.ago + 0.1), syncError: false },
-      ...(b.hienThi && { hienThi: b.hienThi }), ...(!shownIn(b) && { impact: null }),
+      ...b.said, ...(b.hienThi && { hienThi: b.hienThi }), ...(!shownIn(b) && { impact: null }),
       [shownIn(b) ? 'impact' : 'tinhToan']: {
         level: b.level, budget: { limit, approved: 18_500_000, pending: 9_000_000, amount: b.amount, remaining: limit - 18_500_000 - b.amount, runOut: null, yearEnd: '2026-12-31' },
         factors: [

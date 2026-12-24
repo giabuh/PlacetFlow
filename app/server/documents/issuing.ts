@@ -10,6 +10,7 @@ import { describe, processName, toVariables } from '../workflow/forms.ts'
 import { HttpError } from '../errors.ts'
 import type { Shown } from '../workspaces/shown.ts'
 import { NS, byTag, dataObjects, parseXml, dateFieldsOf, deviceFieldsOf } from '../workflow/bpmn.ts'
+import { registrations, supplierNames } from '../sources/suppliers.ts'
 import { flowGraph } from '../workflow/progress.ts'
 import { GRAPH_MEANINGS, parseMeanings } from '../workflow/meanings.ts'
 import { fieldAccess, taskFieldsOf } from '../workflow/task-fields.ts'
@@ -105,7 +106,7 @@ export async function issue(job: IssueJob, vars: Record<string, unknown>, { rend
   if (blocked) return notIssued(blocked)
 
   const svc = await bffToken()
-  const paper = await renderPaper(svc, job as { processDefinitionId: string }, vars, render)
+  const paper = await renderPaper(svc, job as { processDefinitionId: string }, vars, render, reasons.length ? exceptionNote : null)
   const id = await gw<string>(svc, '/data/rpc/issue_document', {
     method: 'POST',
     body: {
@@ -155,7 +156,7 @@ async function correctable(svc: string, doc: Document, fields: readonly FormProp
 // of api.document_list; edits: { field id: value }; note: why. Returns the new id; a ledger refusal is a 409.
 export async function reissue(doc: { id: string }, edits: Record<string, unknown> | null | undefined, { actor, note, reader }: { actor: string; note: string; reader: Reader }, { render = renderDocument }: { render?: RenderDocumentFn } = {}): Promise<string> {
   const svc = await bffToken()
-  const { hist, vars, printed, fields, device, definition } = await requestOf(svc, doc.id)
+  const { hist, vars, printed, fields, device, definition, exception } = await requestOf(svc, doc.id)
   if (Object.keys(edits ?? {}).some((k) => device.has(k))) throw new HttpError(400, 'Không sửa được mục thiết bị khi cấp lại văn bản')
   // Before the values are compared below: that answer would tell what a hidden one is.
   const { canRead } = await reader(hist.processDefinitionId, vars)
@@ -167,7 +168,7 @@ export async function reissue(doc: { id: string }, edits: Record<string, unknown
   const kept = changes.filter((p) => !open.includes(p))
   if (kept.length) throw new HttpError(400, `Không sửa được ${kept.map((p) => `"${p.name}"`).join(', ')} khi cấp lại: ${APPROVED}`, { code: 'needs-approval' })
   const changed = changes.map((p) => p.name)
-  const paper = await renderPaper(svc, { processDefinitionId: hist.processDefinitionId }, { ...vars, ...typed }, render)
+  const paper = await renderPaper(svc, { processDefinitionId: hist.processDefinitionId }, { ...vars, ...typed }, render, exception)
   paper.metadata = { ...paper.metadata, values: typed }
   try {
     return await gw<string>(svc, '/data/rpc/reissue_document', {
@@ -184,8 +185,8 @@ const APPROVED = 'đây là nội dung đã được duyệt. Muốn đổi, hã
 const pick = (edits: Record<string, unknown> | null | undefined, fields: readonly FormProperty[]): Record<string, unknown> => Object.fromEntries(fields.filter((p) => Object.hasOwn(edits ?? {}, p.id)).map((p) => [p.id, edits![p.id]]))
 
 // The request behind a document: its history, its original variables, what was printed on this document, and the fields an officer may correct.
-async function requestOf(svc: string, id: string): Promise<{ hist: { processDefinitionId: string }; vars: Record<string, unknown>; printed: Record<string, unknown>; fields: FormProperty[]; device: Set<string>; definition: Document }> {
-  const [row] = await gw<Array<{ process_instance_id: string; metadata?: Record<string, unknown> | null }>>(svc, `/data/documents?id=eq.${enc(id)}&select=process_instance_id,metadata`)
+async function requestOf(svc: string, id: string): Promise<{ hist: { processDefinitionId: string }; vars: Record<string, unknown>; printed: Record<string, unknown>; fields: FormProperty[]; device: Set<string>; definition: Document; exception: string | null }> {
+  const [row] = await gw<Array<{ process_instance_id: string; metadata?: Record<string, unknown> | null; exception_note?: string | null }>>(svc, `/data/documents?id=eq.${enc(id)}&select=process_instance_id,metadata,exception_note`)
   const pid = enc(row.process_instance_id)
   const [hist, list] = await Promise.all([
     gw<{ processDefinitionId: string }>(svc, `/workflow/history/historic-process-instances/${pid}`),
@@ -198,7 +199,7 @@ async function requestOf(svc: string, id: string): Promise<{ hist: { processDefi
   const meta = row.metadata && typeof row.metadata === 'object' ? row.metadata : {}
   const saved = meta.values && typeof meta.values === 'object' ? pick(meta.values as Record<string, unknown>, fields)
     : vars.ledgerAmount && meta.so_tien != null ? pick({ [vars.ledgerAmount as string]: Number(meta.so_tien) }, fields) : {}
-  return { hist, vars, printed: { ...vars, ...saved }, fields, device, definition }
+  return { hist, vars, printed: { ...vars, ...saved }, fields, device, definition, exception: row.exception_note ?? null }
 }
 
 // The re-issue form: each correctable field with its value as printed on the document being replaced.
@@ -215,7 +216,7 @@ export async function reissueFields(id: string, reader: Reader): Promise<Reissue
 }
 
 // Renders the template the process names and stores the PDF: the ledger fields of the paper, before its row is written.
-async function renderPaper(svc: string, job: { processDefinitionId: string }, vars: Record<string, unknown>, render: RenderDocumentFn): Promise<RenderedPaper> {
+async function renderPaper(svc: string, job: { processDefinitionId: string }, vars: Record<string, unknown>, render: RenderDocumentFn, exception: string | null): Promise<RenderedPaper> {
   const template = (vars.documentTemplate as string) || 'phieu-xac-nhan-chung'
   const issuedAt = new Date()
   // The ledger head is read just before rendering so the paper prints the newest line it can.
@@ -226,8 +227,10 @@ async function renderPaper(svc: string, job: { processDefinitionId: string }, va
     gw<LedgerAnchor[]>(svc, '/data/document_events?select=seq,hash&order=seq.desc&limit=1'),
     readConfig(gw, svc),
   ])
-  const { device, props } = await printable(svc, job.processDefinitionId, form.formProperties)
-  const fields = describe(props, Object.entries(vars).map(([name, value]) => ({ name, value })))
+  const { doc, device, props } = await printable(svc, job.processDefinitionId, form.formProperties)
+  // A number that nobody can say aloud gets its name; a list that cannot be read only costs the names.
+  const suppliers = await supplierNames(dataObjects(doc), props, vars, () => registrations(gw, svc)).catch(() => new Map<string, string>())
+  const fields = describe(props, Object.entries(vars).map(([name, value]) => ({ name, value }))).map((f) => ({ ...f, value: suppliers.get(f.id) ?? f.value }))
   const sourceSha256 = vars.attachment ? sha256Hex(Buffer.from(await (await getFile(vars.attachment as string)).arrayBuffer())) : null
   let student: StudentRecord | null = null
   let docType = def.key
@@ -252,7 +255,7 @@ async function renderPaper(svc: string, job: { processDefinitionId: string }, va
   const generated = randomUUID()
   const pdf = await render(template, {
     id: generated, orgName: config.orgName, terms: config.terms, printNationalHeader: config.printNationalHeader, issuedAt, expiresAt: new Date(expiry), processName: processName(def) as string, docLabel, fields,
-    trail,
+    trail, exception,
     requester: asker && { id: String(vars.initiator), name: asker.name, unit: asker.unit },
     anchor: head ? { seq: head.seq, hash: head.hash } : EMPTY_ANCHOR,
     sourceSha256, student, purpose: String(vars.title ?? ''), approvedBy: approver?.byName || String(vars.lastApprover ?? ''), approverTitle: approver?.byTitle, vars: Object.fromEntries(Object.entries(vars).filter(([k]) => !device.has(k))),

@@ -146,7 +146,7 @@ const SEAL_BODY = { v: 1, quyChe: QUY_CHE, request: { pid: 'p1', key: 'Request:p
     factors: [{ code: 'budget.usage', dimension: 'budget', level: 'trung-binh', text: 'Nếu duyệt, đã dùng 99%', facts: {} }],
     goiY: { muc: 'luu-y', ketLuan: 'Nên duyệt, nhưng xem lại ngân sách', chips: [{ ma: 'budget.usage', muc: 'luu-y', nhan: 'Ngân sách 99% sau khoản này' }] } } }
 const SEALS = [
-  { seq: 128, at: ago(5), process_instance_id: 'p1', quy_trinh: 'duyet-to-trinh', quyet_dinh: 'duyet', nguoi: 'tp.hcth', noi_dung: { ...SEAL_BODY, hienThi: 'da-hien' } },
+  { seq: 128, at: ago(5), process_instance_id: 'p1', quy_trinh: 'duyet-to-trinh', quyet_dinh: 'duyet', nguoi: 'tp.hcth', noi_dung: { ...SEAL_BODY, hienThi: 'da-hien', yKien: 'Đồng ý', ngoaiLe: 'Cần gấp', quyTac: { dat: false, lyDo: ['Thiếu báo giá'] } } },
   { seq: 121, at: ago(30), process_instance_id: 'p2', quy_trinh: 'duyet-to-trinh', quyet_dinh: 'bo-sung', nguoi: 'tp.hcth', noi_dung: { ...SEAL_BODY, quyChe: null, quyCheLoi: true, impact: null, graph: null, loi: 'Không đọc được số liệu tác động lúc quyết định' } },
 ]
 function hopDenRows(path: string, q: URLSearchParams) {
@@ -157,7 +157,7 @@ function hopDenRows(path: string, q: URLSearchParams) {
   if (path.includes('muc:noi_dung->impact->goiY->>muc')) return rows.map((r) => ({ quyet_dinh: r.quyet_dinh, muc: r.noi_dung.impact?.goiY?.muc ?? null }))
   if (path.includes('select=nguoi,')) return rows.map((r) => ({ nguoi: r.nguoi, name: r.noi_dung.decider.name }))
   if (path.includes('title:')) {
-    const list = rows.map(({ noi_dung: n, ...r }) => ({ ...r, title: n.request.title, level: n.impact?.level ?? null, amount: (n.impact as { budget?: { amount: number } } | null)?.budget?.amount ?? null, why: n.impact?.goiY?.chips?.[0]?.nhan ?? null, hienThi: (n as { hienThi?: string }).hienThi ?? null, name: n.decider.name }))
+    const list = rows.map(({ noi_dung: n, ...r }) => ({ ...r, title: n.request.title, level: n.impact?.level ?? null, amount: n.request.amount, why: n.impact?.goiY?.chips?.[0]?.nhan ?? null, hienThi: (n as { hienThi?: string }).hienThi ?? null, name: n.decider.name }))
     Object.assign(list[0]!, { level: 'cao', why: 'Ngân sách 88% sau khoản này' })
     // The first page is full (31 rows read: a next cursor); a page after a cursor is the short last one.
     return path.includes('seq=lt.') ? list : Array.from({ length: 31 }, (_, k) => ({ ...list[k % list.length], seq: 200 - k }))

@@ -28,6 +28,11 @@ test('every source becomes items that open the right page; a row without an id o
   assert.equal(ITEMS.find((it) => it.to.params.key === 'k-trong')!.label, 'k-trong', 'a process with no name shows its key')
 })
 
+test('a paper is found by what it was asked for, and opens the list narrowed to it', () => {
+  const [found] = quickSearch(quickItems({ documents: [{ id: 'd-2', title: 'Mua máy chủ cho phòng kỹ thuật', doc_type_label: 'Đề nghị mua sắm', full_name: 'Trần Bình', holder_id: 'nv.1' }] }), 'may chu')
+  assert.deepEqual([found!.group, found!.items[0]!.label, found!.items[0]!.sub, found!.items[0]!.to.query], [GROUPS()[5], 'Mua máy chủ cho phòng kỹ thuật', 'Đề nghị mua sắm · Trần Bình · nv.1', { q: 'Mua máy chủ cho phòng kỹ thuật' }])
+})
+
 test('sources not loaded yet (null) or missing add nothing and break nothing', () => {
   assert.deepEqual(quickItems({ pages: null, documents: undefined }), [])
   assert.deepEqual(quickItems(), [])

@@ -3,7 +3,7 @@
 // (GET /api/hop-den, /api/hop-den/:seq, /api/theo-ngay, and `seals` of a request's timeline).
 import type { CanCuClause, HienThi, HopDenDetailResponse, RequestSeal, TheoNgayResponse } from '../../../../server/ekg/types.ts'
 import { money } from '../../core/format.ts'
-import { t } from '../../core/terms.ts'
+import { T, t } from '../../core/terms.ts'
 
 export type SealCheckInput = {
   bamKhop?: boolean
@@ -89,6 +89,21 @@ export const anchor = (check: SealCheckInput): string => `dòng ${(check?.dauSo 
 // The sealed factor texts say "bạn" for the decider; a viewer who is not the decider is told who that is.
 export const deciderNote = (by: { username: string; name?: string | null } | null | undefined, viewer: string | null | undefined): string =>
   by && viewer !== by.username ? `"Bạn" trong các dòng dưới là ${by.name || by.username}, người đã quyết định.` : ''
+
+// Whether the suggestion was followed, naming both sides when it was not.
+export const followText = (muc: string, decision: string, follows: boolean): string =>
+  (follows ? `${T('nguoiDuyet')} đã làm theo gợi ý.` : `Gợi ý là ${muc === 'chan' ? 'yêu cầu bổ sung' : 'duyệt'}, ${t('nguoiDuyet')} đã ${decisionLabel(decision).toLowerCase()}.`)
+
+// What stands under the decision: the amount, the rule that failed, and what the decider wrote (D70). Older records hold the amount only.
+export function recordFacts(body: { request?: { amount?: number | null }; yKien?: string; ngoaiLe?: string; quyTac?: { dat: boolean; lyDo: string[] } } | null | undefined, decision: string): Array<{ name: string; text: string }> {
+  const amount = Number(body?.request?.amount), broken = body?.quyTac?.dat === false
+  return [
+    ...(amount > 0 ? [{ name: 'Số tiền', text: money(amount) }] : []),
+    ...(broken ? [{ name: 'Không đạt quy tắc', text: [body!.quyTac!.lyDo.join('; ') || 'Không ghi rõ điều nào', decision === 'duyet' && 'duyệt ngoại lệ'].filter(Boolean).join(', ') }] : []),
+    ...(body?.ngoaiLe ? [{ name: 'Lý do duyệt ngoại lệ', text: body.ngoaiLe }] : []),
+    ...(body?.yKien ? [{ name: decision === 'tu-choi' ? 'Lý do từ chối' : decision === 'bo-sung' ? 'Cần bổ sung' : 'Ý kiến', text: body.yKien }] : []),
+  ]
+}
 
 export const sealBadge = (seal: { ok: boolean }): { text: string; tone: string } => (seal.ok ? { text: 'Bản ghi còn nguyên', tone: 'good' } : { text: 'Bản ghi không khớp', tone: 'bad' })
 

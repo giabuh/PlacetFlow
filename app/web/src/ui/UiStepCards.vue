@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The steps of one request, one under the other on a line: who, when, what they said, and what is still ahead. A step is { id, name,
-     state: 'done'|'current'|'next'|'maybe', byName?, at?, decision?, comment?, issue?: true, supplement?: true }. mine: the open step
+     state: 'done'|'current'|'next'|'maybe', byName?, at?, decision?, comment?, exception? (why it was approved although a rule failed), issue?: true, supplement?: true }. mine: the open step
      waits for the reader. holder: who has the open step otherwise. who and when: of a step still ahead, who will be asked. -->
 <script setup lang="ts">
 import { computed, type PropType } from 'vue'
@@ -18,6 +18,7 @@ type StepCardItem = {
   at?: string
   decision?: 'duyet' | 'tu-choi' | 'bo-sung'
   comment?: string
+  exception?: string
   issue?: boolean
   supplement?: boolean
   who?: string
@@ -60,6 +61,7 @@ const rows = computed(() => props.steps.map((step, i) => {
         <p class="font-semibold" :class="r.ahead ? 'text-steel' : 'text-charcoal'">{{ r.step.name }}</p>
         <p class="text-small text-fog"><span :class="!r.ahead && ['font-semibold', TEXT[r.tone]]">{{ r.said }}</span><template v-if="r.who"> · {{ r.who }}</template></p>
         <p v-if="r.step.state === 'done' && r.step.comment" class="mt-1 text-body text-charcoal">“{{ r.step.comment }}”</p>
+        <p v-if="r.step.state === 'done' && r.step.exception" class="mt-1 text-body text-charcoal">Duyệt ngoại lệ vì: “{{ r.step.exception }}”</p>
       </div>
     </li>
   </ol>

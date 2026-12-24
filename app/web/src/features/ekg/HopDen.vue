@@ -29,7 +29,7 @@ import UiSelect from '../../ui/UiSelect.vue'
 import { groupFactors, budgetBar } from './impact.ts'
 import CanCu from './CanCu.vue'
 import KiemTra from './KiemTra.vue'
-import { DECISIONS, decisionLabel, decisionTone, checkOk, deciderNote, passkeyAt, deviceLines, troLyNote, hienThiText, HIEN_THI_LIST } from './hop-den.ts'
+import { DECISIONS, decisionLabel, decisionTone, checkOk, deciderNote, followText, recordFacts, passkeyAt, deviceLines, troLyNote, hienThiText, HIEN_THI_LIST } from './hop-den.ts'
 import { theoGoiY } from '../tro-ly/theo-goi-y.ts'
 import GoiYTroLy from '../tro-ly/GoiYTroLy.vue'
 
@@ -40,6 +40,10 @@ type HopDenImpact = {
   goiY?: GoiYResult | null
 } | null
 type HopDenBody = Record<string, unknown> & {
+  request?: { amount?: number | null }
+  yKien?: string // absent: sealed before it was kept
+  ngoaiLe?: string
+  quyTac?: { dat: boolean; lyDo: string[] }
   impact?: HopDenImpact
   hienThi?: HienThi
   tinhToan?: HopDenImpact
@@ -63,6 +67,8 @@ const loading = ref(false)
 const listError = ref('')
 const NONE = { q: '', 'quyet-dinh': '', nguoi: '', tu: '', den: '' }
 const filters = reactive({ ...NONE })
+const more = ref(false) // the other filters are open on a phone
+const narrowed = computed(() => Object.entries(filters).filter(([k, v]) => k !== 'q' && v.trim()).length)
 const filtered = computed(() => Object.values(filters).some((v) => v.trim()))
 // How often the reviewers followed the suggestion, over the records this person may read; nothing shown when it fails.
 const followed = ref<HopDenTheoGoiYResponse | null>(null)
@@ -145,6 +151,8 @@ const budget = computed(() => {
   return { bar, left, parts: [{ name: 'Đã duyệt trước đó', value: b.approved, width: bar.approved, fill: 'bg-steel' }, { name: 'Khoản này', value: b.amount, width: bar.amount, fill: bar.over ? 'bg-red' : 'bg-blue' },
     { name: 'Khoản khác đang chờ', value: b.pending, width: bar.pending, fill: 'bg-silver' }] , limit: b.limit }
 })
+// What was decided about, and in whose words.
+const facts = computed(() => record.value ? recordFacts(record.value.body, record.value.decision) : [])
 const suggestion = computed(() => record.value?.body?.impact?.goiY ?? null)
 const follows = computed(() => (suggestion.value ? theoGoiY(suggestion.value.muc, record.value!.decision) : null))
 const devices = computed(() => deviceLines(record.value?.body?.thietBi))
@@ -161,15 +169,20 @@ watch(inject(RELOAD)!, load)
   <div class="flex flex-col gap-4 print:gap-2">
     <UiPanel v-if="!seq" flush>
       <form role="search" class="grid items-start gap-3 border-b border-ash px-4.5 py-3.5 sm:grid-cols-2 lg:grid-cols-6" @submit.prevent="set('q', filters.q)">
-        <label class="flex min-w-0 flex-col gap-1.5 text-small font-semibold sm:col-span-2">Tìm
-          <input id="hop-den-tim" type="search" :class="input" class="font-normal" :placeholder="`Nội dung, ${t('quyTrinh')} hoặc người quyết định`" maxlength="100" :value="filters.q" @input="onType(($event.target as HTMLInputElement).value)" />
-        </label>
-        <div class="flex min-w-0 flex-col gap-1.5"><label for="hop-den-quyet-dinh" class="text-small font-semibold">Quyết định</label>
-          <UiSelect id="hop-den-quyet-dinh" :model-value="filters['quyet-dinh']" :options="DECISION_OPTIONS" @update:model-value="(v: string) => set('quyet-dinh', v)" /></div>
-        <div class="flex min-w-0 flex-col gap-1.5"><label for="hop-den-nguoi" class="text-small font-semibold">Người quyết định</label>
-          <UiSelect id="hop-den-nguoi" :model-value="filters.nguoi" :options="peopleOptions" @update:model-value="(v: string) => set('nguoi', v)" /></div>
-        <UiField id="hop-den-tu" label="Từ ngày"><UiDate id="hop-den-tu" :max="day('den') || undefined" :model-value="filters.tu" @change="set('tu', $event)" /></UiField>
-        <UiField id="hop-den-den" label="Đến ngày"><UiDate id="hop-den-den" :min="day('tu') || undefined" :model-value="filters.den" @change="set('den', $event)" /></UiField>
+        <div class="flex min-w-0 items-end gap-2 sm:col-span-2">
+          <label class="flex min-w-0 flex-1 flex-col gap-1.5 text-small font-semibold">Tìm
+            <input id="hop-den-tim" type="search" :class="input" class="font-normal" :placeholder="`Nội dung, ${t('quyTrinh')} hoặc người quyết định`" maxlength="100" :value="filters.q" @input="onType(($event.target as HTMLInputElement).value)" />
+          </label>
+          <UiButton id="hop-den-loc" class="sm:hidden" icon="filter" :aria-expanded="more" aria-controls="hop-den-dieu-kien" @click="more = !more">Lọc{{ narrowed ? ` (${narrowed})` : '' }}</UiButton>
+        </div>
+        <div id="hop-den-dieu-kien" class="contents" :class="!more && 'max-sm:hidden'">
+          <div class="flex min-w-0 flex-col gap-1.5"><label for="hop-den-quyet-dinh" class="text-small font-semibold">Quyết định</label>
+            <UiSelect id="hop-den-quyet-dinh" :model-value="filters['quyet-dinh']" :options="DECISION_OPTIONS" @update:model-value="(v: string) => set('quyet-dinh', v)" /></div>
+          <div class="flex min-w-0 flex-col gap-1.5"><label for="hop-den-nguoi" class="text-small font-semibold">Người quyết định</label>
+            <UiSelect id="hop-den-nguoi" :model-value="filters.nguoi" :options="peopleOptions" @update:model-value="(v: string) => set('nguoi', v)" /></div>
+          <UiField id="hop-den-tu" label="Từ ngày"><UiDate id="hop-den-tu" :max="day('den') || undefined" :model-value="filters.tu" @change="set('tu', $event)" /></UiField>
+          <UiField id="hop-den-den" label="Đến ngày"><UiDate id="hop-den-den" :min="day('tu') || undefined" :model-value="filters.den" @change="set('den', $event)" /></UiField>
+        </div>
       </form>
       <p v-if="filtered || followed?.coGoiY" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-ash px-4.5 py-2 text-small text-steel">
         <span v-if="followed?.coGoiY">{{ T('nguoiDuyet') }} làm theo gợi ý {{ followed.theo }} trên {{ followed.coGoiY }} lần có gợi ý.</span>
@@ -204,6 +217,10 @@ watch(inject(RELOAD)!, load)
           <UiButton id="hop-den-in" class="print:hidden" icon="printer" @click="print">In tờ căn cứ</UiButton>
         </template>
         <p id="hop-den-quyet-dinh-dong" class="font-display text-heading font-bold wrap-anywhere"><span :class="DECISION_COLOR[decisionTone(record.decision)]">{{ decisionLabel(record.decision) }}</span> · {{ record.by?.name || record.by?.username }} · {{ dateTime(record.decidedAt || record.at) }}</p>
+        <dl v-if="facts.length" id="hop-den-ly-do" class="mt-3 grid gap-x-4 gap-y-2 sm:grid-cols-4 print:mt-1 print:gap-y-0.5">
+          <template v-for="f in facts" :key="f.name"><dt class="text-small text-steel max-sm:-mb-1.5">{{ f.name }}</dt><dd class="min-w-0 max-w-prose font-medium sm:col-span-3 whitespace-pre-line wrap-anywhere">{{ f.text }}</dd></template>
+        </dl>
+        <p v-if="record.body?.yKien === undefined" class="mt-2 text-small text-steel">Bản ghi này không lưu ý kiến của {{ t('nguoiDuyet') }}.</p>
         <div id="hop-den-con-nguyen" class="mt-3 rounded-input border px-3.5 py-2.5 print:mt-1 print:py-1" :class="checkOk(record.check) ? 'border-green/30 bg-green-tint' : 'border-red/35 bg-red-tint'">
           <p class="flex items-start gap-2 font-semibold" :class="checkOk(record.check) ? 'text-green' : 'text-red-deep'">
             <UiIcon :name="checkOk(record.check) ? 'shield-check' : 'triangle-alert'" class="mt-0.5" />
@@ -241,7 +258,7 @@ watch(inject(RELOAD)!, load)
           </template>
           <section v-if="suggestion" aria-label="Gợi ý lúc đó" class="flex flex-col gap-2 border-t border-ash pt-4 print:pt-1.5">
             <GoiYTroLy :goi-y="suggestion" />
-            <p v-if="follows !== null" class="text-small font-semibold" :class="follows ? 'text-green' : 'text-amber'">{{ T('nguoiDuyet') }} {{ follows ? 'đã làm theo gợi ý' : 'đã quyết định khác gợi ý' }}.</p>
+            <p v-if="follows !== null" class="text-small font-semibold" :class="follows ? 'text-green' : 'text-amber'">{{ followText(suggestion.muc, record.decision, follows) }}</p>
           </section>
           <p v-if="troLyNote(record.body)" class="text-small text-steel">{{ troLyNote(record.body) }}</p>
           <p v-if="passkeyAt(record.body?.xacThuc)" class="flex items-center gap-2 font-medium text-green"><UiIcon name="check" />Đã xác nhận bằng vân tay hoặc khuôn mặt lúc {{ dateTime(passkeyAt(record.body.xacThuc)) }}</p>

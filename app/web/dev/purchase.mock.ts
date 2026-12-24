@@ -6,6 +6,7 @@ import { requestGuidance, validateDraft } from '../../server/requests/assistance
 import type { PreflightResponse, ProcessCatalogField, ProcessCatalogItem, RequestListItem, RequestTimelineResponse, SuppliersResponse } from '../../server/requests/types.ts'
 import { findSuppliers } from '../../server/sources/suppliers.ts'
 import { WITHDRAWN } from '../../server/workflow/progress.ts'
+import type { DescribedField } from '../../server/workflow/types.ts'
 import { describe } from '../../server/workflow/forms.ts'
 import { apiError } from '../src/core/api-error.ts'
 
@@ -26,6 +27,9 @@ const PROCESSES = [
 const VENDORS = ([['9900100001', 'Công ty TNHH Phần mềm Vân Khê (mẫu)'], ['9900100002', 'Công ty TNHH Văn phòng phẩm Bình Minh (mẫu)'], ['9900100003', 'Công ty CP Thiết bị An Phát (mẫu)'], ['9900100004', 'Công ty TNHH Quảng cáo Ánh Dương (mẫu)'],
   ['9900100005', 'Công ty TNHH Vận tải Hòa Bình (mẫu)'], ['9900100008', 'Công ty TNHH Văn phòng phẩm Đại Phát (mẫu)'], ['9900100017', 'Công ty TNHH Thiết bị Văn phòng Hải Âu (mẫu)'], ['9900100021', 'Công ty TNHH Một thành viên Thương mại Dịch vụ Kỹ thuật và Thiết bị Văn phòng Phẩm Miền Nam (mẫu)'],
   ...Array.from({ length: 9 }, (_, i) => ['99001001' + (10 + i), `Công ty TNHH Dịch vụ số ${i + 1} (mẫu)`])] as [string, string][]).map(([mst, ten]) => ({ mst, ten }))
+// A supplier of a case by name, as the server gives it with the number behind it (?mua=1 also puts one on the approver's page).
+export const named = (f: DescribedField): DescribedField => { const v = f.id === 'mstNcc' && VENDORS.find((x) => x.mst === f.value); return v ? { ...f, named: `${v.ten} (${v.mst})` } : f }
+export const SUPPLIER = named({ id: 'mstNcc', name: 'Nhà cung cấp (mã số thuế)', value: '9900100021' })
 const NOT_LISTED: Record<string, string> = { 'mua-sam': 'Nhà cung cấp chưa có trong danh sách của Phòng Mua hàng', 'thanh-toan': 'Bên nhận tiền chưa có trong danh sách nhà cung cấp của Phòng Mua hàng: cần đối chiếu số tài khoản trước khi trả' }
 const BUDGET = 'Đơn vị chưa có định mức ngân sách năm nay'
 
@@ -76,7 +80,7 @@ export function purchaseMock(params: URLSearchParams, user: { preferred_username
     const steps = row.done ? [] : [...(row.running ? [{ ...first!, state: 'maybe' as const, ...(head && { when: 'thay bạn' }) }, later] : [{ ...open, state: 'current' as const }, ...(high(values) ? [] : [later])]), { ...issue!, state: 'next' as const, issue: true as const }]
     const text = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== '').map(([id, v]) => [id, String(v)]))
     return { processInstanceId: row.process_instance_id, process: row.process ?? null, processKey: p.key, title: row.title ?? null, status: row.status, done: row.done, running: row.running, waitingSince: row.running ? null : row.created_at ?? null, overdue: false, taskId: null, documentId: null, paper: null,
-      steps, progress: null, events: [{ at: row.created_at as string, text: 'Gửi đề nghị' }], seals: [], sent: describe(p.fields, Object.entries(text).map(([name, value]) => ({ name, value }))), guidance: row.guidance,
+      steps, progress: null, events: [{ at: row.created_at as string, text: 'Gửi đề nghị' }], seals: [], sent: describe(p.fields, Object.entries(text).map(([name, value]) => ({ name, value }))).map(named), guidance: row.guidance,
       passedOver: !row.done && !row.running && high(values) ? { steps: [first!.name], reason: 'Vượt ngưỡng Trưởng phòng được duyệt (50.000.000 đ)' } : null,
       resend: row.done ? { definition: p.id, fields: p.fields.map(({ id, name, type }) => ({ id, name: name!, type: type! })), values: text, again: [] } : null, canWithdraw: !row.done }
   }

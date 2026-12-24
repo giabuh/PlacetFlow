@@ -93,6 +93,20 @@ test('the sender finds their own answer on the case page; everybody else reads w
   other.m.unmount()
 })
 
+test('whoever decided reads their words again, opens the paper and knows the supplier by name', async () => {
+  const field = Object.keys(sample.record!.row.values).find((id) => id !== 'title')!
+  const row = { ...sample.record!.row, taskId: null, mine: false, step: null, outcome: 'approved', ending: 'Đã duyệt' }
+  const record = { ...sample.record!, row, names: { [field]: 'Công ty An Phát (9900100003)' }, paper: { id: 'd-1', issuedAt: '2026-12-02T05:00:00Z', revoked: false },
+    steps: [{ id: 's', name: 'Duyệt', state: 'done', decision: 'duyet', byName: 'Bạn', at: '2026-12-01T00:00:00Z', comment: 'Mua loại rẻ hơn', exception: 'Máy cũ hỏng' }] }
+  const read: string[] = []
+  const { m } = await open('#/ung-dung/nhap-kho/ho-so/mau-1', { '/workspaces/nhap-kho/records/mau-1': () => record, '/documents/d-1/pdf': () => { read.push('pdf'); return { type: 'text/plain' } } })
+  for (const words of ['“Mua loại rẻ hơn”', 'Duyệt ngoại lệ vì: “Máy cũ hỏng”', 'Xem văn bản', 'Công ty An Phát (9900100003)']) assert.ok(m.text.includes(words), words)
+  m.unmount()
+  const none = await open('#/ung-dung/nhap-kho/ho-so/mau-1', { '/workspaces/nhap-kho/records/mau-1': () => ({ ...record, paper: undefined }) })
+  assert.equal(none.m.el('open-paper'), null)
+  none.m.unmount()
+})
+
 test('a supplement stays on the case and says it was sent; it is not told as a step closed by somebody else', async () => {
   let sent = false
   const row = () => ({ ...sample.record!.row, mine: true, taskId: sent ? null : 'mau-viec-1' })

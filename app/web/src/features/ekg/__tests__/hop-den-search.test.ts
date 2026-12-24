@@ -46,6 +46,16 @@ test('words, a decision and a day go to the server; the filters can be dropped t
   assert.match(page.text, /Thuê xe/)
 })
 
+test('on a phone the other filters wait behind one button that says how many are set', async () => {
+  const { page } = await open(() => ({ items: [], next: null }))
+  const state = () => [page.need('hop-den-loc').props['aria-expanded'], String(page.need('hop-den-dieu-kien').props.class).includes('max-sm:hidden')]
+  assert.deepEqual(state(), [false, true])
+  await page.click('hop-den-loc')
+  assert.deepEqual(state(), [true, false])
+  await page.input('hop-den-tu', '1/12/2026'); (page.need('hop-den-tu').props.onBlur as () => void)(); await page.settle()
+  assert.match(page.text, /Lọc \(1\)/)
+})
+
 test('a line says for how much, and what makes a high level high', async () => {
   const { page } = await open(() => ({ items: [{ ...row(1, 'Mua máy ảnh'), level: 'cao', amount: 18_500_000, why: 'Ngân sách 88% sau khoản này' }, row(2, 'Thuê xe')], next: null }))
   assert.match(page.text, /Mua máy ảnhMua sắm · 18\.500\.000 đ/)
@@ -86,6 +96,22 @@ test('a record: the decision, then whether it is intact, what was seen, the regu
   assert.match(page.text, /Sau khoản này còn 10\.500\.000 đ/)
   assert.equal(page.need('hop-den-ho-so').props.href, '#/ung-dung/a/ho-so/b')
   assert.doesNotMatch(page.text, /niêm phong|passkey|đồ thị|mã băm/i)
+})
+
+test('a refusal does not follow the suggestion to ask for more, and the record names both', async () => {
+  const { page } = await open(() => hopDenRecord('lead', 117)!, { seq: '117' })
+  assert.match(page.text, /Gợi ý là yêu cầu bổ sung, người duyệt đã từ chối\./)
+  assert.doesNotMatch(page.text, /đã làm theo gợi ý/)
+})
+
+test('a record says for how much, which rule was overridden and why; one sealed before says it holds no words', async () => {
+  const rec = hopDenRecord('lead', 128)!
+  const { page } = await open(() => ({ ...rec, body: { ...rec.body, yKien: 'Mua loại rẻ hơn', ngoaiLe: 'Máy cũ hỏng', quyTac: { dat: false, lyDo: ['Thiếu báo giá'] } } }), { seq: '128' })
+  assert.match(page.text, /Số tiền21\.000\.000 đKhông đạt quy tắcThiếu báo giá, duyệt ngoại lệLý do duyệt ngoại lệMáy cũ hỏngÝ kiếnMua loại rẻ hơn/)
+  assert.doesNotMatch(page.text, /không lưu ý kiến/)
+  const { yKien, ngoaiLe, quyTac, ...older } = rec.body as Record<string, unknown>
+  const old = await open(() => ({ ...rec, body: older }), { seq: '128' })
+  assert.match(old.page.text, /Số tiền21\.000\.000 đBản ghi này không lưu ý kiến của người duyệt\./)
 })
 
 test('a record that no longer matches the ledger is a warning; a case one may not open has no button; a failure can be asked again', async () => {
