@@ -144,10 +144,10 @@ const assign = () => perform(async () => {
       <UiField v-if="daily" id="inspection-time" label="Lúc mấy giờ mỗi ngày?"><input id="inspection-time" v-model="time" type="time" required :class="input"></UiField>
       <div v-if="preview" id="reminder-preview" class="flex flex-col gap-2 rounded-md bg-paper px-3.5 py-3">
         <p>{{ preview.ready.length ? `Hôm nay sẽ nhắc ${preview.ready.length} dòng.` : 'Hôm nay chưa có dòng nào cần nhắc.' }}</p>
-        <p v-if="outside.length" class="text-small text-steel wrap-anywhere">Người của {{ outside.slice(0, 3).join(', ') }}{{ outside.length > 3 ? ' và nhóm khác' : '' }} chỉ thấy lời nhắc khi cũng xem được sổ này. Kiểm tra lại ở “Chia sẻ”.</p>
+        <p v-if="outside.length" class="text-small text-steel wrap-anywhere">Người của {{ outside.slice(0, 3).join(', ') }}{{ outside.length > 3 ? ' và nhóm khác' : '' }} chỉ thấy lời nhắc khi cũng xem được sổ này. {{ sheet.shareWith ? 'Sổ này chỉ nhắc được nhóm bạn phụ trách.' : 'Kiểm tra lại ở “Chia sẻ”.' }}</p>
       </div>
       <div v-if="blank" id="reminder-blank" class="flex flex-col gap-3 rounded-card border border-ash p-3.5">
-        <UiField id="everybody" :label="`${blank} dòng chưa có nhóm phụ trách. Giao tất cả cho`"><UiSelect id="everybody" v-model="everybody" placeholder="Chọn nhóm" :options="teams.map((x) => ({ value: x.id, label: x.name }))" /></UiField>
+        <UiField id="everybody" :label="`${blank} dòng chưa có nhóm phụ trách. Giao tất cả cho`"><UiSelect id="everybody" v-model="everybody" placeholder="Chọn nhóm" :options="teams.filter((x) => !sheet.shareWith || sheet.shareWith.includes(x.id)).map((x) => ({ value: x.id, label: x.name }))" /></UiField>
         <UiButton class="self-start" :disabled="!everybody || busy" @click="assign">Giao {{ blank }} dòng</UiButton>
       </div>
       <UiDisclosure v-if="exceptions.length" :summary="`${exceptions.length} dòng chưa nhắc được ai`" open>

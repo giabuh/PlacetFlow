@@ -66,7 +66,7 @@ const items = computed(() => {
   return [
     ...s.edit ? [{ id: 'import', label: 'Nhập từ Excel' }] : [],
     ...s.manage && !s.retired ? [{ id: 'reminders', label: 'Nhắc đến hạn' }, { id: 'columns', label: 'Sửa cột' }, { id: 'rename', label: 'Đổi tên sổ' }] : [],
-    ...s.manage ? [{ id: 'history', label: 'Lịch sử thay đổi' }, { id: 'save-template', label: 'Lưu làm mẫu…' }] : [],
+    ...s.manage ? [{ id: 'history', label: 'Lịch sử thay đổi' }, ...s.shareWith ? [] : [{ id: 'save-template', label: 'Lưu làm mẫu…' }]] : [],
     ...s.manage && !s.retired && s.template ? [{ id: 'update-template', label: 'Cập nhật từ mẫu mới…' }, { id: 'detach', label: 'Ngừng nhận cập nhật từ mẫu' }] : [],
     ...s.manage && !s.retired && s.canRestore ? [{ id: 'restore-template', label: 'Khôi phục mẫu trước' }] : [],
     ...s.manage && !s.retired ? [{ id: 'retire', label: 'Ngừng dùng sổ', danger: true }] : [],

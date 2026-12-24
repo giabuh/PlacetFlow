@@ -14,8 +14,9 @@ export type Definition = { name: string; fields: Field[]; parent: string | null 
 export type Book = Definition & { previous_template?:TemplateSnapshot|null; template?:RegisterTemplate | null; id: string; owner: string; revision: number; reader: string | null; editor: string | null; retired_at?: string | null }
 export type Summary = Omit<Book, 'previous_template' | 'template' | 'owner' | 'reader' | 'editor' | 'retired_at'> & { manage: boolean; edit: boolean; retired?: boolean; size?: number }
 export type Entry = { retirement_reason?: string | null; id: string; code: string; fields: (string | number)[]; linked: string | null }
-export type Sheet = Summary & { canRestore?:boolean; template?:RegisterTemplate; rows: Entry[]; links: { id: string; code: string }[]; teams?: Team[]; reader?: string | null; editor?: string | null }
-type Actor = { id: string; roles: string[] }
+export type Sheet = Summary & { canRestore?:boolean; template?:RegisterTemplate; rows: Entry[]; links: { id: string; code: string }[]; teams?: Team[]; reader?: string | null; editor?: string | null; shareWith?: string[] }
+// heads: the groups of the units this person heads; only asked for when it matters (service.ts asKeeper).
+type Actor = { id: string; roles: string[]; heads?: string[] }
 type DraftRow = Omit<Entry, 'id'>
 // titles: the header line of the sheet. columns: for each name of headers(), the place of its column there, null when it is not found.
 // ignored: the places nothing is read from. rows is empty while a required column is not found. hints: read, but perhaps not as it was meant.
@@ -62,7 +63,8 @@ export function definition(input: Record<string, unknown>): Definition {
   return { name: clean(input.name, 80), fields, parent: input.parent == null ? null : clean(input.parent, 36) }
 }
 export function access(b: Book, actor: Actor): Summary | undefined {
-  const manage = actor.id === b.owner && actor.roles.includes('quan-tri-quy-trinh')
+  // The head of a unit keeps registers of their own, as long as nobody outside the groups they head is in them.
+  const manage = actor.id === b.owner && (actor.roles.includes('quan-tri-quy-trinh') || !!actor.heads?.length && [b.reader, b.editor].every(g => !g || actor.heads!.includes(g)))
   // Out of use: its owner still reads it and can bring it back, nobody else finds it.
   if (b.retired_at) return manage ? { ...summary(b), edit: false, manage, retired: true } : undefined
   const edit = manage || !!b.editor && actor.roles.includes(b.editor)

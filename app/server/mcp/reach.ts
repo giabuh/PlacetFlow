@@ -18,6 +18,7 @@ export const NEVER: readonly RoutePattern[] = [   // verified against tool-catal
   ['POST', '/api/admin/plugins/url/preview'], ['POST', '/api/admin/plugins/url/install'], ['POST', '/api/admin/plugins/catalog/import'],
   ['POST', '/api/admin/plugins/catalog/refresh'], ['POST', '/api/admin/lien-thong/goi-y'], ['POST', '/api/admin/lien-thong/csv'],
   ['POST', '/api/lien-thong/tep/xem-truoc'], ['POST', '/api/lien-thong/tep/goi-y'], ['POST', '/api/lien-thong/tep'], ['GET', '/api/lien-thong/tep/:slug/mau'],
+  ['GET', '/api/lien-thong/tep/:slug/du-lieu'], // the rows of a unit's file, kept to its head and whoever sent it
   ['POST', '/api/quy-che/:ma/de-xuat'], ['GET', '/api/documents/:id/pdf'], ['POST', '/api/admin/ban-tin/gui'],
   ['POST', '/api/plugin/jobs/acquire'], ['POST', '/api/plugin/jobs/:jobId/complete'], ['POST', '/api/plugin/jobs/:jobId/fail'],
   ['POST', '/api/admin/goi/xem-truoc'], ['POST', '/api/admin/goi/cai'], ['POST', '/api/admin/goi/de-xuat'], ['POST', '/api/admin/processes/preview'],

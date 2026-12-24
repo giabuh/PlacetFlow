@@ -145,7 +145,10 @@ async function point(i: number, c: ChatCitation) {
   missing.value = new Set([...missing.value, `${i}:${c.key}`])
   emit('show')
 }
-const sources = (a: ChatAnswer): number => a.citations?.length ?? 0
+// A page the answer sends to is its next step, not a source: it stands under the answer.
+const isPage = (c: { kind?: string; href?: string }): boolean => c.kind === 'Trang' && !!c.href
+const sources = (a: ChatAnswer) => (a.citations ?? []).filter((c) => !isPage(c))
+const toPages = (a: ChatAnswer) => (a.citations ?? []).filter(isPage)
 const readSteps = (a: ChatAnswer): string => ((a.steps ?? []) as HoiDapStepSummary[]).map(stepText).join('; ')
 // What the rules found about an amount to spend, when they found something.
 const checkOf = (a: ChatAnswer): GoiYChiResult | null => (a.chi?.goiY?.chips?.length ? a.chi.goiY as GoiYChiResult : null)
@@ -210,10 +213,13 @@ defineExpose({ focus, fresh, toQuestion, started: computed(() => tin.value.lengt
               </UiDisclosure>
               <KiemTraChi v-else :goi-y="checkOf(m.answer)!" />
             </template>
-            <UiDisclosure v-if="sources(m.answer)">
-              <template #summary><span class="text-small">Nguồn ({{ sources(m.answer) }})</span></template>
+            <div v-if="toPages(m.answer).length" class="flex flex-wrap gap-2">
+              <UiButton v-for="c in toPages(m.answer)" :key="c.key" size="sm" :href="c.href" class="max-w-full" @click="covers && emit('hide')"><span class="truncate">{{ c.kindLabel }}: {{ c.label }}</span></UiButton>
+            </div>
+            <UiDisclosure v-if="sources(m.answer).length">
+              <template #summary><span class="text-small">Nguồn ({{ sources(m.answer).length }})</span></template>
               <ul class="flex flex-col" aria-label="Nguồn">
-                <li v-for="c in m.answer.citations" :key="c.key" class="flex items-center gap-1">
+                <li v-for="c in sources(m.answer)" :key="c.key" class="flex items-center gap-1">
                   <div class="min-w-0 flex-1 py-1">
                     <UiButton v-if="c.href" variant="quiet" size="sm" :href="c.href">{{ c.kindLabel }}: {{ c.label }}</UiButton>
                     <UiButton v-else-if="c.open" variant="quiet" size="sm" :disabled="nut?.busy" @click="nut?.open(c.key)">{{ c.kindLabel }}: {{ c.label }}</UiButton>

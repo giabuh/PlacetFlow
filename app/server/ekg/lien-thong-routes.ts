@@ -51,6 +51,7 @@ import type {
   SetDichResponse,
   SetPhuTrachResponse,
   TaskLienThongResponse,
+  TepDuLieuResponse,
   TepPreviewResponse,
   TepUploadResponse,
   UnitRow,
@@ -153,9 +154,11 @@ const FILE_BODY = { bodyLimit: 3 * 1024 * 1024 }
 // The person a head named to upload a unit's file opens the page for that file only, not the map.
 app.get('/api/lien-thong/quyen', async (req): Promise<LienThongQuyenResponse> => {
   const svc = await bffToken()
-  const banDo = canViewMap(req.user.roles, await unitsOf(svc))
+  const units = await unitsOf(svc)
+  const banDo = canViewMap(req.user.roles, units)
   const phuTrach = !banDo && (await gw<unknown[]>(svc, `/data/nguon_ngoai?kieu=eq.tep&phu_trach=eq.${encodeURIComponent(req.user.username)}&select=slug&limit=1`)).length > 0
-  return { xem: banDo || phuTrach, banDo, quanTri: isSystemAdmin(req.user.roles) }
+  return { xem: banDo || phuTrach, banDo, quanTri: isSystemAdmin(req.user.roles),
+    taoSo: req.user.roles.includes(ADMIN_ROLE) || units.some((u) => u.nhom_truong && req.user.roles.includes(u.nhom_truong)) }
 })
 
 // The steps of the liên thông process that open from a map item and from a ticket, as the task page's allowedTask rule sees them.
@@ -359,10 +362,11 @@ app.get('/api/lien-thong/cua-toi', async (req): Promise<LienThongCuaToiResponse>
 app.post('/api/lien-thong/tep/xem-truoc', FILE_BODY, async (req): Promise<TepPreviewResponse> => {
   const units = await unitsOf(await bffToken())
   const body = (req.body as { slug?: unknown; csv?: unknown } | null | undefined) ?? {}
-  const allowed = body.slug ? (await nguonNgoai.mine(req.user, units)).some((f) => f.slug === body.slug)
+  const file = body.slug ? (await nguonNgoai.mine(req.user, units)).find((f) => f.slug === body.slug) : undefined
+  const allowed = body.slug ? file
     : isSystemAdmin(req.user.roles) || units.some((u) => u.nhom_truong && req.user.roles.includes(u.nhom_truong))
   if (!allowed) throw new HttpError(403, 'Bạn không phụ trách dữ liệu này')
-  return nguonNgoai.preview({ ...body, slug: body.slug ? slugParam(body.slug) : null })
+  return nguonNgoai.preview({ ...body, slug: body.slug ? slugParam(body.slug) : null }, file?.xemDuoc)
 })
 
 // A file on its way in, as the source it will be: catalog columns, and rows by column name.
@@ -416,6 +420,21 @@ app.post('/api/lien-thong/tep', FILE_BODY, async (req): Promise<TepUploadRespons
 
 app.put('/api/lien-thong/tep/:slug/phu-trach', async (req): Promise<SetPhuTrachResponse> =>
   nguonNgoai.setOwner(slugParam((req.params as { slug: string }).slug), (req.body as { username?: unknown } | null | undefined)?.username, req.user, await unitsOf(await bffToken())))
+
+// The rows a unit put in, read only (F09): its head finds them again, and whoever sent the version in use.
+app.get('/api/lien-thong/tep/:slug/du-lieu', async (req): Promise<TepDuLieuResponse> => {
+  const slug = slugParam((req.params as { slug: string }).slug)
+  const svc = await bffToken()
+  const { taiBoi, ...file } = await nguonNgoai.rowsOf(slug, req.user, await unitsOf(svc))
+  let quyTrinh: string[] | null = null
+  try {
+    const all = await Promise.all((await latestDefinitions(gw, svc) as ProcessDef[]).map(async (d) => processOf(d, await ctx.rawXml(svc, d.id))))
+    quyTrinh = all.filter((p) => p.lookups.includes(`ngoai_${slug}`)).map((p) => p.name)
+  } catch (err) {
+    req.log.warn({ err, slug }, 'the processes that read a file could not be listed')
+  }
+  return { ...file, quyTrinh, nguoiTai: taiBoi && taiBoi !== req.user.username ? await ctx.recordName(taiBoi) : null }
+})
 
 app.get('/api/lien-thong/tep/:slug/mau', async (req, reply): Promise<string> => {
   const slug = slugParam((req.params as { slug: string }).slug)

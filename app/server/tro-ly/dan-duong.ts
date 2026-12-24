@@ -3,6 +3,7 @@
 // is said on → one of the fixed actions with its slots, by code alone. Pure. A question goes to Hỏi đáp ('hoi-dap'); an action
 // word the rules cannot settle is 'khong-ro', which the model may then read (phan-loai.ts). Nothing here runs anything.
 import { fold, khoangTien } from './so-tien.ts'
+import { hoiNhacNgay } from '../ekg/duong-tat.ts'
 import { nhanKhaNang } from './kha-nang.ts'
 import type { NhanViecResult, PageRef, QuyetDinhSoan } from './types.ts'
 
@@ -80,7 +81,7 @@ function soanYKien(raw: string, f: string): { viec: 'soan-y-kien'; quyetDinh: Qu
 export function nhanViec(text: unknown, trang: PageRef | { loai: string } | null | undefined): NhanViecResult {
   if (!trang || !PAGES.has(trang.loai)) return { viec: 'hoi-dap' }
   const raw = String(text ?? '').normalize('NFC')
-  if (nhanKhaNang(raw, trang)) return { viec: 'hoi-dap' }
+  if (nhanKhaNang(raw, trang) || hoiNhacNgay(raw)) return { viec: 'hoi-dap' }
   const f = fold(raw)
   const w = wordsOf(f)
   if (has(w, 'giao tam')) return giaoTam(raw, f)

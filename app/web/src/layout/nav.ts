@@ -31,12 +31,12 @@ export type AccountLink = { id: string; label: string; href: string; external?: 
 export type ShellUser = { name: string; username?: string }
 
 // A function, not a constant: the words are known only after main.ts has read /api/config.
-// alias: older names of the page, still found by the quick search. words: what people call what is done there.
+// alias: older names of the page. words: what people call what is done there. The quick search finds it by both and shows neither.
 export const pages = (): Record<PageKey, PageMeta> => ({
   overview: { title: 'Tổng quan', desc: 'Việc cần bạn hôm nay, rồi đến số liệu.' },
   catalog: { title: `Tạo ${t('deNghi')}`, desc: 'Bạn muốn gửi gì?', alias: `Danh mục ${t('quyTrinh')}, Gửi ${t('deNghi')}` },
   new: { title: `Tạo ${t('deNghi')}`, desc: '' },
-  registers: { title: 'Sổ dữ liệu', desc: 'Những bảng dùng chung, như thiết bị, khách hàng, hợp đồng.' },
+  registers: { title: 'Sổ dữ liệu', desc: 'Bảng thiết bị, tồn kho, hợp đồng: sửa từng dòng, nhắc khi đến ngày.', words: 'Nhắc ngày kiểm tra, Nhắc đến hạn, Lịch bảo trì, Bảo hành, Tồn kho, Danh sách tài sản' },
   mine: { title: `${T('deNghi')} của tôi`, desc: `Theo dõi trạng thái và bổ sung ${t('hoSo')} khi được yêu cầu.`, alias: `Theo dõi ${t('hoSo')}` },
   track: { title: T('deNghi'), desc: '' },
   workbench: { title: T('hopViec'), desc: '' },
@@ -46,6 +46,7 @@ export const pages = (): Record<PageKey, PageMeta> => ({
   operations: { title: 'Theo dõi tiến độ', desc: `${T('hoSo')} đang ở bước nào, ${t('hoSo')} nào chờ quá lâu.`, alias: `Vận hành, ${T('hoSo')} đang chạy` },
   lienThong: { title: 'Dữ liệu của phòng', desc: `Tệp và số liệu ${t('phongBan')} đưa vào, và những chỗ cần sửa cho khớp.`, alias: 'Liên thông dữ liệu' },
   napTep: { title: 'Tải tệp lên', desc: '' },
+  xemDuLieu: { title: 'Dữ liệu của phòng', desc: '' },
   cauHinhDuLieu: { title: 'Cấu hình dữ liệu', desc: 'Nối nguồn dữ liệu, và xem các nguồn khớp nhau đến đâu.', alias: 'Cấu hình nguồn, Đăng ký nguồn, Bản đồ liên thông, Từ điển dữ liệu' },
   hoiDap: { title: 'Hỏi đáp', desc: `Hỏi bằng lời thường về chi tiêu, ngân sách và các ${t('deNghi')}; câu trả lời dẫn về dữ liệu gốc.` },
   baiHoc: { title: 'Bài học', desc: `Lý do ${t('hoSo')} bị trả về lặp lại nhiều lần, và cách sửa để không lặp lại.` },
@@ -74,7 +75,7 @@ export const pages = (): Record<PageKey, PageMeta> => ({
 
 export type PageKey =
   | 'overview' | 'catalog' | 'new' | 'mine' | 'track' | 'tasks' | 'workbench' | 'hangCho' | 'docs'
-  | 'operations' | 'lienThong' | 'napTep' | 'cauHinhDuLieu' | 'hoiDap' | 'baiHoc' | 'hopDen' | 'theoNgay'
+  | 'operations' | 'lienThong' | 'napTep' | 'xemDuLieu' | 'cauHinhDuLieu' | 'hoiDap' | 'baiHoc' | 'hopDen' | 'theoNgay'
   | 'banSao' | 'thietBi' | 'xemTep' | 'quyChe' | 'thayDoi' | 'insights' | 'xacNhan'
   | 'ketNoiAI' | 'settings' | 'setup' | 'admin' | 'users' | 'account'
   | 'registers' | 'plugins' | 'roles' | 'system' | 'canvas' | 'home' | 'app'
@@ -215,14 +216,14 @@ export function foldItems(items: NavItem[], current: string | undefined, open: b
 }
 
 // What the quick search finds by name: every item of the sidebar (a hub by its pages, so it never opens one the user lacks), creating,
-// and the pages of the account menu. An older name of a page finds it too, and is written beside it.
+// and the pages of the account menu, each with what it is for.
 export function searchItems(ctx: NavContext): NavItem[] {
   const map = pages()
   const found = navGroups(ctx).flatMap((g) => g.items).flatMap((i) => ((hubs() as Partial<Record<string, HubConfig>>)[i.id] ? shownTabs(i.id as HubId, ctx).map((x) => item(x.id, { icon: ICON[x.id] ?? i.icon })) : [i]))
   // Pages that stand below another in the sidebar.
   const below = (['roles', 'setup'] as PageKey[]).filter((id) => shown(id, ctx)).map((id) => item(id))
   return [...canCreate(ctx) ? [item('catalog')] : [], ...found, ...below, item('account'), ...ctx.mcp ? [item('ketNoiAI')] : []]
-    .map(({ count: _, ...i }) => { const { alias, words, desc } = map[i.id as PageKey] ?? {}; return { ...i, ...words ? { sub: desc, words: `${words}, ${alias}` } : alias && { sub: `Tên cũ: ${alias}` } } })
+    .map(({ count: _, ...i }) => { const { alias, words, desc } = map[i.id as PageKey] ?? {}; const by = [words, alias].filter(Boolean).join(', '); return { ...i, ...desc && { sub: desc }, ...by && { words: by } } })
 }
 
 const REGISTERS = { registerNew: 'registers', register: 'registers', registerImport: 'registers', registerRow: 'registers' }
@@ -232,7 +233,7 @@ export const pageOf = (route: { name: string }): PageKey => (({ appPage: 'app', 
 // The sidebar item a route lights up; creating lights its button.
 export function itemOf(route: { name: string; params?: Record<string, string> }): string {
   if (inApp(route.name)) return APP + route.params?.key
-  return (({ workbench: 'tasks', start: 'catalog', new: 'catalog', task: 'tasks', track: 'mine', canvas: 'admin', canvasOpen: 'admin', hopDenChiTiet: 'hopDen', trinhDien: 'banSao', mucToChuc: 'banSao', xemTep: 'banSao', napTep: 'banSao', baiHoc: 'operations', theoNgay: 'banSao', hoiDap: 'overview', thayDoi: 'admin', laySo: 'catalog', units: 'users', roles: 'users', setup: 'settings', ...REGISTERS }) as Record<string, string>)[route.name] ?? hubOfRoute(route.name) ?? route.name
+  return (({ workbench: 'tasks', start: 'catalog', new: 'catalog', task: 'tasks', track: 'mine', canvas: 'admin', canvasOpen: 'admin', hopDenChiTiet: 'hopDen', trinhDien: 'banSao', mucToChuc: 'banSao', xemTep: 'banSao', napTep: 'banSao', xemDuLieu: 'banSao', baiHoc: 'operations', theoNgay: 'banSao', hoiDap: 'overview', thayDoi: 'admin', laySo: 'catalog', units: 'users', roles: 'users', setup: 'settings', ...REGISTERS }) as Record<string, string>)[route.name] ?? hubOfRoute(route.name) ?? route.name
 }
 
 // The route a sidebar item opens: { name, params } for routeOf.

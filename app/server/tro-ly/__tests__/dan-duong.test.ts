@@ -65,6 +65,7 @@ const rows: Array<[string, PageRef | { loai: string } | null, Record<string, unk
   ['duyệt giúp', null, { viec: 'hoi-dap' }],
   ['nhắc người duyệt', { loai: 'khac' }, { viec: 'hoi-dap' }],
   ['tôi muốn mua máy in khoảng 45tr được không và làm sao', H, { viec: 'hoi-dap' }],
+  ['nhắc ngày kiểm tra bình chữa cháy', H, { viec: 'hoi-dap' }],
   ['tôi muốn mua máy in khoảng 45tr', H, { viec: 'hoi-dap' }],
   ['ngân sách phòng mình', Q, { viec: 'hoi-dap' }],
   ['xin chào', H, { viec: 'hoi-dap' }],

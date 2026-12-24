@@ -51,6 +51,7 @@ import type { ProcessSpec } from '../../server/builder/types.ts'
 import { createChuanBi } from '../../server/tro-ly/chuan-bi.ts'
 import { nhanViec } from '../../server/tro-ly/dan-duong.ts'
 import { nhanKhaNang, traLoiKhaNang } from '../../server/tro-ly/kha-nang.ts'
+import { hoiNhaCungCap, huongDan, laCauHoi } from '../../server/ekg/duong-tat.ts'
 import { trangOf } from '../../server/tro-ly/ngu-canh.ts'
 
 const params = new URLSearchParams(location.search)
@@ -1096,6 +1097,16 @@ function otStream(signal: AbortSignal | undefined): ReadableStream<Uint8Array> {
 
 // The assistant's live reading, one step every 450 ms, then the answer: what the server's own rules make of the question on the mock's data
 // (what it can do, a prepared action), the drafted request for something to buy, else one answer about spending. ?troLyLoi=1 fails the first question.
+// Imported when first asked: it brings the model clients along, which read process.env when they load.
+async function rules() {
+  (globalThis as { process?: unknown }).process ??= { env: {} }
+  const { createHoiDap } = await import('../../server/ekg/hoi-dap.ts')
+  const gw = async (_token: string, path: string) => (path.endsWith('ekg_hoi_danh_muc')
+    ? { units: F.BULLETIN_UNITS.map((u) => ({ code: u.ma_dv, name: u.ten, head: u.nhom_truong, member: u.ma_dv === 'hcth' && who !== 'sv' })), processes: F.processes.map((p) => ({ key: p.key, name: p.name })), categories: [], vendors: [], years: [2026] }
+    : path.endsWith('ekg_hoi_tong_hop') && who !== 'sv' ? { count: 9, amount: 212_000_000, groups: [{ group: 'Vendor:mst:1', label: 'Công ty Giấy An Phát', count: 5, amount: 96_500_000 }, { group: 'Vendor:mst:2', label: 'Công ty TNHH Thiết bị và Giải pháp Văn phòng Toàn cầu Miền Trung', count: 1, amount: 82_000_000 }, { group: 'Vendor:mst:3', label: 'Công ty In Mẫu', count: 3, amount: 33_500_000 }] }
+      : { count: 0, amount: 0, groups: [], rows: [] })
+  return createHoiDap({ gw: gw as never, chat: async () => { throw new Error('no model here') }, duongTat: true })
+}
 let failing = params.has('troLyLoi')
 async function suyLuan(body: Record<string, unknown>, signal: AbortSignal | undefined): Promise<ReadableStream<Uint8Array>> {
   // The mock's tasks have readable ids, which the server would refuse.
@@ -1114,6 +1125,12 @@ async function suyLuan(body: Record<string, unknown>, signal: AbortSignal | unde
       : v.viec === 'soan-y-kien' && page?.loai === 'ho-so' ? await cb.soanYKien({ taskId: page.id, quyetDinh: v.quyetDinh, lyDo: v.lyDo }) : null
     if (h) return [...one('trang', 'Đọc trang đang mở'), ...one('lam-giup', 'Chuẩn bị việc'), ['ket-qua', { ...plain, ...(h.khongCo ? { answer: { text: h.khongCo, by: 'tro-ly' } }
       : { answer: { text: `${h.tieuDe}. Bạn xem lại rồi bấm xác nhận.`, by: 'tro-ly' }, hanhDong: { ...h, troLy: { viec: v.viec, cau } } }) }]]
+    // What the server answers by rule, with no model: the server's own service over the mock's data.
+    if (huongDan(cau) || laCauHoi(cau) || hoiNhaCungCap(cau) || (!F.model.on && !/mua|thuê|laptop|mực|ngân sách|chi |bao nhiêu/i.test(cau))) {
+      const out = await (await rules()).ask({ token: '', roles: user.realm_access.roles }, cau, { nguon: {
+        deNghiCuaToi: async () => state.requests.map((r) => ({ id: r.process_instance_id, title: r.title, status: r.status, process: r.process })), guiDuoc: async () => F.processes.map((p) => p.name) } })
+      return [...one('hieu', 'Đọc câu hỏi'), ['ket-qua', { ...out, trang: page }]]
+    }
     if (/mua|thuê|laptop|mực/i.test(cau)) return [...F.suyLuanBuoc().map((e): [string, unknown] => ['buoc', e]), ['ket-qua', F.suyLuanKetQua()]]
     return [...one('hieu', 'Đọc câu hỏi'), ...one('ngan_sach', 'Ngân sách của Phòng Hành chính'), ...one('viet', 'Viết câu trả lời'), ['ket-qua', { ...F.hoiDapAnswer(), ...(!F.model.on && { answer: { ...F.hoiDapAnswer().answer, by: 'tra-thang' } }), trang: page }]]
   }

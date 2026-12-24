@@ -211,6 +211,10 @@ export function mineOf(cat: DuongTatCatalog, roles: string[] = []): HoiDapCatalo
   return members.length === 1 ? members[0] : null
 }
 
+// Answered by rule on every provider (hoi-dap.ts ask).
+const VENDOR_WORDS = new Set('mua hang dat o ben thuong xuyen hay lay ma su dung van de'.split(' '))
+export const hoiNhaCungCap = (question: unknown): boolean => { const t = spaced(question); return t.includes(' nha cung cap nao ') && t.includes(' nhat ') }
+
 // question → { buoc: raw plan steps (validated later by stepOf, like the model's) } | { hoiLai: the list to ask back } | null.
 // roles: the asker's; "phòng mình" is the one unit whose head role they hold.
 function ke(question: string, cat: DuongTatCatalog, { yearNow, thangNay = null, coViecCho = false, roles = [] }: KeOptions = {}): KeResult | null {
@@ -219,7 +223,8 @@ function ke(question: string, cat: DuongTatCatalog, { yearNow, thangNay = null, 
   const { toks, used, periods, has } = r
   const { cacDonVi, ...names } = r.names
   for (const p of PHRASES) eat(toks, used, p)
-  const rest = toks.filter((w, i) => !used[i] && !WORDS.has(w))
+  const vendorTop = hoiNhaCungCap(question)
+  const rest = toks.filter((w, i) => !used[i] && !WORDS.has(w) && !(vendorTop && VENDOR_WORDS.has(w)))
 
   if (has('hop viec', 'viec can lam') || (has('viec') && has('nen duyet', 'nen xem', 'duyet truoc', 'xem truoc', 'vuot', 'duyet nhanh', 'dang cho', 'cho duyet'))) {
     // What is asked of the inbox: the ones over budget, the ones quick to approve, or (by default) the order to take them in.
@@ -243,6 +248,13 @@ function ke(question: string, cat: DuongTatCatalog, { yearNow, thangNay = null, 
   const spent = has(...SPENT)
     || ((has('tong tien') || has('chi')) && has('da duyet') && !has('bao nhieu de nghi', 'bao nhieu ho so', 'may de nghi', 'so de nghi'))
     || (has('chi') && has('bao nhieu') && !has('bao nhieu de nghi', 'bao nhieu ho so'))
+  // "Mua của nhà cung cấp nào nhiều nhất?": the completed requests the asker may read, by supplier.
+  if (vendorTop) {
+    // "Mình mua" alone is whatever the asker may read; only "phòng mình" narrows it to their unit.
+    const phongMinh = has('phong minh', 'phong toi', 'don vi minh', 'bo phan minh')
+    if (cacDonVi || (phongMinh && !unitOk) || budget || periods.length > 1 || statuses.some((s) => s !== 'da-duyet')) return null
+    return { buoc: [{ cong_cu: 'tong_hop', nhom_theo: 'nha_cung_cap', trang_thai: 'da-duyet', ...(phongMinh ? filters : names), ...periods[0] }] }
+  }
   // "Đề nghị nào lớn nhất năm nay": the largest by amount, in any status unless one is named.
   if (has('de nghi nao', 'ho so nao', 'khoan nao', 'khoan chi nao') && has('lon nhat', 'cao nhat', 'nhieu tien nhat')) {
     if (cacDonVi || mine || statuses.length > 1 || periods.length > 1 || groups.length) return null
@@ -379,9 +391,29 @@ export function ngoaiDuLieu(question: unknown): boolean {
   return NGOAI.some((p) => t.includes(` ${p} `)) || / ty gia (?!tri )/.test(t)
 }
 
+// Somebody who looks for something, or asks how or where: never a draft of a new request, whatever is named in it.
+export const laCauHoi = (question: unknown): boolean => / (tim|o dau|lam sao|lam the nao|nhu the nao|cua toi|toi da gui) /.test(spaced(question))
+
+// A date that should remind somebody (an inspection, a warranty): a register does it. Not the reminding of an approver.
+export const hoiNhacNgay = (question: unknown): boolean => {
+  const t = spaced(question)
+  return !/ (duyet|ho so|de nghi|don|nguoi|truong) /.test(t) && (/ (nhac|bao truoc|canh bao) (.* )?(ngay|den han|han|kiem tra|bao tri|bao hanh|bao duong|het han|dinh ky|lich) /.test(t)
+    || / (lich|den han|han|den ngay) (kiem tra|bao tri|bao hanh|bao duong) /.test(t) || / so du lieu /.test(t) || / (theo doi|quan ly) (ton kho|thiet bi|tai san|bao hanh) /.test(t))
+}
+
+// "Tìm lại đề nghị mua máy ảnh của tôi": the words that name the request, or [] when it only asks where they stand; null for anything else.
+const TIM = /^(tim|lai|o|dau|den|roi|dang|buoc|nao|sao|lam|the|cach|de|xem|duyet|chua|cua|toi|minh|da|gui|cho|biet|muon|can|nghi|ho|so|don|phieu|yeu|cau|theo|doi|trang|thai|ai|giu|cai|nay|hom|truoc|giup|voi|thay|khong|duoc|kiem|tra|nhu|thi|a|ma|la)$/
+export function timCuaToi(question: unknown): string[] | null {
+  const t = spaced(question)
+  if (!HO_SO.some((w) => t.includes(w)) || !co(t, 'cua toi', 'cua minh', 'toi da gui', 'tim lai')) return null
+  if (!co(t, 'tim', 'o dau', 'den dau', 'buoc nao', 'sao roi', 'the nao roi', 'duyet chua', 'xem lai', 'ai giu', 'ai dang giu', 'xem') || co(t, 'bo sung', 'tra lai', 'huy', 'rut', 'thu hoi', 'dinh kem', 'sua', 'vi sao', 'bao nhieu', 'cua phong')) return null
+  return t.trim().split(' ').filter((w) => !TIM.test(w))
+}
+
 // "How do I…" about the app itself: the steps and the pages to open, never the data. Null for anything else.
 // shortcut: the default words (đề nghị, quy trình); an org that renamed them still reads these, pass its terms if one asks.
 const CACH = [' lam sao ', ' lam the nao ', ' the nao de ', ' cach ', ' huong dan ', ' o dau ', ' tao sao ', ' gui sao ', ' nhu the nao ']
+const MUA = [' mua ', ' thue ', ' tam ung ', ' thanh toan ']
 const HO_SO = [' don ', ' de nghi ', ' ho so ', ' phieu ', ' yeu cau ', ' to trinh ']
 const TRANG = {
   catalog: { nhan: 'Tạo đề nghị', href: '#/quy-trinh' }, mine: { nhan: 'Đề nghị của tôi', href: '#/de-nghi' }, tasks: { nhan: 'Việc cần làm', href: '#/viec' },
@@ -393,7 +425,7 @@ const HUONG_DAN: Array<{ khi: (t: string) => boolean; trang: Array<keyof typeof 
     text: `Để duyệt:${dong(['Mở Việc cần làm, chọn hồ sơ đang chờ', 'Đọc phần Cần xem trước khi quyết định (ngân sách, giá, hồ sơ tương tự)', 'Bấm Duyệt, Yêu cầu bổ sung hoặc Từ chối; hai việc sau cần ghi lý do'], '')}` },
   { khi: (t) => [' xem ', ' theo doi ', ' kiem tra ', ' buoc nao ', ' trang thai ', ' den dau '].some((w) => t.includes(w)), trang: ['mine'],
     text: `Để xem đề nghị đang ở bước nào:${dong(['Mở Đề nghị của tôi', 'Bấm vào đề nghị: trang đó cho thấy bước đang chờ, người đang giữ và lịch sử duyệt'], '')}` },
-  { khi: (t) => [' tao ', ' gui ', ' lap ', ' nop ', ' viet ', ' tao sao '].some((w) => t.includes(w)), trang: ['catalog', 'mine'],
+  { khi: (t) => [' tao ', ' gui ', ' lap ', ' nop ', ' viet ', ' tao sao ', ...MUA].some((w) => t.includes(w)), trang: ['catalog', 'mine'],
     text: `Để tạo đề nghị:${dong(['Bấm Tạo đề nghị, chọn quy trình đúng việc (ví dụ mua sắm, tạm ứng)', 'Điền các mục, đính kèm tệp nếu cần, rồi bấm Gửi đề nghị', 'Theo dõi ở Đề nghị của tôi'], '')}\nCó thể nhắn ngay cho trợ lý việc cần chi, ví dụ “Tôi muốn mua 2 màn hình 8 triệu”, trợ lý kiểm tra ngân sách và soạn sẵn đề nghị.` },
 ]
 // The rest of the app: each guide names the role its page needs (layout/nav.ts shown()), so one without it is told who
@@ -408,8 +440,12 @@ const TRANG_KHAC = {
   admin: { nhan: 'Quản lý quy trình', href: '#/quan-ly' }, users: { nhan: 'Người và đơn vị', href: '#/nguoi-dung' },
   docs: { nhan: 'Văn bản đã cấp', href: '#/van-ban' }, lienThong: { nhan: 'Dữ liệu của phòng', href: '#/lien-thong' },
   settings: { nhan: 'Tổ chức', href: '#/cai-dat' }, banSao: { nhan: 'Dữ liệu tổ chức', href: '#/ban-sao' }, quyChe: { nhan: 'Quy chế', href: '#/quy-che' },
-  apps: { nhan: 'Trang chính', href: '#/' }, ...TRANG,
+  apps: { nhan: 'Trang chính', href: '#/' }, registers: { nhan: 'Sổ dữ liệu', href: '#/so-du-lieu' }, ...TRANG,
 }
+// What else decides an answer: whether the asker heads a unit, and the name of theirs.
+type NguoiHoi = { truong?: boolean; donVi?: string }
+// Whom to ask next: the head of the asker's unit; a head asks the process administrators.
+export const hoiAi = ({ truong, donVi }: NguoiHoi): string => (truong ? 'Quản trị quy trình' : `trưởng ${donVi ?? 'đơn vị của bạn'}`)
 const HUONG_DAN_KHAC: Array<{ khi: (t: string) => boolean; quyen?: string[]; ai?: string; trang: Array<keyof typeof TRANG_KHAC>; text: string }> = [
   { khi: (t) => co(t, 'quy trinh', 'luong duyet') && co(t, 'them', 'tao', 'moi', 'khung ve', 'ban ve', 'sua', 'thiet ke', 'doi', 'trien khai', 'dua vao su dung') && !HO_SO.some((w) => t.includes(w)),
     quyen: [QT], ai: 'Quản trị quy trình', trang: ['admin'],
@@ -425,7 +461,7 @@ const HUONG_DAN_KHAC: Array<{ khi: (t: string) => boolean; quyen?: string[]; ai?
   { khi: (t) => co(t, 'van ban', 'giay xac nhan', 'pdf', 'ma qr', 'qr'), trang: ['mine'],
     text: `Về văn bản đã cấp:${dong(['Tải PDF: mở đề nghị đã duyệt ở Đề nghị của tôi', 'Thu hồi: đơn vị đã cấp mở trang Văn bản đã cấp, bấm ⋯ rồi Thu hồi và ghi lý do', 'Kiểm tra thật giả: quét mã QR trên văn bản, trang kiểm tra mở ra không cần đăng nhập'], '')}` },
   { khi: (t) => co(t, 'lien thong', 'ket noi', 'nguon du lieu', 'csv', 'excel') || (co(t, 'du lieu') && co(t, 'tai len', 'nhap', 'noi', 'dua vao')), trang: ['lienThong'],
-    text: `Để nối dữ liệu của một phòng vào hệ thống:${dong(['Mở Dữ liệu tổ chức › Dữ liệu của phòng (trưởng đơn vị và quản trị)', 'Bấm Tải tệp lên và chọn tệp Excel hoặc CSV', 'Xem lại điều hệ thống hiểu về từng cột, rồi bấm Đúng rồi, dùng dữ liệu này'], '')}` },
+    text: `Để nối dữ liệu của một phòng vào hệ thống:${dong(['Mở Dữ liệu tổ chức › Dữ liệu của phòng (trưởng đơn vị và quản trị)', 'Bấm Tải tệp lên và chọn tệp Excel hoặc CSV', 'Xem lại điều hệ thống hiểu về từng cột, rồi bấm Đúng rồi, lưu dữ liệu này'], '')}` },
   { khi: (t) => co(t, 'ten cong ty', 'ten to chuc', 'doi ten', 'tu ngu', 'goi nganh', 'cai dat', 'cai goi'),
     quyen: [BGD, HT], ai: 'Ban Giám đốc hoặc Quản trị hệ thống', trang: ['settings'],
     text: `Trong trang Tổ chức:${dong(['Đổi tên tổ chức, số điện thoại và cách gọi, rồi bấm Lưu', 'Thiết lập từ tệp: tạo đơn vị và nhân viên cùng lúc từ bảng Excel, làm theo 4 bước. Phần này chỉ hiện khi tài khoản có cả ba vai trò Ban Giám đốc, Quản trị quy trình và Quản trị hệ thống'], '')}` },
@@ -439,10 +475,14 @@ const HUONG_DAN_KHAC: Array<{ khi: (t: string) => boolean; quyen?: string[]; ai?
     text: `Để đính kèm tệp (báo giá, hóa đơn):${dong(['Khi tạo đề nghị: ở mục đính kèm của biểu mẫu, chọn tệp hoặc kéo thả vào', 'Khi bị trả lại để bổ sung: mở đề nghị đó, thêm tệp rồi bấm Gửi bổ sung'], '')}` },
 ]
 
-export function huongDan(question: string, roles: string[] = []): { text: string; trang: TrangLink[] } | null {
+export function huongDan(question: string, roles: string[] = [], nguoi: NguoiHoi = {}): { text: string; trang: TrangLink[] } | null {
   const t = ` ${wordsOf(question).map((x) => x.w).join(' ')} `
+  if (hoiNhacNgay(question)) {
+    if (!nguoi.truong && !roles.includes(QT)) return { text: `Việc nhắc ngày kiểm tra, bảo hành hay theo dõi tồn kho làm bằng Sổ dữ liệu. Người tạo được sổ là ${hoiAi(nguoi)}, hoặc Quản trị quy trình. Hãy nhờ một trong hai người tạo sổ và chia sẻ cho bạn.`, trang: [] }
+    return { text: `Để được nhắc khi đến ngày kiểm tra:${dong(['Mở Sổ dữ liệu, bấm Tạo sổ rồi dán bảng Excel, hoặc chọn mẫu theo dõi thiết bị', 'Trong sổ cần một cột loại Ngày và một cột Nhóm phụ trách', 'Mở menu ⋯ của sổ, chọn Nhắc đến hạn: chọn cột ngày, giờ nhắc rồi Lưu', 'Đến ngày, dòng đó hiện ở Trang chính của nhóm phụ trách'], '')}`, trang: [TRANG_KHAC.registers] }
+  }
   // "Đề nghị của tôi đến đâu rồi" asks where to look, with or without "làm sao".
-  if (co(t, 'de nghi cua toi', 'ho so cua toi', 'don cua toi') && co(t, 'den dau', 'buoc nao', 'sao roi', 'duyet chua', 'the nao roi')) {
+  if (timCuaToi(question)) {
     return { text: HUONG_DAN[2].text, trang: HUONG_DAN[2].trang.map((k) => TRANG[k]) }
   }
   // A group approval asked away from the inbox: the inbox's assistant prepares it (tro-ly/dan-duong.ts), here nothing runs.
@@ -457,19 +497,23 @@ export function huongDan(question: string, roles: string[] = []): { text: string
       return roles.includes(HT) ? { text: `${viec} Bạn giao được vai trò đó cho mình hoặc cho người khác ở Người và đơn vị.`, trang: [TRANG_KHAC.users] }
         : { text: `${viec} Nếu cần, hãy nhờ quản trị hệ thống cấp vai trò.`, trang: [] }
     }
+    if (khac.trang[0] === 'lienThong' && !nguoi.truong && !roles.includes(HT)) return { text: `Việc này do trưởng đơn vị làm. Hãy gửi tệp cho ${hoiAi(nguoi)}.`, trang: [] }
     return { text: khac.text, trang: khac.trang.map((k) => TRANG_KHAC[k]) }
   }
-  const h = CACH.some((w) => t.includes(w)) && (HO_SO.some((w) => t.includes(w)) || t.includes(' tao sao ')) && HUONG_DAN.find((x) => x.khi(t))
+  const h = CACH.some((w) => t.includes(w)) && (HO_SO.some((w) => t.includes(w)) || t.includes(' tao sao ') || (MUA.some((w) => t.includes(w)) && !co(t, 'duoc khong', 'co nen', 'nen khong', 'bao nhieu'))) && HUONG_DAN.find((x) => x.khi(t))
   if (h) return { text: h.text, trang: h.trang.map((k) => TRANG[k]) }
   // "How do I…" with no guide and no figure asked for: say what the guides cover, not 10–30 s of the model finding no data.
-  if (HOI_CACH.some((w) => t.includes(w)) && !co(t, ...SO_LIEU)) return { text: CHUA_CO_HUONG_DAN, trang: [] }
+  if (HOI_CACH.some((w) => t.includes(w)) && !co(t, ...SO_LIEU)) return { text: chuaCoHuongDan(roles, nguoi), trang: [] }
   return null
 }
 const HOI_CACH = [' lam sao ', ' lam the nao ', ' the nao de ', ' huong dan ', ' o dau ']
 const SO_LIEU = ['bao nhieu', 'ngan sach', 'chi', 'tien', 'han muc', 'dinh muc', 'vuot', 'giam', 'tiet kiem', 'mua', 'tam ung', 'thanh toan', 'tr', 'trieu', 'k', 'nghin']
-const CHUA_CO_HUONG_DAN = `Trợ lý chưa có hướng dẫn cho việc này. Trợ lý hướng dẫn được:${dong(['tạo, theo dõi, bổ sung, duyệt đề nghị; đính kèm tệp',
-  'thêm hoặc sửa quy trình, quy chế', 'thêm người, vai trò, đơn vị', 'văn bản đã cấp: tải, thu hồi, kiểm tra mã QR',
-  'đưa dữ liệu của phòng vào, đổi tên tổ chức, thiết lập từ tệp', 'hỏi trợ lý trong phòng chat'])}`
+// Only what this person can do, and whom to ask for the rest.
+const chuaCoHuongDan = (roles: string[], nguoi: NguoiHoi): string => `Trợ lý chưa có hướng dẫn cho việc này. Trợ lý hướng dẫn được:${dong([
+  'tạo, tìm lại, theo dõi, bổ sung, rút đề nghị; đính kèm tệp', 'duyệt đề nghị chờ bạn', 'văn bản đã cấp: tải, kiểm tra mã QR',
+  ...(nguoi.truong || roles.includes(HT) ? ['đưa dữ liệu của phòng vào'] : []), ...(nguoi.truong || roles.includes(QT) ? ['sổ nhắc ngày kiểm tra'] : []),
+  ...(roles.includes(QT) ? ['thêm hoặc sửa quy trình, quy chế'] : []), ...(roles.includes(HT) ? ['thêm người, vai trò, đơn vị'] : []),
+  ...(roles.includes(BGD) ? ['đổi tên tổ chức, thiết lập từ tệp'] : [])])}\nViệc khác, hãy hỏi ${hoiAi(nguoi)}.`
 
 // Small talk: a greeting, who the assistant is, what it does, thanks. The whole message must be one of these, a few words.
 const XA_GIAO = new Set('ban em anh chi a oi nhe nha nhieu lam tro ly placetflow minh toi voi day la co the gi'.split(' '))
@@ -531,6 +575,22 @@ const valueOf = (f: DuongTatFact | null | undefined, name: string): string | nul
 const amountOf = (s: unknown): number => Number(String(s).replace(/\D/g, '')) || 0
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
 
+// The suppliers of the completed requests the asker may read, by amount; with none, who sees those of the whole organization.
+function nhaCungCap(step: RawPlanStep, facts: DuongTatFact[]): { text: string; ids: string[] } | null {
+  const all = facts[0]
+  if (all?.ten !== 'Tất cả') return null
+  const ky = step.nam || step.thoi_gian ? periodText({ nam: step.nam as number | undefined, thoi_gian: step.thoi_gian as string | undefined }) : 'từ trước đến nay'
+  const dau = step.don_vi ? valueOf(all, 'Phạm vi') ?? ky : ky
+  const rows = facts.slice(1).filter((f) => f.ten && f.ten !== 'Không rõ' && valueOf(f, 'Tổng tiền') !== null)
+    .sort((a, b) => amountOf(valueOf(b, 'Tổng tiền')) - amountOf(valueOf(a, 'Tổng tiền')))
+  const ai = 'Ban Giám đốc và Quản trị quy trình xem được cả tổ chức ở Dữ liệu tổ chức › Tra cứu tổ chức.'
+  if (!rows.length) return { text: `Trong các đề nghị đã hoàn thành bạn được xem, ${dau}, chưa có đề nghị nào ghi nhà cung cấp. ${ai}`, ids: [all.id] }
+  const item = (f: DuongTatFact): string => `${f.ten}: ${valueOf(f, 'Tổng tiền')}, ${valueOf(f, 'Số đề nghị')} đề nghị`
+  const [top, ...rest] = rows.slice(0, 4)
+  return { text: `Mua nhiều nhất theo số tiền, ${dau}: ${item(top!)}.${rest.length ? ` Tiếp theo:${dong(rest.map(item))}\n` : ' '}Chỉ tính các đề nghị đã hoàn thành mà bạn được xem. ${ai}`,
+    ids: [all.id, ...rows.slice(0, 4).map((f) => f.id)] }
+}
+
 // One sentence or two per step, from the facts' own strings; only the largest group is chosen here, no number is made.
 const SAY: Record<string, ((step: RawPlanStep, facts: DuongTatFact[]) => { text: string; ids: string[] } | null) | undefined> = {
   tim_ho_so(step, facts) {
@@ -542,6 +602,7 @@ const SAY: Record<string, ((step: RawPlanStep, facts: DuongTatFact[]) => { text:
     return { text: `Lớn nhất: ${item(top)}.${rest.length ? ` Tiếp theo:${dong(rest.map(item))}` : ''}`, ids: rows.slice(0, 3).map((f) => f.id) }
   },
   tong_hop(step, facts) {
+    if (step.nhom_theo === 'nha_cung_cap') return nhaCungCap(step, facts)
     const all = facts[0]
     if (all?.ten !== 'Tất cả') return null
     const scope = valueOf(all, 'Phạm vi')

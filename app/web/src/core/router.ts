@@ -25,6 +25,7 @@ export const ROUTES = {
   insights: 'vuong-mac',
   lienThong: 'lien-thong',
   napTep: 'lien-thong/tai-tep',
+  xemDuLieu: 'lien-thong/tep/:slug',
   cauHinhDuLieu: 'lien-thong/cau-hinh',
   hoiDap: 'hoi-dap',
   baiHoc: 'bai-hoc',

@@ -398,3 +398,14 @@ test('multi-turn draft edit via nhap updates active draft without hitting lamGiu
   assert.equal(evPrompted.at(-1)![1].deNghi!.key, 'tam-ung')
   assert.equal(drafted.at(-1), 'Mua 4 hộp mực cho Kho')
 })
+
+test('a question is never drafted, also when it names an amount; what it checked is still said', async (t) => {
+  const drafted: string[] = []
+  const { call } = await harness(t, {
+    ask: async (_u, q) => ({ answer: { text: 'Trong ngân sách.', by: 'tra-thang' }, citations: [], steps: [], search: null, chi: { moTa: q, soTien: 45_000_000, goiY: { muc: 'ok', chips: [] } } }),
+    deNghi: { soan: async (_u, q) => (drafted.push(q), { processId: 'mua-sam:1:a', key: 'mua-sam', name: 'Đề nghị mua sắm', values: {}, conThieu: [], buocDuyet: [], dieu: [], boi: 'tu-khoa' }) },
+  })
+  const last = events((await call('POST', '/api/tro-ly/suy-luan', { cau: 'muốn mua máy in 45tr được không và làm sao' })).body).at(-1)![1]
+  assert.deepEqual([drafted, last.deNghi], [[], null])
+  assert.match((last.answer as { text: string }).text, /^Trong ngân sách\. Muốn gửi thì mở Tạo đề nghị/)
+})

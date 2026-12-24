@@ -74,7 +74,7 @@ test('typing an unaccented query matches requests, processes and documents; Ente
 test('Escape emits close without navigating; empty results offer a shortcut to the process catalog; documentsError shows its notice', async () => {
   let navTo: QuickRouteTarget | null = null
   let closed = 0
-  const page = await mount({ documentsError: true, onNavigate: (to: QuickRouteTarget) => { navTo = to }, onClose: () => { closed++ } })
+  const page = await mount({ documentsError: true, pages: [...SOURCES.pages, { id: 'catalog', title: 'Tạo đề nghị' }], onNavigate: (to: QuickRouteTarget) => { navTo = to }, onClose: () => { closed++ } })
   assert.ok(page.text.includes('Không tải được văn bản'))
   await key(page, 'Escape')
   assert.equal(closed, 1)
@@ -107,4 +107,18 @@ test('typing reads the pages of the applications once; one that cannot be read l
   assert.deepEqual(to, [{ name: 'appPage', params: { key: 'nhap-kho', page: 'ton' }, query: {} }])
   await page.input('quick-search-input', 'trang an')
   assert.match(page.text, /Không tìm thấy/)
+})
+
+test('a miss says what can be searched and hands the words to the assistant; without one it says whom to ask', async () => {
+  const asked: string[] = []
+  const page = await mount({ assistant: true, onAsk: (q: string) => asked.push(q) })
+  await page.input('quick-search-input', 'bao gio co luong')
+  assert.match(page.text, /tìm trang, việc và đề nghị của bạn/)
+  assert.equal(page.el('quick-search-catalog'), null, 'nothing to create for this person')
+  await key(page, 'Enter')
+  assert.deepEqual(asked, ['bao gio co luong'])
+  const alone = await mount()
+  await alone.input('quick-search-input', 'bao gio co luong')
+  assert.equal(alone.el('quick-search-ask'), null)
+  assert.match(alone.text, /hỏi trưởng đơn vị/)
 })

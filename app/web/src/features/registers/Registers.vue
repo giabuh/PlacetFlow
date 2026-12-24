@@ -8,6 +8,7 @@ import { api } from '../../core/api.ts'
 import { NAVIGATE, RELOAD } from '../../core/run.ts'
 import { number } from '../../core/format.ts'
 import { routeOf } from '../../core/router.ts'
+import { t } from '../../core/terms.ts'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
@@ -18,7 +19,7 @@ import UiPanel from '../../ui/UiPanel.vue'
 import UiRow from '../../ui/UiRow.vue'
 import RegisterHub from './RegisterHub.vue'
 
-const props = defineProps<{ admin: boolean; dues: Notice[] }>()
+const props = defineProps<{ admin: boolean; create: boolean; dues: Notice[] }>()
 const navigate = inject(NAVIGATE)!
 const reload = inject(RELOAD, undefined)
 const books = ref<Summary[]>()
@@ -37,8 +38,8 @@ const hub = ref<InstanceType<typeof RegisterHub> | null>(null)
 
 <template>
   <div class="flex flex-col gap-5">
-    <UiPageHeader title="Sổ dữ liệu" description="Những bảng dùng chung, như thiết bị, khách hàng, hợp đồng.">
-      <template v-if="admin && inUse.length" #actions><UiButton id="register-new" variant="primary" icon="plus" :href="routeOf('registerNew')">Tạo sổ</UiButton></template>
+    <UiPageHeader title="Sổ dữ liệu" description="Bảng thiết bị, tồn kho, hợp đồng: sửa từng dòng, nhắc khi đến ngày.">
+      <template v-if="create && inUse.length" #actions><UiButton id="register-new" variant="primary" icon="plus" :href="routeOf('registerNew')">Tạo sổ</UiButton></template>
     </UiPageHeader>
     <UiAlert v-if="failed" tone="error">Chưa {{ books ? 'cập nhật' : 'tải' }} được các sổ: {{ failed }}<template #action><UiButton size="sm" @click="load">Thử lại</UiButton></template></UiAlert>
     <p v-else-if="!books" role="status" class="text-steel">Đang tải các sổ…</p>
@@ -50,10 +51,10 @@ const hub = ref<InstanceType<typeof RegisterHub> | null>(null)
       </ul>
     </UiPanel>
     <UiPanel v-else-if="books">
-      <UiEmpty v-if="admin" icon="table" title="Chưa có sổ nào" text="Sổ dữ liệu giữ những thứ bạn tra cứu nhiều lần: thiết bị, khách hàng, hợp đồng.">
+      <UiEmpty v-if="create" icon="table" title="Chưa có sổ nào" text="Sổ dữ liệu giữ những thứ bạn tra cứu và sửa từng dòng: thiết bị, tồn kho, hợp đồng. Đến ngày kiểm tra, sổ nhắc bạn.">
         <template #action><UiButton id="register-new" variant="primary" icon="plus" :href="routeOf('registerNew')">Tạo sổ từ bảng Excel</UiButton></template>
       </UiEmpty>
-      <UiEmpty v-else icon="table" title="Chưa có sổ nào được chia sẻ với bạn" text="Khi chủ sổ cho nhóm của bạn xem hoặc sửa một sổ, sổ đó sẽ hiện ở đây." />
+      <UiEmpty v-else icon="table" title="Chưa có sổ nào được chia sẻ với bạn" :text="`Khi chủ sổ cho nhóm của bạn xem hoặc sửa một sổ, sổ đó sẽ hiện ở đây. Cần một sổ mới, hãy hỏi trưởng ${t('donVi')} của bạn.`" />
     </UiPanel>
     <UiButton v-if="admin && books" id="register-template" variant="quiet" class="self-start" @click="hub?.pick()">Tạo sổ từ tệp mẫu có sẵn…</UiButton>
     <UiDisclosure v-if="retired.length" :summary="`Đã ngừng dùng (${retired.length})`" framed>

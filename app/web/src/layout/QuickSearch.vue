@@ -4,7 +4,7 @@
 import { ref, computed, watch, nextTick, Teleport, type PropType } from 'vue'
 import type { WorkspaceView } from '../../../server/workspaces/types.ts'
 import { api } from '../core/api.ts'
-import { quickItems, quickSearch, type QuickAppInput, type QuickAppPageInput, type QuickDocumentInput, type QuickHandledInput, type QuickItem, type QuickPageInput, type QuickProcessInput, type QuickRequestInput, type QuickRouteTarget, type QuickTaskInput } from '../ui/quick-search.ts'
+import { quickItems, quickSearch, type QuickAppInput, type QuickAppPageInput, type QuickDataInput, type QuickDocumentInput, type QuickHandledInput, type QuickItem, type QuickPageInput, type QuickProcessInput, type QuickRequestInput, type QuickRouteTarget, type QuickTaskInput } from '../ui/quick-search.ts'
 import { useModal } from '../ui/modal.ts'
 import { input } from '../ui/classes.ts'
 import { t, T } from '../core/terms.ts'
@@ -17,6 +17,8 @@ const props = defineProps({
   callApi: { type: Function as PropType<CallApi>, default: api },
   inline: Boolean,
   pages: Array as PropType<QuickPageInput[] | null>,
+  data: Array as PropType<QuickDataInput[] | null>,
+  assistant: Boolean, // the assistant is on this page: a miss can be handed to it
   processes: Array as PropType<QuickProcessInput[] | null>,
   requests: Array as PropType<QuickRequestInput[] | null>,
   tasks: Array as PropType<QuickTaskInput[] | null>,
@@ -24,7 +26,7 @@ const props = defineProps({
   documents: Array as PropType<QuickDocumentInput[] | null>,
   documentsError: Boolean,
 })
-const emit = defineEmits(['close', 'navigate'])
+const emit = defineEmits(['close', 'navigate', 'ask'])
 const box = ref<HTMLElement | null>(null)
 const query = ref('')
 const active = ref(0)
@@ -61,6 +63,7 @@ const items = computed(() => quickItems({
   apps: props.apps,
   appPages: appPages.value,
   pages: props.pages,
+  data: props.data,
   processes: props.processes,
   requests: props.requests,
   tasks: props.tasks,
@@ -103,6 +106,13 @@ function go(to: QuickRouteTarget | null | undefined) {
   close()
 }
 
+function ask() {
+  emit('ask', query.value.trim())
+  close()
+}
+
+const canCreate = computed(() => !props.pages || props.pages.some((p) => p.id === 'catalog'))
+
 function choose(item: QuickItem | null | undefined) {
   if (item?.to) go(item.to)
 }
@@ -121,6 +131,7 @@ function onKeydown(event: KeyboardEvent) {
   if (event.key === 'Enter') {
     event.preventDefault?.()
     if (activeEntry.value) choose(activeEntry.value.item)
+    else if (props.assistant && query.value.trim()) ask()
     return
   }
   if (event.key === 'Escape') {
@@ -167,8 +178,14 @@ function onKeydown(event: KeyboardEvent) {
           </template>
           <div v-else class="flex flex-col items-start gap-2 px-2.5 py-3 text-body text-fog">
             <p>Không tìm thấy kết quả phù hợp<template v-if="query.trim()"> với “{{ query.trim() }}”</template>.</p>
-            <button id="quick-search-catalog" type="button" class="cursor-pointer font-medium text-blue hover:underline"
-              @click="go({ name: 'catalog', params: {}, query: {} })">Tạo {{ t('deNghi') }}</button>
+            <p class="text-small">Ô này tìm trang, việc và {{ t('deNghi') }} của bạn, dữ liệu bạn mở được, theo tên. Thử một, hai từ trong tên.</p>
+            <div class="flex flex-wrap gap-x-5 gap-y-2">
+              <button v-if="assistant && query.trim()" id="quick-search-ask" type="button" class="cursor-pointer text-left font-medium text-blue wrap-anywhere hover:underline"
+                @click="ask">Hỏi Trợ lý: “{{ query.trim() }}”</button>
+              <button v-if="canCreate" id="quick-search-catalog" type="button" class="cursor-pointer font-medium text-blue hover:underline"
+                @click="go({ name: 'catalog', params: {}, query: {} })">Tạo {{ t('deNghi') }}</button>
+            </div>
+            <p v-if="!assistant" class="text-small">Vẫn không thấy, hãy hỏi trưởng {{ t('donVi') }} của bạn.</p>
           </div>
         </div>
 

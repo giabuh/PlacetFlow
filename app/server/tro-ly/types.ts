@@ -18,6 +18,7 @@ import type {
   BulletinViewer as EkgBulletinViewer,
   HoiDapAskOptions,
   HoiDapAskResponse,
+  HoiDapLiveReaders,
   HoiDapChiIntent,
   HoiDapCitation as EkgHoiDapCitation,
   HoiDapService as EkgHoiDapService,
@@ -496,7 +497,7 @@ export type ViecChoResult = {
   thuTu: ViecChoThuTu[]
 }
 
-export type LiveSources = {
+export type LiveSources = Pick<HoiDapLiveReaders, 'deNghiCuaToi' | 'guiDuoc'> & {
   viecCho?: () => Promise<ViecChoResult | null>
 }
 

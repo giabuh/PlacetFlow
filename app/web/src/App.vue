@@ -10,7 +10,7 @@ import { newRows, otherRows, sharedList, untilSettled, whileSeen } from './core/
 import { knownRoute, parseRoute, routeOf, type ParsedRoute, type RouteName, type RouteParamValues, type RouteQuery, type RouteQueryValues } from './core/router.ts'
 import { accountLinks, pages, navGroups, canCreate, canReview, dailyBar, shown, pageOf, itemOf, processTitle, routeOfItem, roleLabel, tabsOf, searchItems, type HubTabs, type RoleCatalogItem } from './layout/nav.ts'
 import { createPlaces } from './layout/places.ts'
-import type { QuickDocumentInput } from './ui/quick-search.ts'
+import type { QuickDataInput, QuickDocumentInput } from './ui/quick-search.ts'
 import { config, t, T } from './core/terms.ts'
 import AppShell from './layout/AppShell.vue'
 import PageTabs from './layout/PageTabs.vue'
@@ -38,6 +38,7 @@ import DoneNote from './features/requests/DoneNote.vue'
 import { passDone } from './features/requests/done.ts'
 import { forMe, fromWorkbench, inboxRows, processName, readFilter, senderName, type WorkItem } from './features/requests/inbox.ts'
 import { closedStep } from './features/requests/step-answers.ts'
+import { askAssistant } from './features/tro-ly/ask.ts'
 import { sapXep } from './features/tro-ly/lam-giup.ts'
 import { forgetForms, keepForms } from './features/requests/keep-forms.ts'
 import { unfinished } from './features/requests/start.ts'
@@ -59,6 +60,7 @@ const Plugins = loadPage(() => import('./features/system/Plugins.vue'))
 const Settings = loadPage(() => import('./features/org/Settings.vue'))
 const DuLieuPhong = loadPage(() => import('./features/ekg/DuLieuPhong.vue'))
 const NapTep = loadPage(() => import('./features/ekg/NapTep.vue'))
+const XemDuLieu = loadPage(() => import('./features/ekg/XemDuLieu.vue'))
 const CauHinhDuLieu = loadPage(() => import('./features/ekg/CauHinhDuLieu.vue'))
 const PackInstall = loadPage(() => import('./features/org/PackInstall.vue'))
 const BaiHoc = loadPage(() => import('./features/bai-hoc/BaiHoc.vue'))
@@ -83,17 +85,18 @@ const Canvas = loadPage(() => import('./features/canvas/Canvas.vue'))
 import TroLy from './features/tro-ly/TroLy.vue'
 
 import type { DocumentPermissionResponse } from '../../server/documents/types.ts'
-import type { HoiDapQuyenResponse, LienThongQuyenResponse } from '../../server/ekg/types.ts'
+import type { HoiDapQuyenResponse, LienThongCuaToiResponse, LienThongQuyenResponse } from '../../server/ekg/types.ts'
 import type { AppsResponse } from '../../server/integrations/types.ts'
 import type { ToldCase, WorkspaceSummary } from '../../server/workspaces/types.ts'
 import type { Notice } from '../../server/registers/automation.ts'
+import type { Summary } from '../../server/registers/model.ts'
 import type { HandledRequestItem, ProcessCatalogItem, RequestsResponse } from '../../server/requests/types.ts'
 import type { FormFieldView } from './features/requests/Fields.vue'
 
 type AppProcess = Omit<ProcessCatalogItem, 'name' | 'fields'> & { name?: string; fields: FormFieldView[] }
 type AppHandledRow = Omit<HandledRequestItem, 'title' | 'issueError' | 'initiatorName' | 'amount'> & Partial<Pick<HandledRequestItem, 'initiatorName' | 'amount'>> & { title?: string; issueError?: string | null }
 type AppHandled = { rows: AppHandledRow[]; total: number; next: number | null }
-type LienThongQuyen = Partial<Pick<LienThongQuyenResponse, 'banDo'>> & Pick<LienThongQuyenResponse, 'xem' | 'quanTri'>
+type LienThongQuyen = Partial<Pick<LienThongQuyenResponse, 'banDo' | 'taoSo'>> & Pick<LienThongQuyenResponse, 'xem' | 'quanTri'>
 type HoiDapQuyen = Pick<HoiDapQuyenResponse, 'xem'>
 type IssuingQuyen = DocumentPermissionResponse
 
@@ -124,7 +127,7 @@ const olderRequests = () => { asked.value += REQUESTS; return run('Đang tải�
 const tasks = sharedList(() => api<WorkItem[]>('/tasks'), [])
 const handled = sharedList(() => api<AppHandled>('/handled'), { rows: [], total: 0, next: null })
 const insightProcesses = sharedList(() => api<Record<string, unknown>[]>('/insights/processes'), [])
-const lienThong = sharedList(() => api<LienThongQuyen>('/lien-thong/quyen'), { xem: false, quanTri: false })
+const lienThong = sharedList(() => api<LienThongQuyen>('/lien-thong/quyen'), { xem: false, quanTri: false, taoSo: false })
 // Not allowed to see any is the same as having none.
 const apps = sharedList(() => api<WorkspaceSummary[]>('/workspaces').then((list) => Array.isArray(list) ? list : [], (e: ApiError) => { if ([403, 404].includes(e?.status)) return []; throw e }), [])
 // The places outside the workspace (apps.json): the account, the outside assistant, Chat.
@@ -145,6 +148,7 @@ const roleCatalog = ref<RoleCatalogItem[] | null>(null)
 const searchOpen = ref(false)
 const searchDocs = ref<QuickDocumentInput[] | null>(null)
 const searchDocsError = ref(false)
+const searchData = ref<QuickDataInput[] | null>(null) // the registers this person opens and the files of their unit, by name
 const canSeeDocs = computed(() => roles.includes('ban-giam-doc') || issuing.value.capPhat)
 
 const run = createRun({ busy, error })
@@ -175,8 +179,18 @@ async function loadSearchDocs() {
   }
 }
 
+// A list that cannot be read adds nothing, and is asked for again the next time.
+async function loadSearchData() {
+  const [books, files] = await Promise.all([
+    api<Summary[]>('/registers').then((all) => all.filter((b) => !b.retired).map((b): QuickDataInput => ({ name: b.name, sub: 'Sổ dữ liệu', to: { name: 'register', params: { id: b.id }, query: {} } })), () => null),
+    lienThong.value.xem ? api<LienThongCuaToiResponse>('/lien-thong/cua-toi').then((r) => r.nguon.map((n): QuickDataInput => ({ name: n.ten, sub: `Dữ liệu của ${n.phongBan}`, to: n.xemDuoc ? { name: 'xemDuLieu', params: { slug: n.slug }, query: {} } : { name: 'lienThong', params: {}, query: {} } })), () => null) : [],
+  ])
+  searchData.value = books && files && [...files, ...books]
+}
+
 function openSearch() {
   searchOpen.value = true
+  if (searchData.value === null) loadSearchData()
   if (searchDocs.value === null) loadSearchDocs()
 }
 
@@ -194,9 +208,10 @@ const loadRoles = () => api<RoleCatalogItem[]>('/roles').then((list) => { roleCa
 // "Làm mới" also reloads the data a screen loads by itself (documents, insights, process list).
 async function reloadAll() {
   searchDocs.value = null
+  searchData.value = null
   searchDocsError.value = false
   await Promise.all([refresh(), loadRoles()])
-  if (searchOpen.value) loadSearchDocs()
+  if (searchOpen.value) { loadSearchDocs(); loadSearchData() }
   reloads.value++
 }
 
@@ -341,9 +356,10 @@ function showNews() {
 
 const reviewer = computed(() => canReview(roles, roleCatalog.value))
 const uploads = ref(false) // the person may put files of a unit in (DuLieuPhong.vue asks)
+const createsRegisters = computed(() => roles.includes('quan-tri-quy-trinh') || !!lienThong.value.taoSo) // the head of a unit too
 const hasRegisters = ref(roles.includes('quan-tri-quy-trinh'))
 const registersKnown = ref(hasRegisters.value)
-const navCtx = computed(() => ({ roles, studioCount: studioCount.value, apps: apps.value, registers: hasRegisters.value, reviewer: reviewer.value, mcp: portal.value.some((a) => a.id === 'mcp'), taskCount: forMe(tasks.news ?? tasks.value).length + dues.value.length, hasInsights: insightProcesses.value.length > 0, processes: processes.value, processesFailed: !!processes.failed, lienThong: lienThong.value.xem, hangCho: coHang(hangCho.value) ? tongCho(hangCho.value) : undefined, capPhat: issuing.value.capPhat, thietBi: devices.value }))
+const navCtx = computed(() => ({ roles, studioCount: studioCount.value, apps: apps.value, registers: hasRegisters.value || createsRegisters.value, reviewer: reviewer.value, mcp: portal.value.some((a) => a.id === 'mcp'), taskCount: forMe(tasks.news ?? tasks.value).length + dues.value.length, hasInsights: insightProcesses.value.length > 0, processes: processes.value, processesFailed: !!processes.failed, lienThong: lienThong.value.xem, hangCho: coHang(hangCho.value) ? tongCho(hangCho.value) : undefined, capPhat: issuing.value.capPhat, thietBi: devices.value }))
 // Pages the user may not open lead to Trang chính, which says so;
 // replace() leaves no history entry to come Back to. The same rules as the sidebar (nav.ts shown).
 const allowed = computed(() => {
@@ -353,7 +369,7 @@ const allowed = computed(() => {
   if (['canvas', 'canvasOpen'].includes(route.value.name)) return roles.includes('quan-tri-quy-trinh')
   if (route.value.name === 'operations') return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh') || !insightProcesses.loaded || insightProcesses.value.length > 0
   if (route.value.name === 'insights') return roles.includes('quan-tri-quy-trinh') || !insightProcesses.loaded || insightProcesses.value.length > 0
-  if (['lienThong', 'napTep'].includes(route.value.name)) return !lienThong.loaded || lienThong.value.xem
+  if (['lienThong', 'napTep', 'xemDuLieu'].includes(route.value.name)) return !lienThong.loaded || lienThong.value.xem
   // shortcut: an internal called step shows the page only while a task waits; list declared groups for internal processes too when one needs an always-on counter.
   if (route.value.name === 'hangCho') return !hangCho.loaded || coHang(hangCho.value)
   if (['banSao', 'mucToChuc', 'xemTep', 'trinhDien', 'quyChe'].includes(route.value.name)) return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
@@ -490,7 +506,7 @@ onBeforeUnmount(() => {
 <template>
   <TrinhDien v-if="route.name === 'trinhDien' && allowed" />
   <Kiosk v-else-if="route.name === 'laySo'" :key="route.params.ma" :ma="route.params.ma" />
-  <AppShell v-else ref="shell" :bleed="['canvas', 'canvasOpen'].includes(route.name)" :own-header="inApp || route.name.startsWith('register') || ['napTep', 'mucToChuc', 'users', 'units', 'roles', 'system', 'plugins'].includes(route.name)" :groups="groups" :current="current" :title="title" :heading="heading" :desc="pageDesc" :back="back"
+  <AppShell v-else ref="shell" :bleed="['canvas', 'canvasOpen'].includes(route.name)" :own-header="inApp || route.name.startsWith('register') || ['napTep', 'xemDuLieu', 'mucToChuc', 'users', 'units', 'roles', 'system', 'plugins'].includes(route.name)" :groups="groups" :current="current" :title="title" :heading="heading" :desc="pageDesc" :back="back"
     :busy="busy" :user="user" :unit="unit" :can-create="canCreate(navCtx)" :links="links" :daily="menuReady ? dailyBar(navCtx) : []" :ready="menuReady" :assistant="hasAssistant ? assistantOpen : undefined" :unread="assistantUnread" :error="error"
     @navigate="openItem" @search="openSearch" @refresh="reloadAll" @assistant="assistantOpen = !assistantOpen" @logout="logout">
     <template v-if="['home', 'mine'].includes(route.name) && canCreate(navCtx)" #page-actions><UiButton id="create" variant="primary" icon="plus" :href="routeOf('catalog')">Tạo {{ t('deNghi') }}</UiButton></template>
@@ -525,9 +541,10 @@ onBeforeUnmount(() => {
     <TaskPage v-if="route.name === 'task'" :id="taskId" v-model:task="task" :title="taskRow?.title" :next="hrefOf(nextTask)" :busy="busy" @back="toInbox" @done="onCompleted" @request="toRequest" />
     <Documents v-if="route.name === 'docs'" :busy="busy" />
     <Operations v-if="route.name === 'operations' && allowed" :apps="apps.value" :busy="busy" :leader="roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')" />
-    <ListProblem v-if="['lienThong', 'napTep'].includes(route.name) && !lienThong.loaded && lienThong.failed" what="trang này" :failed="lienThong.failed" :busy="busy" />
-    <DuLieuPhong v-if="route.name === 'lienThong' && lienThong.loaded && allowed" :quan-tri="lienThong.value.quanTri" :ban-do="lienThong.value.banDo !== false" @uploads="uploads = $event" />
-    <NapTep v-if="route.name === 'napTep' && lienThong.loaded && allowed" :key="route.query.nguon" :nguon="route.query.nguon" />
+    <ListProblem v-if="['lienThong', 'napTep', 'xemDuLieu'].includes(route.name) && !lienThong.loaded && lienThong.failed" what="trang này" :failed="lienThong.failed" :busy="busy" />
+    <DuLieuPhong v-if="route.name === 'lienThong' && lienThong.loaded && allowed" :quan-tri="lienThong.value.quanTri" :ban-do="lienThong.value.banDo !== false" :tao-so="createsRegisters" @uploads="uploads = $event" />
+    <NapTep v-if="route.name === 'napTep' && lienThong.loaded && allowed" :key="route.query.nguon" :nguon="route.query.nguon" :tao-so="createsRegisters" />
+    <XemDuLieu v-if="route.name === 'xemDuLieu' && lienThong.loaded && allowed" :key="route.params.slug" :slug="route.params.slug" />
     <CauHinhDuLieu v-if="route.name === 'cauHinhDuLieu' && allowed" :busy="busy" />
     <Account v-if="route.name === 'account'" />
     <HopDen v-if="['hopDen', 'hopDenChiTiet'].includes(route.name) && allowed" :seq="route.params.seq" :username="user.username" :busy="busy" />
@@ -540,8 +557,8 @@ onBeforeUnmount(() => {
     <ThietBi v-if="route.name === 'thietBi' && allowed" />
     <QuyChe v-if="route.name === 'quyChe' && allowed" :user-roles="roles" :busy="busy" />
     <BaiHoc v-if="route.name === 'insights' && allowed" :busy="busy" :username="user.username" />
-    <Registers v-if="route.name === 'registers'" :admin="roles.includes('quan-tri-quy-trinh')" :dues="dues.value" />
-    <RegisterNew v-if="route.name === 'registerNew'" :admin="roles.includes('quan-tri-quy-trinh')" :roles="roleCatalog ?? []" />
+    <Registers v-if="route.name === 'registers'" :admin="roles.includes('quan-tri-quy-trinh')" :create="createsRegisters" :dues="dues.value" />
+    <RegisterNew v-if="route.name === 'registerNew' && (createsRegisters || lienThong.loaded || lienThong.failed)" :admin="createsRegisters" :roles="roleCatalog ?? []" />
     <RegisterPage v-if="REGISTER_ROUTES.includes(route.name)" :key="route.params.id" :id="route.params.id" :row="route.params.row" :roles="roleCatalog ?? []" :dues="dues.value" />
     <RegisterImport v-if="route.name === 'registerImport'" :key="route.params.id" :id="route.params.id" />
     <Admin v-if="route.name === 'admin' && allowed" :username="user.username" :busy="busy" />
@@ -554,8 +571,8 @@ onBeforeUnmount(() => {
     <PackInstall v-if="route.name === 'setup' && allowed" :busy="busy" @installed="loadRoles" />
   </AppShell>
   <TroLy v-if="hasAssistant" v-model:open="assistantOpen" v-model:unread="assistantUnread" :busy="busy" />
-  <QuickSearch :open="searchOpen" :apps="apps.value" :pages="searchPages" :processes="processes.value" :requests="requests.value" :tasks="tasks.value"
+  <QuickSearch :open="searchOpen" :apps="apps.value" :pages="searchPages" :data="searchData" :assistant="hasAssistant" :processes="processes.value" :requests="requests.value" :tasks="tasks.value"
     :handled="handled.value.rows" :documents="canSeeDocs ? searchDocs : []" :documents-error="searchDocsError"
-    @close="searchOpen = false" @navigate="openFound" />
+    @close="searchOpen = false" @navigate="openFound" @ask="(q: string) => askAssistant(q, { gui: true })" />
   <UiDialog :open="leaving" title="Bạn còn phần đang điền dở" description="Đăng xuất sẽ xóa những gì bạn đã điền mà chưa gửi trên máy này." confirm-label="Đăng xuất" cancel-label="Ở lại" @close="leaving = false" @confirm="signOut" />
 </template>

@@ -20,7 +20,7 @@ export type QuickItem = {
   group: string
   label: string
   sub: string
-  words?: string // finds it, and is not shown
+  words?: string // found by, never shown
   to: QuickRouteTarget
 }
 
@@ -30,6 +30,7 @@ export type QuickGroup = {
 }
 
 export type QuickPageInput = { id?: string; title?: string; sub?: string; words?: string }
+export type QuickDataInput = { name: string; sub: string; to: QuickRouteTarget } // a file of the unit or a register
 export type QuickProcessInput = { key?: string; name?: string | null; department?: string | null }
 export type QuickRequestInput = { process_instance_id?: string; title?: string; status?: string; process?: string | null }
 export type QuickTaskInput = { id?: string; title?: unknown; name?: string; process?: string | null }
@@ -43,6 +44,7 @@ export type QuickSources = {
   apps?: QuickAppInput[] | null
   appPages?: QuickAppPageInput[] | null
   pages?: QuickPageInput[] | null
+  data?: QuickDataInput[] | null
   processes?: QuickProcessInput[] | null
   requests?: QuickRequestInput[] | null
   tasks?: QuickTaskInput[] | null
@@ -51,7 +53,7 @@ export type QuickSources = {
 }
 
 // In the words of the menu: what a person sees there is what a group is called.
-export const GROUPS = (): [string, string, string, string, string, string] => ['Trang', T('hopViec'), 'Đã xử lý', `${T('deNghi')} của tôi`, `Tạo ${t('deNghi')}`, `${T('vanBan')} đã cấp`]
+export const GROUPS = (): [string, string, string, string, string, string, string] => ['Trang', T('hopViec'), 'Đã xử lý', `${T('deNghi')} của tôi`, `Tạo ${t('deNghi')}`, `${T('vanBan')} đã cấp`, 'Dữ liệu']
 // Applications come first in the list.
 const ORDER = () => [APPS, ...GROUPS()]
 const PER_GROUP = 5
@@ -62,8 +64,8 @@ const list = <T>(rows: T[] | null | undefined): T[] => (Array.isArray(rows) ? ro
 
 // Every source may still be null (not loaded yet) or fail to load: it then adds nothing. A row without what it
 // opens with (an id, a key) is left out, so Enter never leads nowhere.
-export function quickItems({ apps, appPages, pages, processes, requests, tasks, handled, documents }: QuickSources = {}): QuickItem[] {
-  const [PAGE, TASK, DONE, REQUEST, PROCESS, DOCUMENT] = GROUPS()
+export function quickItems({ apps, appPages, pages, data, processes, requests, tasks, handled, documents }: QuickSources = {}): QuickItem[] {
+  const [PAGE, TASK, DONE, REQUEST, PROCESS, DOCUMENT, DATA] = GROUPS()
   const mine = new Map(list(apps).map((a) => [a.key, a]))
   return [
     ...[...mine.values()].flatMap((a) => [
@@ -73,6 +75,7 @@ export function quickItems({ apps, appPages, pages, processes, requests, tasks, 
     ]),
     // The sidebar lists the applications among the pages.
     ...list(pages).filter((p) => p.id && !(p.id.startsWith('app:') && mine.has(p.id.slice(4)))).map((p) => ({ ...item(PAGE, p.title, p.sub, p.id!), ...p.words && { words: p.words } })),
+    ...list(data).map((d) => item(DATA, d.name, d.sub, d.to.name, d.to.params)),
     ...list(tasks).filter((x) => x.id).map((x) => item(TASK, x.title || x.name, [x.name, x.process].filter(Boolean).join(' · '), 'task', { id: x.id! })),
     // Only with the address the server gave: the tracking page is the sender's.
     ...list(handled).filter((x) => x.href).map((x) => { const to = parseRoute(x.href); return item(DONE, x.title, [handledNow(x), x.process].filter(Boolean).join(' · '), to.name, to.params) }),
@@ -83,13 +86,17 @@ export function quickItems({ apps, appPages, pages, processes, requests, tasks, 
   ]
 }
 
-// 0: the label starts with the query, 1: a word of the label does, 2: the label holds it, 3: only the line below or its other words do.
+// 0: the label starts with the query, 1: a word of the label does, 2: the label holds it, 3: only the line below or the other words do,
+// 4: every word of the query begins a word of theirs, in any order.
 function rank(it: QuickItem, q: string): number {
   const label = plain(it.label)
   if (label.startsWith(q)) return 0
   if (label.split(/\s+/).some((w) => w.startsWith(q))) return 1
   if (label.includes(q)) return 2
-  return plain(`${it.sub}\n${it.words ?? ''}`).includes(q) ? 3 : -1
+  const rest = plain(`${it.sub} ${it.words ?? ''}`)
+  if (rest.includes(q)) return 3
+  const words = `${label} ${rest}`.split(/[^a-z0-9]+/), asked = q.split(/\s+/)
+  return asked.length > 1 && asked.every((a) => words.some((w) => (a.length > 2 ? w.startsWith(a) : w === a))) ? 4 : -1
 }
 
 // The groups in a fixed order, each with its best matches; an empty query gives the applications and the pages only, as shortcuts.

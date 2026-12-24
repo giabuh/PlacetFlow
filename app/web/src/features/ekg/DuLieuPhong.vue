@@ -5,7 +5,7 @@
 import { computed, inject, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import type { LienThongCuaToiResponse, LienThongPhieuResponse, PhieuSourceGroup } from '../../../../server/ekg/types.ts'
 import { api } from '../../core/api.ts'
-import { ago, dateTime, number } from '../../core/format.ts'
+import { dateTime, number } from '../../core/format.ts'
 import { routeOf } from '../../core/router.ts'
 import { NAVIGATE, RELOAD, ROUTE } from '../../core/run.ts'
 import { showTarget } from '../../core/target.ts'
@@ -25,11 +25,11 @@ import UiSelect from '../../ui/UiSelect.vue'
 import UiSheet from '../../ui/UiSheet.vue'
 import type { BanDoMapData } from './ban-do.ts'
 import SuaLech from './SuaLech.vue'
-import { age, changeText } from './tep.ts'
+import { age, changeText, readAgo } from './tep.ts'
 import { actorOf, differing, foundLine, HISTORY, tail, viecOf, type OpenItem, type Proposal, type Viec } from './viec.ts'
 
 type Mine = LienThongCuaToiResponse['nguon'][number]
-const props = withDefaults(defineProps<{ quanTri?: boolean; banDo?: boolean }>(), { banDo: true })
+const props = withDefaults(defineProps<{ quanTri?: boolean; banDo?: boolean; taoSo?: boolean }>(), { banDo: true })
 const emit = defineEmits<{ uploads: [can: boolean] }>()
 const navigate = inject(NAVIGATE)!
 const route = inject(ROUTE, null)
@@ -61,7 +61,9 @@ async function load() {
     .map(async (v) => { proposals[v.viecId!] = await api<Proposal>(`/tasks/${encodeURIComponent(v.viecId!)}/lien-thong`).catch(() => null) }))
 }
 
-const viec = computed(() => viecOf((map.value?.open ?? []) as OpenItem[], map.value?.sources ?? [], groups.value ?? []))
+// A head follows what touches the data of their units; what another unit has to settle there is not theirs to open.
+const near = (o: OpenItem) => props.quanTri || !mine.value?.donVi.length || !!o.viecId || mine.value.donVi.some((u) => u.code === o.unit) || sources.value.some((s) => s.view === o.view)
+const viec = computed(() => viecOf(((map.value?.open ?? []) as OpenItem[]).filter(near), map.value?.sources ?? [], groups.value ?? []))
 const waiting = computed(() => viec.value.filter((v) => v.group === 'ban').map((v) => ({ ...v, differ: v.viecId ? differing(proposals[v.viecId]) : null })))
 const ALL = 20
 const filter = ref<'cho' | 'xong'>('cho')
@@ -81,12 +83,13 @@ const sources = computed(() => {
 type Source = (typeof sources.value)[number]
 const single = computed(() => new Set(sources.value.map((s) => s.unit)).size <= 1)
 const way = (s: Source) => (s.tep ? 'Tải tệp' : s.group?.muc === 'ghi' ? 'Tự cập nhật hai chiều' : 'Tự cập nhật')
-const metaOf = (s: Source) => [!single.value && s.unit, `${number(s.rows, 0)} dòng`, s.file?.docLuc ? `cập nhật ${ago(s.file.docLuc)}` : way(s)].filter(Boolean).join(' · ')
+const metaOf = (s: Source) => [!single.value && s.unit, `${number(s.rows, 0)} dòng`, s.file?.docLuc ? `cập nhật ${readAgo(s.file.docLuc)}` : way(s)].filter(Boolean).join(' · ')
 
 const sheet = ref<{ what: 'nguoi' | 'lich-su'; file: Mine } | null>(null)
+const seen = (s: Source) => (s.file?.xemDuoc ? routeOf('xemDuLieu', { slug: s.file.slug }) : undefined)
 const menuOf = (s: Source) => [
   ...s.file?.laTruong ? [{ id: 'nguoi', label: 'Người tải bản mới' }] : [],
-  ...s.file ? [{ id: 'mau', label: 'Tải tệp mẫu' }, { id: 'lich-su', label: 'Các lần đã tải' }] : [],
+  ...s.file ? [{ id: 'mau', label: 'Lấy tệp mẫu' }, { id: 'lich-su', label: 'Các lần đã tải' }] : [],
   ...s.group?.laChu ? [{ id: 'ap-ngay', label: s.group.apNgay ? `Hỏi lại với mỗi ${t('hoSo')} đã duyệt` : `Không cần hỏi lại với ${t('hoSo')} đã duyệt` }] : [],
 ]
 const sending = ref(false)
@@ -159,21 +162,28 @@ if (reload) watch(reload, load)
     </UiPanel>
 
     <UiPanel v-if="mine || map" id="nguon-du-lieu" flush title="Tệp và nguồn dữ liệu">
-      <UiEmpty v-if="!sources.length" icon="table" title="Chưa có dữ liệu nào" :text="mine?.donVi.length ? `Tải tệp Excel của phòng lên để ${t('nguoiDuyet')} có số liệu khi xét ${t('hoSo')}.` : `Trưởng ${t('donVi')} tải tệp lên thì dữ liệu hiện ở đây.`" />
+      <UiEmpty v-if="!sources.length" icon="table" title="Chưa có dữ liệu nào" :text="mine?.donVi.length ? 'Tải tệp Excel của phòng lên. Trước khi lưu, trang nói rõ tệp được dùng vào việc gì và ai xem được.' : `Trưởng ${t('donVi')} tải tệp lên thì dữ liệu hiện ở đây.`" />
       <ul v-else class="divide-y divide-ash">
-        <UiRow v-for="s in sources" :id="s.file ? `nguon-${s.file.slug}` : undefined" :key="s.view" :title="s.name" :meta="metaOf(s)">
+        <UiRow v-for="s in sources" :id="s.file ? `nguon-${s.file.slug}` : undefined" :key="s.view" :title="s.name" :meta="metaOf(s)" :href="seen(s)">
           <template v-if="s.file && (s.file.dangKy !== 'hoat-dong' || age(s.file.docLuc).stale)" #status>
             <UiBadge v-if="s.file.dangKy === 'chua-dang-ky'" tone="wait">Chưa dùng được</UiBadge>
             <UiBadge v-else-if="s.file.dangKy !== 'hoat-dong'" tone="current">Chờ trưởng phòng xác nhận</UiBadge>
             <UiBadge v-else tone="wait">Đã cũ</UiBadge>
           </template>
           <template v-if="s.file || menuOf(s).length" #action>
+            <UiButton v-if="seen(s) && s.file?.dangKy !== 'chua-dang-ky'" :href="seen(s)" :aria-label="`Xem dữ liệu ${s.name}`">Xem</UiButton>
             <UiButton v-if="s.file?.dangKy === 'chua-dang-ky' && s.file.laTruong" :href="routeOf('napTep', {}, { nguon: s.file.slug })" :aria-label="`Làm nốt ${s.name}`">Làm nốt</UiButton>
             <UiButton v-else-if="s.file && s.file.dangKy !== 'chua-dang-ky'" :href="routeOf('napTep', {}, { nguon: s.file.slug })" :aria-label="`Tải bản mới của ${s.name}`">Tải bản mới</UiButton>
             <UiMenu v-if="menuOf(s).length" :label="`Thao tác khác với ${s.name}`" :items="menuOf(s)" :disabled="sending" @pick="(id) => choose(s, id)" />
           </template>
         </UiRow>
       </ul>
+    </UiPanel>
+
+    <!-- A file is only a list to look at; what is corrected row by row, or reminds, is a register. -->
+    <UiPanel v-if="mine" id="can-nhac" tone="sunken" title="Cần nhắc ngày kiểm tra, sửa từng dòng hay theo dõi số lượng?">
+      <p class="wrap-anywhere">Dùng Sổ dữ liệu: mỗi dòng một thứ, đến ngày thì sổ nhắc. {{ taoSo ? 'Bạn dán bảng Excel vào là có sổ.' : `Trưởng ${t('donVi')} của bạn, hoặc Quản trị ${t('quyTrinh')}, tạo sổ rồi chia sẻ cho bạn.` }}</p>
+      <div v-if="taoSo" class="mt-3 flex flex-wrap gap-2"><UiButton id="tao-so" :href="routeOf('registerNew')">Tạo sổ có nhắc</UiButton><UiButton variant="quiet" :href="routeOf('registers')">Mở Sổ dữ liệu</UiButton></div>
     </UiPanel>
 
     <UiPanel v-if="count('cho') + count('xong')" id="yeu-cau-sua" flush title="Các yêu cầu sửa dữ liệu">
@@ -198,7 +208,7 @@ if (reload) watch(reload, load)
     <SuaLech v-if="fixing" :id="fixing.id" :key="fixing.id" :what="fixing.what" :follow="fixing.follow" @close="fixing = null" @done="done" />
 
     <UiSheet :open="sheet?.what === 'nguoi'" title="Người tải bản mới" :description="sheet?.file.ten" :busy="sending" @close="sheet = null" @submit="person && savePerson()">
-      <UiField id="nguoi-tai" label="Giao cho" hint="Người này chỉ tải được bản mới của tệp này. Bạn vẫn tải được như trước.">
+      <UiField id="nguoi-tai" label="Giao cho" hint="Người này tải được bản mới của tệp này, và xem lại bản mình đã tải. Bạn vẫn tải và xem được như trước.">
         <UiSelect id="nguoi-tai" v-model="person" :options="staff" />
       </UiField>
       <p v-if="staff.length === 1" class="text-small text-fog">Chưa có ai trong danh sách nhân sự của phòng.</p>

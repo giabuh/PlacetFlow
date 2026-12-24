@@ -160,6 +160,13 @@ export type RowDiff = {
   sua: number
 }
 
+export type CellDiff = {
+  dong: string // the value of the key column: which row
+  cot: string
+  cu: string
+  moi: string
+}
+
 export type ColumnDiff = {
   them: string[]
   thieu: string[]
@@ -175,6 +182,7 @@ export type TepPreviewResponse = {
   mau: string[][]
   soDong: number
   khacBiet: RowDiff | null
+  doi?: CellDiff[] // the first cells that change, for whoever may read the rows in use
   cotDoi: ColumnDiff | null
   problems: string[]
 }
@@ -245,7 +253,23 @@ export type NguonNgoaiMineItem = {
   soDong: number | null
   dangKy: string
   laTruong: boolean
+  xemDuoc: boolean // the rows themselves: the head of the unit, and whoever sent the version in use
   banGanDay: NguonNgoaiVersionRow[]
+}
+
+// The current rows of a file, read only. entry: what its columns mean, null before it is registered. quyTrinh: the processes that look
+// a row up, whose approvers then see it; null when that could not be read.
+export type TepDuLieuResponse = {
+  ten: string
+  phongBan: string
+  docLuc: string | null
+  dangKy: string
+  columns: CatalogColumn[]
+  rows: string[][]
+  entry: { thuc_the: string; khoa: string; khai_niem: Record<string, string> } | null
+  laTruong: boolean // the reader heads the unit; otherwise they sent the version in use
+  nguoiTai: string | null // who sent it, by name, when it is not the reader
+  quyTrinh: string[] | null
 }
 
 // --- resolve.ts / quality.ts / sources.ts / project.ts ---
@@ -917,6 +941,7 @@ export type LienThongQuyenResponse = {
   xem: boolean
   banDo: boolean
   quanTri: boolean
+  taoSo: boolean // may make a register: heads a unit, or administers processes (registers/service.ts)
 }
 
 export type LienThongBanDoResponse = {
@@ -2143,6 +2168,7 @@ export type HoiDapCatalog = {
   years: number[]
   mine?: HoiDapCatalogEntry | null
   cuaToi?: HoiDapCatalogEntry | null
+  truong?: boolean // the asker heads a unit
 }
 
 export type RawPlanStep = {
@@ -2277,6 +2303,8 @@ export type HoiDapPageContext = {
 }
 
 export type HoiDapLiveReaders = {
+  deNghiCuaToi?: () => Promise<Array<{ id: string; title: string; status: string; process?: string | null }> | null> // what the asker sent, newest first
+  guiDuoc?: () => Promise<string[] | null> // the kinds of request they may send, by name
   viecCho?: () => Promise<{ viec: Array<{ title?: string }>; facts: HoiDapFact[] } | null>
 }
 

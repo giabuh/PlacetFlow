@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Ctx } from '../index.ts'
-import { registers, type Store } from './service.ts'
+import { asKeeper, headedGroups, registers, type Store } from './service.ts'
 import { automationRoutes } from './automation.ts'
 import { access, fail, teamsOf, type Book, type Entry } from './model.ts'
 import { t } from '../org/terms.ts'
@@ -24,12 +24,14 @@ const matchLimit = { bodyLimit: 32 * 1024, config: { rateLimit: { max: 30, timeW
 export function registerRoutes(app: FastifyInstance, ctx: RegisterCtx) {
   const { gw, bffToken, startableDefinition, requireLatest, idp, recordName } = ctx
   automationRoutes(app, { gw, bffToken })
+  const keeper = (svc: string, book: Book, req: FastifyRequest) => asKeeper(req.user, book.owner === req.user.id, roles => headedGroups(gw, svc, roles))
   async function handle(req: FastifyRequest) {
     const svc = await bffToken()
     const store: Store = {
       books: () => gw(svc, '/data/register_book?order=name,id'),
       rows: id => gw(svc, '/data/register_row?select=id,code,fields,linked,retirement_reason&book=eq.' + encodeURIComponent(id) + '&order=code'),
       teams: async () => teamsOf(await gw<{ ma: string; ten: string | null }[]>(svc, '/data/vai_tro?select=ma,ten&order=ten')),
+      heads: roles => headedGroups(gw, svc, roles),
       sizes: ids => gw(svc, '/data/rpc/register_sizes', { method: 'POST', body: { p_books: ids } }),
       care: (book, actor, { action, data }) => gw(svc, '/data/rpc/register_care', { method: 'POST', body: { p_book: book.id, p_owner: actor, p_revision: book.revision, p_action: action, p_data: data } }),
       usedBy: async (book, row) => {
@@ -75,7 +77,7 @@ export function registerRoutes(app: FastifyInstance, ctx: RegisterCtx) {
     if (!UUID.test(id)) throw absent()
     const svc = await bffToken()
     const [book] = await gw<Book[]>(svc, '/data/register_book?id=eq.' + id)
-    const rights = book && access(book, req.user)
+    const rights = book && access(book, await keeper(svc, book, req))
     if (!rights) throw absent()
     if (!rights.manage) throw new HttpError(403, 'Bạn không có quyền thực hiện thao tác này.')
     return { svc, book }
@@ -126,7 +128,7 @@ export function registerRoutes(app: FastifyInstance, ctx: RegisterCtx) {
     if (!UUID.test(id) || !UUID.test(row)) throw absent()
     const svc = await bffToken()
     const [book] = await gw<Book[]>(svc, '/data/register_book?id=eq.' + id)
-    if (!book || !access(book, req.user)) throw absent()
+    if (!book || !access(book, await keeper(svc, book, req))) throw absent()
     const [found] = await gw<{ id: string }[]>(svc, '/data/register_row?select=id&book=eq.' + id + '&id=eq.' + row)
     if (found?.id !== row) throw new HttpError(404, 'Dòng này không còn trong sổ.')
     return linkedCases(ctx, svc, req.user, id, row)

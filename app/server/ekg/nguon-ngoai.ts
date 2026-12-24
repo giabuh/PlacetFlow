@@ -14,7 +14,7 @@ import { HttpError } from '../errors.ts'
 import { splitLine } from '../goi/parse.ts'
 import { isSystemAdmin } from '../system/status.ts'
 import { columnsOf } from './mapping.ts'
-import { khacBiet, cotDoi, kiemTep, motLoi } from './nguon-tep.ts'
+import { khacBiet, cotDoi, kiemTep, motLoi, oDoi } from './nguon-tep.ts'
 import type {
   BffTokenFn,
   CatalogColumnDef,
@@ -29,6 +29,7 @@ import type {
   ParsedCsv,
   SetPhuTrachResponse,
   SourceRegistrationCheck,
+  TepDuLieuResponse,
   TepPreviewResponse,
   TepUploadResponse,
   UnitRow,
@@ -252,8 +253,13 @@ export function createNguonNgoai({ gw, bffToken, log = console, touch = () => {}
   const mayUpload = (user: NguonUser, cfg: { phu_trach?: string | null; don_vi?: string | null }, units: UnitRow[]): boolean => isSystemAdmin(user.roles ?? []) || user.username === cfg.phu_trach
     || headOf(user, units.find((u) => u.ma_dv === cfg.don_vi))
 
+  // Who may read the stored rows back: the head of the unit they belong to, and whoever sent the version in use, who has them already.
+  // A person only named to send the next version, and the system administrator, do not.
+  const mayRead = (user: NguonUser, cfg: { don_vi?: string | null }, last: { tai_boi: string } | undefined, units: UnitRow[]): boolean =>
+    headOf(user, units.find((u) => u.ma_dv === cfg.don_vi)) || (last !== undefined && last.tai_boi === user.username)
+
   // What an upload would do, without doing it: the drop zone's preview, and the first step of upload().
-  async function previewOf(svc: string, { slug = null, csv, dangKy = null }: { slug?: string | null; csv: unknown; dangKy?: SourceRegistrationCheck | null }): Promise<TepPreviewResponse & { parsed: ParsedCsv }> {
+  async function previewOf(svc: string, { slug = null, csv, dangKy = null, cells = false }: { slug?: string | null; csv: unknown; dangKy?: SourceRegistrationCheck | null; cells?: boolean }): Promise<TepPreviewResponse & { parsed: ParsedCsv }> {
     const parsed = parseCsv(String(csv ?? ''))
     const shown = { columns: parsed.columns, mau: parsed.rows.slice(0, 5), soDong: parsed.rows.length }
     if (!slug) return { ...shown, parsed, khacBiet: { them: parsed.rows.length, bot: 0, sua: 0 }, cotDoi: null, problems: kiemTep(parsed, dangKy) }
@@ -274,13 +280,15 @@ export function createNguonNgoai({ gw, bffToken, log = console, touch = () => {}
     }
     // The current rows in the new file's column order, so a file that only moved its columns compares row by row.
     const old = changed ? [] : (await gw(svc, `/data/${view}?limit=${LIMITS.rows}`) as Array<Record<string, unknown>>).map((o) => newNames.map((n) => o[n] ?? ''))
-    return { ...shown, parsed, khacBiet: changed ? null : khacBiet(old, parsed.rows, reg ? newNames.indexOf(reg.khoa) : -1),
+    const key = reg ? newNames.indexOf(reg.khoa) : -1
+    return { ...shown, parsed, khacBiet: changed ? null : khacBiet(old, parsed.rows, key), ...(cells && !changed && { doi: oDoi(parsed.columns, old, parsed.rows, key) }),
       cotDoi: changed ? doi : null, problems }
   }
 
   // body: { slug?, csv, dang_ky? }; dang_ky: what the columns of a file not stored yet mean. Problems come back as a list for the person to fix, never as an error.
-  async function preview(body: { slug?: unknown; csv?: unknown; dang_ky?: unknown } | null | undefined): Promise<TepPreviewResponse> {
-    const { parsed, ...shown } = await previewOf(await bffToken(), { slug: body?.slug ? String(body.slug) : null, csv: body?.csv,
+  // cells: the reader may see the rows in use, so the old values too.
+  async function preview(body: { slug?: unknown; csv?: unknown; dang_ky?: unknown } | null | undefined, cells = false): Promise<TepPreviewResponse> {
+    const { parsed, ...shown } = await previewOf(await bffToken(), { slug: body?.slug ? String(body.slug) : null, csv: body?.csv, cells,
       dangKy: body?.dang_ky && typeof body.dang_ky === 'object' ? body.dang_ky as SourceRegistrationCheck : null })
     return shown
   }
@@ -332,10 +340,28 @@ export function createNguonNgoai({ gw, bffToken, log = console, touch = () => {}
       gw(svc, '/data/nguon_ngoai_ban?select=slug,so,tai_boi,tai_luc,so_dong,them,bot,sua&order=so.desc') as Promise<NguonNgoaiVersionRow[]>,
     ])
     const state = new Map(regs.map((r) => [r.view, r.trang_thai]))
-    return files.filter((f) => admin || heads.includes(f.don_vi) || f.phu_trach === user.username).map((f) => ({
-      slug: f.slug, view: `ngoai_${f.slug}`, ten: f.ten, phongBan: f.phong_ban, donVi: f.don_vi, phuTrach: f.phu_trach,
-      docLuc: f.doc_luc, soDong: f.so_dong, dangKy: state.get(`ngoai_${f.slug}`) ?? 'chua-dang-ky',
-      laTruong: admin || heads.includes(f.don_vi), banGanDay: versions.filter((v) => v.slug === f.slug).slice(0, 5) }))
+    return files.filter((f) => admin || heads.includes(f.don_vi) || f.phu_trach === user.username).map((f) => {
+      const banGanDay = versions.filter((v) => v.slug === f.slug).slice(0, 5)
+      return { slug: f.slug, view: `ngoai_${f.slug}`, ten: f.ten, phongBan: f.phong_ban, donVi: f.don_vi, phuTrach: f.phu_trach,
+        docLuc: f.doc_luc, soDong: f.so_dong, dangKy: state.get(`ngoai_${f.slug}`) ?? 'chua-dang-ky',
+        laTruong: admin || heads.includes(f.don_vi), xemDuoc: mayRead(user, f, banGanDay[0], units), banGanDay }
+    })
+  }
+
+  // The rows of the version in use, for whoever may read them back; its columns in the order of the file.
+  async function rowsOf(slug: string, user: NguonUser, units: UnitRow[]): Promise<Omit<TepDuLieuResponse, 'nguoiTai' | 'quyTrinh'> & { taiBoi: string | null }> {
+    const file = (await mine(user, units)).find((f) => f.slug === slug)
+    if (!file) throw new HttpError(403, 'Bạn không phụ trách dữ liệu này')
+    if (!file.xemDuoc) throw new HttpError(403, 'Chỉ trưởng phòng và người đã tải bản đang dùng xem được các dòng.')
+    const svc = await bffToken()
+    const [[cat], [reg], rows] = await Promise.all([
+      gw(svc, `/data/nguon_du_lieu?view=eq.${enc(file.view)}&select=cot`) as Promise<Array<{ cot: Record<string, CatalogColumnDef> }>>,
+      gw(svc, `/data/ekg_nguon?view=eq.${enc(file.view)}&select=thuc_the,khoa,khai_niem`) as Promise<Array<{ thuc_the: string; khoa: string; khai_niem: Record<string, string> }>>,
+      gw(svc, `/data/${file.view}?limit=${LIMITS.rows}`) as Promise<Array<Record<string, unknown>>>,
+    ])
+    const columns = columnsOf(cat?.cot)
+    return { ten: file.ten, phongBan: file.phongBan, docLuc: file.docLuc, dangKy: file.dangKy, columns, rows: rows.map((r) => columns.map((c) => String(r[c.name] ?? ''))),
+      entry: reg ?? null, laTruong: headOf(user, units.find((u) => u.ma_dv === file.donVi)), taiBoi: file.banGanDay[0]?.tai_boi ?? null }
   }
 
   // The head (or the administrator) names who uploads new versions: someone of the owning unit.
@@ -358,5 +384,5 @@ export function createNguonNgoai({ gw, bffToken, log = console, touch = () => {}
     return `${columnsOf(cat.cot).map((c) => (/[",;\n]/.test(c.label) ? `"${c.label.replace(/"/g, '""')}"` : c.label)).join(',')}\r\n`
   }
 
-  return { add, refresh, refreshAll, list, start, preview, upload, mine, setOwner, template }
+  return { add, refresh, refreshAll, list, start, preview, upload, mine, rowsOf, setOwner, template }
 }

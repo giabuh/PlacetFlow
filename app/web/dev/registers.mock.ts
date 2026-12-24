@@ -2,10 +2,10 @@
 import { access, lifecycle, teamsOf, type Book } from '../../server/registers/model.ts'
 import type { LinkedCase } from '../../server/registers/cases.ts'
 import { today } from '../../server/workflow/day.ts'
-import { roles } from './fixtures.ts'
+import { BULLETIN_UNITS, roles } from './fixtures.ts'
 import { registerMemory } from './register-memory.ts'
 
-const memory = registerMemory(() => teamsOf(roles()))
+const memory = registerMemory(() => teamsOf(roles()), () => BULLETIN_UNITS)
 const { books, rows, open } = memory
 // The cases of the first row of the demo registers: one still open, one refused, and one the viewer may not see.
 const cases: LinkedCase[] = [
@@ -53,7 +53,7 @@ function seedUsed(id: string, manager: boolean) {
   open.set(uuid(101), workflows())
 }
 export function registerMock(route: string, get: boolean, body: unknown, id: string, roles: string[], query = '') {
-  const asked = new URLSearchParams(location.search), who = { id, roles }, manager = roles.includes('quan-tri-quy-trinh')
+  const asked = new URLSearchParams(location.search), who = { id, roles, heads: roles.includes('quan-tri-quy-trinh') ? undefined : BULLETIN_UNITS.flatMap((u) => (roles.includes(u.nhom_truong) ? [u.nhom_truong] : [])) }, manager = roles.includes('quan-tri-quy-trinh')
   const wanted = Number(asked.get('so-luong'))
   if (wanted && !books.length) seed(wanted, id)
   if (asked.get('so') === 'mau' && !books.length) seedUsed(id, manager)

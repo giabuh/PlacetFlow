@@ -55,6 +55,28 @@ test('an old file, one whose meaning is missing, and nobody\'s data', async () =
   assert.match(none.page.text, /Chưa có dữ liệu nào/)
 })
 
+test('the name of a data set opens its rows for whoever may read them, and stays a name for the others', async () => {
+  const link = (page: { find: (test: (p: Record<string, unknown>) => unknown) => unknown }) => page.find((p) => p.href === '#/lien-thong/tep/qua')
+  assert.ok(link((await mount({ '/lien-thong/cua-toi': MINE([file({ xemDuoc: true })]) })).page))
+  assert.equal(link((await mount()).page), null)
+})
+
+test('what another unit has to settle about data that is not here is left out for a head, and stays for who answers for no unit', async () => {
+  const theirs = conflict({ id: 9, unit: 'kho', unitName: 'Kho vận', view: 'kho_ts', viecId: undefined })
+  assert.equal((await mount({ '/lien-thong/ban-do': MAP([theirs]) })).page.el('yeu-cau-sua'), null)
+  const board = await mount({ '/lien-thong/ban-do': MAP([theirs]), '/lien-thong/cua-toi': MINE([], []) })
+  assert.ok(board.page.el('yeu-cau-sua'))
+  assert.ok((await mount({ '/lien-thong/ban-do': MAP([{ ...theirs, view: 'ngoai_qua' }]) })).page.el('yeu-cau-sua'), 'about data of this unit')
+})
+
+test('what a file cannot do leads to a register: made here by whoever may, and otherwise the page says who', async () => {
+  const words = (await mount()).page.text
+  assert.match(words, /nhắc ngày kiểm tra.*Trưởng đơn vị của bạn, hoặc Quản trị quy trình/i)
+  const { page } = await mount(undefined, { taoSo: true })
+  assert.ok(page.find((p) => p.href === '#/so-du-lieu/tao'))
+  assert.doesNotMatch(page.text, /Trưởng đơn vị của bạn/)
+})
+
 test('two values that differ stand in the row, and following the other department is one confirmed press', async () => {
   const { page, sent } = await mount({ '/lien-thong/ban-do': MAP([conflict()]), '/tasks/tk-3/lien-thong': PROPOSAL })
   assert.match(page.text, /Cần bạn xử lý \(1\)/)
