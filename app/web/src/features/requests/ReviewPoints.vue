@@ -12,7 +12,7 @@ import NhanAiNgoai from '../../ui/NhanAiNgoai.vue'
 import { card } from '../../ui/classes.ts'
 
 const props = defineProps<{ review: Review; loading?: boolean; error?: string; part?: 'first' | 'later' }>()
-const SHOWN = 3, ALWAYS = ['con-thieu', 'chua-giai-thich', 'chuoi-budget.usage']
+const SHOWN = 3, ALWAYS = ['con-thieu', 'chua-giai-thich', 'chuoi-budget.usage', 'chuoi-budget.crowded']
 const later = computed(() => props.part === 'later')
 const below = computed(() => props.review.points.filter((p) => !isFirst(p)))
 const mine = computed(() => (later.value ? below.value : props.part ? props.review.points.filter(isFirst) : props.review.points))

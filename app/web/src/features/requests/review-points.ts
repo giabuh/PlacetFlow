@@ -32,7 +32,8 @@ export type ReviewInput = {
 
 const DATA = 'Dữ liệu tổ chức'
 // That the person decided on it before comes first, then the failed rules and what is missing, then the rest by how grave it is.
-const PLACE: Record<string, number> = { 'da-duyet': 0, 'chua-cap': 0, 'con-thieu': 2, 'chua-giai-thich': 5 }
+// That more is waiting than is left of the budget weighs on the decision, though it is no consequence of this one.
+const PLACE: Record<string, number> = { 'da-duyet': 0, 'chua-cap': 0, 'con-thieu': 2, 'chua-giai-thich': 5, 'chuoi-budget.crowded': 5 }
 const weightOf = (p: Point): number => PLACE[p.id] ?? (p.id.startsWith('kiem-tra-luat') ? 1 : p.tone === 'bad' ? 3 : p.grave ? 4 : p.tone === 'wait' ? 6 : 7)
 export const isFirst = (p: Point): boolean => weightOf(p) < 6
 // An empty field that was to say why is worth a question; any other optional field may stay empty.

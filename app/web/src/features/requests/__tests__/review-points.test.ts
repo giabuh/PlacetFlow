@@ -108,6 +108,13 @@ test('the budget calls for attention only near its limit, and stands under the c
   assert.deepEqual([line(70e6), line(91e6)].map(isFirst), [false, true])
 })
 
+test('that more is waiting than is left of the budget stands before the content, with nothing said about this one', () => {
+  const base = impact('task-tp1') as NonNullable<ReviewInput['impact']>
+  const crowded = { code: 'budget.crowded', dimension: 'budget', level: 'trung-binh', text: 'Riêng 3 đề nghị khác đang chờ (112.400.000 đ) đã nhiều hơn phần ngân sách còn lại', facts: { count: 3 }, path: [], related: [] }
+  const r = reviewOf({ ...nothing, rule: good, impact: { ...base, factors: [crowded], goiY: goiYOf({ budget: null, price: null, factors: [crowded] } as unknown as Parameters<typeof goiYOf>[0]) } as unknown as ReviewInput['impact'] })
+  assert.deepEqual([r.points.filter(isFirst).map((p) => p.id), r.lead], [['chuoi-budget.crowded'], 'approve'])
+})
+
 test('a case that came back says first that this person approved it, when, and why it is here again', () => {
   const approvedAt = '2026-12-24T09:10:00.000Z', first = (more: Partial<ReviewInput>) => reviewOf({ ...nothing, rule: bad, approvedAt, ...more }).points[0]!.text
   assert.equal(first({ issueError: 'Đơn vị chưa có định mức.' }), 'Bạn đã duyệt lúc 24/12/2026 16:10; quay lại vì chưa cấp được văn bản: Đơn vị chưa có định mức.')
