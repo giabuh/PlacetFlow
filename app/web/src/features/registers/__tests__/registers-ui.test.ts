@@ -8,7 +8,8 @@ import { registerMemory } from '../../../../dev/register-memory.ts'
 import { NAVIGATE, REFRESH, ROUTE } from '../../../core/run.ts'
 import { noAnswer } from '../../../core/api-error.ts'
 import { PAGE } from '../../workspace/context.ts'
-import type { Entry, Field } from '../../../../../server/registers/model.ts'
+import type { Actor, Entry, Field } from '../../../../../server/registers/model.ts'
+import { changeWords } from '../history.ts'
 import { kept, NEW, rowOf } from '../kept.ts'
 
 // Asked before the hooks of mount-sfc: the calls of the screen go to the function below.
@@ -21,12 +22,17 @@ const TEAMS = [{ id: 'ctsv', name: 'Cán bộ Công tác sinh viên' }, { id: 'k
 const ID = '00000001-0000-4000-8000-000000000000'
 const OWNER = { id: 'me', roles: ['quan-tri-quy-trinh'] }
 const FIELDS: Field[] = [{ name: 'Số lượng', type: 'number', required: true }, { name: 'Ngày nhập', type: 'date', required: false }, { name: 'Ghi chú', type: 'text', required: false }]
+// Phúc heads Phòng Kho; An is one of its people.
+const UNITS = [{ id: 'kv', name: 'Phòng Kho vận', head: 'tp-kho' }]
+const STAFF: Record<string, string> = { phuc: 'kv', an: 'kv' }
+const HEAD = { id: 'me', username: 'phuc', roles: ['tp-kho'], heads: UNITS }
+const AN = { id: 'an', username: 'an', roles: ['nhan-vien'], unit: 'kv' }
 const row = (n: number, fields: Entry['fields']): Entry => ({ id: `0000000${n}-0000-4000-9000-000000000000`, code: 'K' + n, linked: null, fields })
 beforeEach(() => kept.clear())
 
 // The real rules of the server over registers in memory. before: what happens on the server ahead of the answer to the next change.
-function serve(fields = FIELDS, rows: Entry[] = [], who = OWNER) {
-  const memory = registerMemory(() => TEAMS)
+function serve(fields = FIELDS, rows: Entry[] = [], who: Actor = OWNER) {
+  const memory = registerMemory(() => TEAMS, () => UNITS, () => STAFF)
   memory.books.push({ id: ID, owner: 'me', name: 'Kho', parent: null, reader: 'ctsv', editor: null, revision: 1, fields: structuredClone(fields) })
   memory.rows.set(ID, rows)
   const hold = { before: undefined as undefined | (() => void), calls: [] as string[] }
@@ -335,6 +341,7 @@ test('a register without the columns for it says so and offers them', async () =
   const page = await mount('RegisterPage.vue')
   await menu(page, 'Nhắc đến hạn')
   await click(page, 'reminder-columns')
+  assert.ok('data-autofocus' in page.need('name-3').props && page.need('name-0').props['data-autofocus'] === undefined, 'opened at the new column, not at the first old one')
   await press(page, 'Lưu')
   assert.deepEqual(memory.books[0]!.fields.slice(3).map((f) => [f.name, f.type]), [['Nhóm phụ trách', 'team']])
   assert.ok(page.el('inspection-team'), 'straight back to the reminder')
@@ -378,4 +385,85 @@ test('the block of an application leads to its own register, leaves out hidden c
   assert.ok(page.find((p) => p.href === '#/so-du-lieu/' + ID))
   assert.match(page.text, /Máy in[\s\S]*Tổ kho/)
   assert.doesNotMatch(page.text, /Kiểm tra/)
+})
+
+test('the head of a unit opens a register to everybody in it, lets another group read, and is told who sees it now', async () => {
+  const { memory, mount } = serve(FIELDS, [row(1, [1, '', ''])], HEAD)
+  Object.assign(memory.books[0]!, { reader: null })
+  const page = await mount('RegisterPage.vue')
+  await click(page, 'share')
+  assert.equal(page.el('editor'), null, 'editing does not leave the unit, so it is not offered')
+  await choose(page, 'unit', 'Mọi người trong Phòng Kho vận được xem và sửa')
+  await choose(page, 'reader', 'Tổ kho')
+  await press(page, 'Lưu')
+  assert.match(words(page.need('share-result')), /Đã chia sẻ Kho[\s\S]*Mọi người trong Phòng Kho vận được sửa: 1 người khác\.[\s\S]*Tổ kho được xem: 2 người\./)
+  const { reader, editor, unit, unit_edit } = memory.books[0]!
+  assert.deepEqual({ reader, editor, unit, unit_edit }, { reader: 'kho', editor: null, unit: 'kv', unit_edit: true })
+  assert.match(page.text, /1 dòng\. Mọi người trong Phòng Kho vận được sửa, Tổ kho được xem\./)
+  assert.equal((await memory.ask(AN) as unknown[]).length, 1)
+  await menu(page, 'Lịch sử thay đổi')
+  assert.equal(page.el('share-result'), null)
+  assert.match(page.text, /Chia sẻ: Mọi người trong Phòng Kho vận được sửa, Tổ kho được xem/)
+})
+
+test('sharing with a group that holds nobody else is not told as a success', async () => {
+  const { memory, mount } = serve(FIELDS, [], HEAD)
+  Object.assign(memory.books[0]!, { reader: null })
+  STAFF.an = 'khac'
+  try {
+    const page = await mount('RegisterPage.vue')
+    await click(page, 'share')
+    await choose(page, 'unit', 'Mọi người trong Phòng Kho vận được xem')
+    await press(page, 'Lưu')
+    assert.match(words(page.need('share-result')), /chưa có ai khác xem được sổ này[\s\S]*hiện chỉ có bạn trong nhóm này/)
+  } finally { STAFF.an = 'kv' }
+})
+
+test('a register with a day says that reminding is off; the head turns it on for everybody in the unit', async () => {
+  const { memory, mount } = serve([DUE[0]!, DUE[2]!], [row(1, ['Kệ', '2020-01-20']), row(2, ['Xe nâng', '2020-01-21']), row(3, ['Cân', '2999-01-01'])], HEAD)
+  Object.assign(memory.books[0]!, { reader: null })
+  const page = await mount('RegisterPage.vue')
+  assert.match(words(page.need('reminder-off')), /Chưa bật nhắc\. 2 dòng đã đến hạn mà chưa ai được nhắc/)
+  await click(page, 'reminder-on')
+  assert.match(page.text, /2 dòng đã đến hạn nhưng chưa có nhóm phụ trách\.[\s\S]*một cột ghi nhóm nào lo dòng đó/)
+  await click(page, 'reminder-columns')
+  await press(page, 'Lưu')
+  assert.match(words(page.need('reminder-preview')), /^\s*2 dòng đã đến hạn nhưng chưa có nhóm phụ trách\.\s*$/, 'not "nothing today"')
+  await choose(page, 'everybody', 'Mọi người trong Phòng Kho vận')
+  assert.match(page.text, /Mọi người trong Phòng Kho vận cũng sẽ xem được sổ này/)
+  await press(page, 'Giao 3 dòng')
+  assert.match(page.text, /Hôm nay sẽ nhắc 2 dòng/)
+  await type(page, 'inspection-time', '00:00')
+  await press(page, 'Lưu')
+  assert.equal(page.el('reminder-off'), null)
+  assert.deepEqual(memory.notices(AN).map((n) => n.label), ['Kệ', 'Xe nâng'])
+  assert.equal(memory.notices(HEAD).length, 2)
+  assert.deepEqual(memory.notices({ ...AN, unit: 'khac' }), [])
+  assert.equal(memory.books[0]!.unit_edit, false)
+})
+
+test('who wants no reminders says so once', async () => {
+  const { mount } = serve(DUE)
+  await press(await mount('RegisterPage.vue'), 'Không cần nhắc')
+  assert.equal((await mount('RegisterPage.vue')).el('reminder-off'), null)
+  assert.equal((await serve().mount('RegisterPage.vue')).el('reminder-off') !== null, true, 'any register with a day')
+  assert.equal((await serve([FIELDS[0]!]).mount('RegisterPage.vue')).el('reminder-off'), null)
+})
+
+test('the history says what a cell held and holds; a change from before that was kept reads as it did', async () => {
+  const { mount, now } = serve(FIELDS, [row(1, [1250, '', ''])])
+  const page = await mount('RegisterPage.vue', { row: row(1, []).id })
+  await click(page, 'edit-0')
+  await type(page, 'cell-value', '1.200')
+  await press(page, 'Lưu')
+  await click(page, 'edit-1')
+  await type(page, 'cell-value', '15/03/2025')
+  await press(page, 'Lưu')
+  assert.equal(now()[0]!.fields[0], 1200)
+  assert.match(page.text, /Ngày nhập: \(trống\) → 15\/03\/2025/)
+  assert.match(page.text, /Số lượng: 1\.250 → 1\.200/)
+  const say = (details: Record<string, unknown>) => changeWords({ action: 'edit', details }, DUE, TEAMS)
+  assert.equal(say({ column: 0 }), 'Sửa “Tên”')
+  assert.equal(say({ column: 1, before: '', after: 'kho', reason: 'đổi ca' }), 'Phụ trách: (trống) → Tổ kho. Lý do: đổi ca')
+  assert.equal(say({ column: 0, before: 'x'.repeat(200), after: 'y' }), 'Tên: ' + 'x'.repeat(80) + '… → y')
 })
