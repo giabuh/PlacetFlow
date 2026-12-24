@@ -212,8 +212,8 @@ export function mineOf(cat: DuongTatCatalog, roles: string[] = []): HoiDapCatalo
 }
 
 // Answered by rule on every provider (hoi-dap.ts ask).
-const VENDOR_WORDS = new Set('mua hang dat o ben thuong xuyen hay lay ma su dung van de'.split(' '))
-export const hoiNhaCungCap = (question: unknown): boolean => { const t = spaced(question); return t.includes(' nha cung cap nao ') && t.includes(' nhat ') }
+const VENDOR_WORDS = new Set('mua hang dat o ben thuong xuyen hay lay ma su dung van de nhan ai la'.split(' '))
+export const hoiNhaCungCap = (question: unknown): boolean => { const t = spaced(question); return t.includes(' nha cung cap ') && t.includes(' nhat ') && !t.includes(' it nhat ') }
 
 // A question whether a supplier is all right. nhat: the one bought from most; truoc: "nhà cung cấp đó", the one named before; ten: the words that
 // name it and no supplier of the list has (list capped at 200, 011_ekg_hoi_dap.sql).
@@ -472,7 +472,7 @@ const DA_XONG = {
   tuChoi: { trang: ['refused'], text: `Để xem lại các đề nghị của bạn bị từ chối:${buoc(['Mở Đề nghị của tôi', 'Bấm Từ chối ở hàng nút phía trên danh sách; mỗi đề nghị có ghi lý do', 'Muốn gửi lại: mở đề nghị đó rồi bấm Sửa và gửi lại, nội dung cũ được điền sẵn'])}` },
   daDuyet: { trang: ['approved'], text: `Để xem các đề nghị của bạn đã được duyệt:${buoc(['Mở Đề nghị của tôi', 'Bấm Đã duyệt ở hàng nút phía trên danh sách', 'Mở một đề nghị để xem ai đã duyệt và tải văn bản, nếu có'])}` },
   suaTuChoi: { trang: ['refused'], text: `Đề nghị bị từ chối thì sửa rồi gửi lại:${buoc(['Mở Đề nghị của tôi, bấm Từ chối ở hàng nút phía trên danh sách', 'Mở đề nghị đó và đọc lý do', 'Bấm Sửa và gửi lại, nội dung cũ được điền sẵn', 'Sửa chỗ cần sửa rồi gửi'])}` },
-  suaDaGui: { trang: ['mine'], text: `Đề nghị đã gửi không sửa ngay trên trang được. Bạn rút lại rồi gửi bản đúng:${buoc(['Mở Đề nghị của tôi, bấm vào đề nghị cần sửa', 'Bấm Rút lại đề nghị. Nút này có khi chưa ai xử lý đề nghị', 'Bấm Tạo đề nghị mới, nội dung cũ được điền sẵn', 'Sửa chỗ sai rồi gửi'])}\nĐã có người xử lý thì nhờ người đang giữ trả lại để bạn bổ sung; trang của đề nghị ghi ai đang giữ. Đã bị từ chối thì bấm Sửa và gửi lại.` },
+  suaDaGui: { trang: ['mine'], text: `Đề nghị đã gửi không sửa ngay trên trang được. Bạn rút lại rồi gửi bản đúng:${buoc(['Mở Đề nghị của tôi, bấm vào đề nghị cần sửa', 'Bấm Rút lại đề nghị. Nút này có khi chưa ai xử lý đề nghị', 'Bấm Tạo đề nghị mới, nội dung cũ được điền sẵn', 'Sửa chỗ sai rồi gửi'])}\n\nĐã có người xử lý thì nhờ người đang giữ trả lại để bạn bổ sung; trang của đề nghị ghi ai đang giữ. Đã bị từ chối thì bấm Sửa và gửi lại.` },
 } satisfies Record<string, { trang: Array<keyof typeof TRANG>; text: string }>
 const HUONG_DAN: Array<{ khi: (t: string) => boolean; trang: Array<keyof typeof TRANG>; text: string }> = [
   { khi: (t) => [' bo sung ', ' tra lai '].some((w) => t.includes(w)), trang: ['tasks', 'mine'],
@@ -507,7 +507,7 @@ const HUONG_DAN_KHAC: Array<{ khi: (t: string) => boolean; quyen?: string[]; ai?
     quyen: [QT], ai: 'Quản trị quy trình', trang: ['admin'],
     text: `Để thêm hoặc sửa quy trình:${buoc(['Mở Quản lý quy trình', 'Bấm Tạo quy trình rồi chọn mẫu, hoặc bấm tên một quy trình có sẵn để sửa', 'Ở mục Các bước, bấm Thêm bước để thêm, bấm Sửa để đổi; chỗ còn thiếu được hỏi ngay trên bước đó', 'Hết lỗi thì bấm Đưa vào sử dụng, đọc lại các thay đổi rồi xác nhận'])}` },
   { khi: (t) => co(t, 'huy', 'rut', 'rut lai', 'thu hoi') && HO_SO.some((w) => t.includes(w)), trang: ['mine'],
-    text: `Để rút lại đề nghị đã gửi:${buoc(['Mở Đề nghị của tôi, bấm vào đề nghị cần rút', 'Bấm Rút lại đề nghị rồi xác nhận. Nút này có khi chưa ai xử lý đề nghị'])}\nĐã có người xử lý thì nhờ người đang giữ trả lại hoặc từ chối.` },
+    text: `Để rút lại đề nghị đã gửi:${buoc(['Mở Đề nghị của tôi, bấm vào đề nghị cần rút', 'Bấm Rút lại đề nghị rồi xác nhận. Nút này có khi chưa ai xử lý đề nghị'])}\n\nĐã có người xử lý thì nhờ người đang giữ trả lại hoặc từ chối.` },
   { khi: (t) => co(t, 'nguoi dung', 'tai khoan', 'phan quyen', 'cap quyen', 'vai tro', 'nhan vien moi'),
     quyen: [HT], ai: 'Quản trị hệ thống', trang: ['users'],
     text: `Để thêm người dùng hoặc đổi quyền:${buoc(['Mở Người và đơn vị, bấm Thêm người, nhập họ tên, email rồi chọn đơn vị và vai trò', 'Tạo xong, sao chép tên đăng nhập và mật khẩu tạm để gửi cho người đó', 'Đổi quyền: bấm vào tên người trong danh sách. Vai trò quyết định trang được thấy và hồ sơ được duyệt'])}` },
@@ -542,7 +542,7 @@ export function huongDan(question: string, roles: string[] = [], nguoi: NguoiHoi
   const xong = daGui(t)
   if (xong) {
     // Whoever approves has refused requests of others too, and those stand elsewhere.
-    const them = xong === 'tuChoi' && nguoi.truong ? '\nĐề nghị của người khác mà bạn đã từ chối nằm ở Việc cần làm › Đã xử lý.' : ''
+    const them = xong === 'tuChoi' && nguoi.truong ? '\n\nĐề nghị của người khác mà bạn đã từ chối nằm ở Việc cần làm › Đã xử lý.' : ''
     return { text: DA_XONG[xong].text + them, trang: DA_XONG[xong].trang.map((k) => TRANG[k]) }
   }
   // "Đề nghị của tôi đến đâu rồi" asks where to look, with or without "làm sao".

@@ -502,7 +502,8 @@ export const hoiDapNode = (key: string) => ({
 export const SUPPLIERS = [{ key: 'Vendor:mst:1', label: 'Công ty Giấy An Phát', count: 5, amount: 96_500_000 },
   { key: 'Vendor:mst:2', label: 'Công ty TNHH Thiết bị và Giải pháp Văn phòng Toàn cầu Miền Trung', count: 1, amount: 82_000_000 }, { key: 'Vendor:mst:3', label: 'Công ty In Mẫu', count: 3, amount: 33_500_000 }]
 export const LECH = {
-  conflicts: [{ id: 1, vendor: SUPPLIERS[0]!, concept: 'bankAccount' as const, master: 'Phòng Quản trị vật tư', deviating: 'Phòng Hành chính - Tổng hợp', unit: 'hcth', openedAt: '2026-12-01T02:00:00Z', state: 'mo' as const }],
+  conflicts: [{ id: 1, vendor: SUPPLIERS[0]!, concept: 'bankAccount' as const, master: 'Phòng Quản trị vật tư', deviating: 'Phòng Hành chính - Tổng hợp', unit: 'hcth', openedAt: '2026-12-01T02:00:00Z', state: 'mo' as const },
+    { id: 2, vendor: SUPPLIERS[2]!, concept: 'bankAccount' as const, master: 'Phòng Quản trị vật tư', deviating: 'Phòng Hành chính - Tổng hợp', unit: 'hcth', openedAt: '2026-12-01T02:00:00Z', state: 'mo' as const }],
   contacts: [{ vendor: SUPPLIERS[0]!, via: 'phone' as const, tail: '217', record: 'Record:ns_lien_he:NV-QT-07', person: { key: 'Person:cb:NV-QT-07', label: 'Vũ Thu Trang' } }],
 }
 // api.ekg_hoi_nut: a supplier with its requests, and a budget.

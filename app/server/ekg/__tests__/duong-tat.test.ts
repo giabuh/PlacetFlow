@@ -434,10 +434,11 @@ test('a question with no guide names only what this person can do', () => {
 })
 
 test('which supplier the most is bought from: by amount, from the completed requests, with the period and who sees the rest', () => {
-  for (const q of ['Nhà cung cấp nào mình mua nhiều nhất?', 'mua hàng của nhà cung cấp nào nhiều nhất năm nay', 'nhà cung cấp nào được trả nhiều nhất']) {
+  for (const q of ['Nhà cung cấp nào mình mua nhiều nhất?', 'mua hàng của nhà cung cấp nào nhiều nhất năm nay', 'nhà cung cấp nào được trả nhiều nhất', 'Nhà cung cấp nhận nhiều tiền nhất là ai?']) {
     assert.equal(hoiNhaCungCap(q), true, q)
     assert.equal(ketHoach(q, CAT, { yearNow: 2026 })?.[0]?.nhom_theo, 'nha_cung_cap', q)
   }
+  for (const q of ['nhà cung cấp nào được mua ít nhất', 'nhà cung cấp nào rẻ nhất']) assert.equal(ketHoach(q, CAT, { yearNow: 2026 }), null, q)
   assert.equal(ketHoach('mua hàng của nhà cung cấp nào nhiều nhất năm nay', CAT, { yearNow: 2026 })![0]!.nam, 2026)
   const f = (id: string, ten: string, n: number, tien: string) => ({ id, ten, chiTiet: [`Số đề nghị: ${n}`, `Tổng tiền: ${tien}`] })
   const plan = [{ cong_cu: 'tong_hop' as const, nhom_theo: 'nha_cung_cap' as const, nam: 2026 }]
