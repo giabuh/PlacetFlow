@@ -26,6 +26,7 @@ type HarnessOver = {
   narrate?: () => Promise<{ text: string; by: 'ai' }>
   peers?: unknown[]
   canCu?: (svc: string, task: FlowableTask) => Promise<unknown>
+  heldBy?: Parameters<typeof createImpactService>[0]['heldBy']
 }
 
 type SealBody = {
@@ -66,7 +67,7 @@ function harness(over: HarnessOver = {}) {
     throw new Error(`Unexpected gateway request: ${path}`)
   }
   const service = createImpactService({ gw, bffToken: async () => 'service', narrate: over.narrate ?? (async (i) => { over.narrated?.push(1); return ({ text: `Mức ${i.level}`, by: 'template' }) }),
-    log: { warn() {}, error() {} }, today: () => '2026-11-01', canCu: over.canCu })
+    log: { warn() {}, error() {} }, today: () => '2026-11-01', canCu: over.canCu, heldBy: over.heldBy })
   return { service, calls, bump: () => { version++ } }
 }
 const count = (calls: string[], prefix: string): number => calls.filter((p) => p.startsWith(prefix)).length
@@ -121,6 +122,21 @@ test('an approval of a moment ago is told beside the budget of the next request 
   const counted = (await service.impactFor(REVIEWER, TASK, VARS) as TaskImpactResponse).budget!
   assert.deepEqual([counted.approved, counted.justApproved], [18_500_000, undefined])
   await service.noteApproval(REVIEWER, other, { initiator: 'sv1' })
+})
+
+test('the page, its summary and the seal say alike who has the requests that wait; a list does not ask, and not knowing costs only that', async () => {
+  const waiting = { key: 'Request:pi:p9', label: 'Mua 6 máy tính', props: { unit: 'mkt', year: 2026, process: 'x', category: null, vendor: null, submitter: 'nv.kho', status: 'pending', sentBack: false, reasons: [], amount: 700_000_000, submittedAt: '2026-10-30', decidedAt: null } }
+  const asked: unknown[] = []
+  const { service } = harness({ peers: [waiting], heldBy: async (_svc, user, cases) => { asked.push([user.username, cases]); return new Map([['Request:pi:p9', { who: 'Ban Giám đốc đang xem', opens: false }]]) } })
+  await service.levelsFor(REVIEWER, [TASK])
+  assert.deepEqual(asked, [])
+  const res = await service.impactFor(REVIEWER, TASK, VARS) as TaskImpactResponse
+  assert.match(res.factors.find((f) => f.code === 'budget.crowded')!.text, /“Mua 6 máy tính”: Ban Giám đốc đang xem, bạn không mở được\.$/)
+  assert.equal((await service.summaryFor(REVIEWER, TASK, VARS))!.dau, res.dau)
+  assert.equal((await service.sealFor(REVIEWER, TASK, VARS, {}, res.dau) as SealBody).hienThi, 'da-hien')
+  assert.deepEqual(asked, [['tp.mkt', ['p9']]])
+  const down = await harness({ peers: [waiting], heldBy: async () => { throw new Error('down') } }).service.impactFor(REVIEWER, TASK, VARS) as TaskImpactResponse
+  assert.match(down.factors.find((f) => f.code === 'budget.crowded')!.text, /hay không\.$/)
 })
 
 test('who looks is checked on every call, also from the shared slice', async () => {

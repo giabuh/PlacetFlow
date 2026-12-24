@@ -7,6 +7,7 @@ import { plain } from './table.ts'
 import { t, T } from '../core/terms.ts'
 import { parseRoute } from '../core/router.ts'
 import { handledNow } from './status.ts'
+import { decisionLabel } from '../features/ekg/hop-den.ts'
 import { APPS, processTitle } from '../layout/nav.ts'
 import { inline } from '../features/workspace/view.ts'
 
@@ -34,7 +35,7 @@ export type QuickDataInput = { name: string; sub: string; to: QuickRouteTarget }
 export type QuickProcessInput = { key?: string; name?: string | null; department?: string | null }
 export type QuickRequestInput = { process_instance_id?: string; title?: string; status?: string; process?: string | null }
 export type QuickTaskInput = { id?: string; title?: unknown; name?: string; process?: string | null }
-export type QuickHandledInput = { processInstanceId?: string; title?: unknown; waitingFor?: string | null; ending?: string | null; process?: string | null; href?: string | null }
+export type QuickHandledInput = { processInstanceId?: string; title?: unknown; waitingFor?: string | null; ending?: string | null; decision?: string | null; process?: string | null; href?: string | null }
 export type QuickDocumentInput = { id?: string; title?: string | null; doc_type_label?: string; full_name?: string; holder_id?: string }
 
 export type QuickAppInput = { key: string; name: string; subject: string; canStart: boolean }
@@ -78,7 +79,7 @@ export function quickItems({ apps, appPages, pages, data, processes, requests, t
     ...list(data).map((d) => item(DATA, d.name, d.sub, d.to.name, d.to.params)),
     ...list(tasks).filter((x) => x.id).map((x) => item(TASK, x.title || x.name, [x.name, x.process].filter(Boolean).join(' · '), 'task', { id: x.id! })),
     // Only with the address the server gave: the tracking page is the sender's.
-    ...list(handled).filter((x) => x.href).map((x) => { const to = parseRoute(x.href); return item(DONE, x.title, [handledNow(x), x.process].filter(Boolean).join(' · '), to.name, to.params) }),
+    ...list(handled).filter((x) => x.href).map((x) => { const to = parseRoute(x.href); return { ...item(DONE, x.title, [handledNow(x), x.process].filter(Boolean).join(' · '), to.name, to.params), ...(x.decision && { words: `Bạn đã ${decisionLabel(x.decision)}` }) } }),
     ...list(requests).filter((r) => r.process_instance_id).map((r) => item(REQUEST, r.title, [r.status, r.process].filter(Boolean).join(' · '), 'track', { id: r.process_instance_id! })),
     ...list(processes).filter((p) => p.key && !mine.get(p.key)?.canStart).map((p) => item(PROCESS, processTitle(p), p.department, 'start', { key: p.key! })),
     // A paper is known by what it was asked for. The documents page filters by the same words, so the item opens it already narrowed to it.

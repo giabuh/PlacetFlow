@@ -29,8 +29,10 @@ test('after an approval it says where the case goes next', async () => {
   }
   assert.match(await said({ waitingFor: 'Ban Giám đốc duyệt', ending: null }), /Tiếp theo: Ban Giám đốc duyệt\. Người gửi thấy được kết quả này/)
   assert.match(await said({ waitingFor: 'Trưởng phòng duyệt', holder: { name: 'Ban Giám đốc', instead: 'Trưởng phòng' }, ending: null }), /Tiếp theo: Ban Giám đốc đang xem, thay Trưởng phòng\./)
-  assert.match(await said({ waitingFor: 'Đang xử lý tự động', ending: null }), /Tiếp theo: hệ thống tự làm bước còn lại\./)
+  assert.match(await said({ waitingFor: 'Đang xử lý tự động', ending: null, paper: 'issuing' }), /Hệ thống đang cấp văn bản, bạn không cần làm gì\./)
+  assert.match(await said({ waitingFor: 'Đang xử lý tự động', ending: null }), /Hệ thống đang làm bước tiếp theo, bạn không cần làm gì\./)
   assert.match(await said({ waitingFor: null, ending: 'Đã duyệt' }), /Không còn bước nào nữa: Đã duyệt\./)
+  assert.match(await said({ waitingFor: null, ending: 'Đã duyệt', paper: 'issued' }), /Đã cấp văn bản, không còn bước nào nữa\./)
   assert.doesNotMatch(await said(null), /Tiếp theo|Không còn bước/, 'nothing is claimed that was not read')
 })
 
