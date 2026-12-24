@@ -136,6 +136,39 @@ test('nothing left: what was handled is one press away; nothing found: the whole
   none.unmount()
 })
 
+test('what was handled is found by its name and by what this person decided, among the older ones too', async () => {
+  const past = (id: string, title: string, decision: string, more: object = {}) => ({ processInstanceId: id, process: 'Mua sắm', title, decision, decidedAt: '2026-12-01T00:00:00Z', waitingFor: null, ending: 'Đã duyệt', endedAt: null, escalation: null, issueError: null, href: null, initiatorName: 'Vũ Đức Long', ...more })
+  const handled = [past('a', 'Mua máy chủ', 'duyet'), past('b', 'Tạm ứng đi Đà Nẵng', 'tu-choi'), past('c', 'Mua đồ', 'bo-sung')]
+  let all = 0
+  const page = await open([], { handled, handledMore: true, query: { xem: 'da-xu-ly' }, onAllHandled: () => { all++ } })
+  assert.equal(all, 0)
+  await page.click('chon-tu-choi')
+  assert.deepEqual(page.went.at(-1), ['tasks', {}, { xem: 'da-xu-ly', chon: 'tu-choi' }])
+  page.route.value = { name: 'tasks', params: {}, query: { xem: 'da-xu-ly', chon: 'tu-choi' } }
+  await page.settle()
+  assert.match(page.text, /Tạm ứng đi Đà Nẵng/)
+  assert.doesNotMatch(page.text, /Mua máy chủ|Mua đồ/)
+  assert.equal(all, 1)
+  assert.match(page.text, /Đang tìm trong những hồ sơ cũ hơn/)
+  page.unmount()
+  const found = await open([], { handled, query: { xem: 'da-xu-ly' } })
+  const type = async (text: string) => { (found.need('tim-da-xu-ly').props['onUpdate:modelValue'] as (v: string) => void)(text); await found.settle() }
+  await type('may chu')
+  assert.match(found.text, /Mua máy chủ/)
+  assert.doesNotMatch(found.text, /Tạm ứng/)
+  await type('khong co')
+  assert.match(found.text, /Không tìm thấy hồ sơ phù hợp/)
+  await found.click('xem-het-da-xu-ly')
+  assert.match(found.text, /Tạm ứng/)
+  found.unmount()
+  const failed = await open([], { handled, handledMore: true, handledRest: 'failed', query: { xem: 'da-xu-ly', chon: 'duyet' }, onAllHandled: () => { all++ } })
+  assert.match(failed.text, /Chưa tìm được trong những hồ sơ cũ hơn/)
+  const before = all
+  await failed.click('tim-lai')
+  assert.equal(all, before + 1)
+  failed.unmount()
+})
+
 test('the arrow keys go from row to row', async () => {
   const page = await open([row(1), row(2)])
   const list = page.need('open-t1').parent!.parent!, links = ['t1', 't2'].map((id) => Object.assign(page.need('open-' + id), { focus: () => { page.focused = id } }))
