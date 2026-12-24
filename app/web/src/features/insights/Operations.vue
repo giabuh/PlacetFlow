@@ -4,7 +4,7 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onMounted, reactive, ref, watch, type PropType } from 'vue'
 import type { ProgressResponse, ProgressRow } from '../../../../server/insights/types.ts'
-import type { ThayDoiDuongDiResponse } from '../../../../server/ekg/types.ts'
+import type { ThayDoiDuongDiResponse, UsuallySlow } from '../../../../server/ekg/types.ts'
 import { api, type ApiOptions } from '../../core/api.ts'
 import type { ApiError } from '../../core/api-error.ts'
 import { dateTime, number } from '../../core/format.ts'
@@ -14,6 +14,7 @@ import { t, T } from '../../core/terms.ts'
 import type { NhacFeedback } from '../ekg/nhac.ts'
 import NhacDialog, { type NhacItem } from '../ekg/NhacDialog.vue'
 import { waited, waitedFor } from '../requests/inbox.ts'
+import { averageTime } from '../thay-doi/thay-doi.ts'
 import { appOf, nounOf, type AppRef } from './app-lists.ts'
 import OperationsBoard from './OperationsBoard.vue'
 import { WHO_OPENS, hrefOf, progressPath, readView, standing, viewQuery, type ProgressFilter, type ProgressView } from './operations-view.ts'
@@ -26,7 +27,7 @@ import UiPanel from '../../ui/UiPanel.vue'
 import UiRow from '../../ui/UiRow.vue'
 import UiSelect from '../../ui/UiSelect.vue'
 
-// leader: leaders and process admins also see Đường đi thực tế, beside the columns. paths: a loaded answer to show first (the tests feed it).
+// leader: leaders and process admins also see how long each step takes, beside the columns. paths: a loaded answer to show first (the tests feed it).
 type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
 const props = defineProps({ apps: Array as PropType<AppRef[]>, callApi: { type: Function as PropType<CallApi>, default: api }, busy: String, leader: Boolean, paths: Object as PropType<ThayDoiDuongDiResponse | null> })
 const run = inject(RUN)!
@@ -57,8 +58,11 @@ const load = () => run('Đang tải…', async () => {
     failed.value = (e as ApiError).message || 'Không tải được dữ liệu'
   }
 })
-onMounted(load)
-watch(inject(RELOAD)!, load)
+// Where a process is usually slow, for those who may open the times behind it. The list does not wait for it, and stands without it.
+const usual = ref<UsuallySlow[]>([])
+const loadUsual = async () => { if (props.leader) usual.value = await props.callApi<UsuallySlow[]>('/progress/thuong-cham').catch(() => []) }
+onMounted(() => { load(); loadUsual() })
+watch(inject(RELOAD)!, () => { load(); loadUsual() })
 watch(() => progressPath(view.value), load)
 
 const go = (change: Partial<ProgressView>, more = {}) => navigate('operations', {}, { ...viewQuery({ ...view.value, page: 1, ...change }), ...more })
@@ -76,6 +80,8 @@ const facts = (r: ProgressRow) => [!chosen.value && r.process, (r.initiatorName 
 const SLOW = 3
 const allSlow = ref(false)
 const slowest = computed(() => (found.value?.slowest ?? []).filter((s) => !chosen.value || s.key === chosen.value))
+
+const usually = computed(() => usual.value.find((s) => !chosen.value || s.key === chosen.value))
 
 const EMPTY: Record<ProgressFilter, () => string> = { '': () => `Không có ${noun.value} nào đang xử lý.`, 'qua-han': () => `Không có ${noun.value} nào quá hạn.`, 'nguoi-gui': () => `Không có ${noun.value} nào chờ ${t('nguoiGui')}.` }
 
@@ -126,7 +132,12 @@ async function onReminded(said: NhacFeedback) {
         <div v-if="slowest.length > SLOW" class="border-t border-ash px-4.5 py-1"><UiButton id="cham-nhat-them" variant="quiet" :aria-expanded="allSlow" @click="allSlow = !allSlow">{{ allSlow ? 'Thu gọn' : `Xem thêm ${slowest.length - SLOW} ${t('quyTrinh')}` }}</UiButton></div>
       </UiPanel>
 
-      <OperationsBoard v-if="columns" :key="chosen" :process-key="chosen" :apps="apps" :leader="leader" :busy="busy" :call-api="callApi" :paths="paths" />
+      <p v-if="!columns && !view.step && usually" id="thuong-cham" class="text-body text-charcoal wrap-anywhere">
+        Thường chậm nhất: <b class="font-semibold">{{ usually.name }}</b><template v-if="!chosen"> của {{ usually.process }}</template>, trung bình {{ averageTime(usually.hours) }} ({{ number(usually.done) }} lượt đã xong).
+        <a :href="routeOf('operations', {}, { ...viewQuery({ process: usually.key }), xem: 'cot', mo: 'thoi-gian' })" class="font-semibold text-blue-deep underline underline-offset-2">Xem thời gian từng bước</a>
+      </p>
+
+      <OperationsBoard v-if="columns" :key="chosen" :times="route.query.mo === 'thoi-gian'" :process-key="chosen" :apps="apps" :leader="leader" :busy="busy" :call-api="callApi" :paths="paths" />
       <UiPanel v-else id="tien-do" flush>
         <div v-if="!found" role="status" class="flex flex-col gap-3 p-4.5"><span class="sr-only">Đang tải…</span><div v-for="n in 4" :key="n" class="h-5 rounded-input bg-paper"></div></div>
         <template v-else-if="found.rows.length">

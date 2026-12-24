@@ -34,7 +34,7 @@ import { apiError } from '../src/core/api-error.ts'
 import { money } from '../src/core/format.ts'
 import type { ConfigResponse, RoleAdminResponse, RoleStep, Terms, UnitApprover, UnitLock, UnitSummary } from '../../server/org/types.ts'
 import type { FlowGraph, FormProperty, PlannedStep, StepState } from '../../server/workflow/types.ts'
-import type { BanTinGiaoTamListResponse, BulletinData, HienThi, ImpactLevel, PhieuField, PhieuRow } from '../../server/ekg/types.ts'
+import type { BanTinGiaoTamListResponse, BulletinData, HienThi, ImpactLevel, PhieuField, PhieuRow, UsuallySlow } from '../../server/ekg/types.ts'
 import { byWait } from '../../server/insights/operations.ts'
 import type { BoardColumnKind, OperationsBoardResponse, OverviewDays, OverviewTrend, ProgressResponse, ProgressRow } from '../../server/insights/types.ts'
 import type { PluginManifest } from '../../server/plugins/types.ts'
@@ -1324,6 +1324,10 @@ export function progress(boards: OperationsBoardResponse[], query: URLSearchPara
     step: step ? all[0]?.step ?? step : null, rows: kept.slice((page - 1) * size, page * size), total: kept.length, page, size, limited: false }
 }
 
+// GET /api/progress/thuong-cham, and the times behind it (thayDoiPaths) for the processes of the mock's boards.
+export const boardPaths = (key: string) => ({ ...thayDoiPaths('admin', 'mua-sam', 1), key, name: NAME[key]! })
+export const usuallySlow = (who: string): UsuallySlow[] => operations(who).map(({ key }) => { const [slow] = boardPaths(key).thoiGian.sort((a, b) => b.gioTrungBinh - a.gioTrungBinh); return { key, process: NAME[key]!, step: slow!.buoc, name: slow!.ten!, hours: slow!.gioTrungBinh, done: slow!.so } })
+
 export function operationsBoard(key: string, empty = false): OperationsBoardResponse {
   const boards = BOARDS()
   if (!Object.hasOwn(boards, key)) throw new Error(NOT_WATCHING)
@@ -1894,7 +1898,7 @@ export const thayDoiPaths = (who: string, key: string, phienBan?: string | numbe
     soHoSo: used ? 5 : 0, soXong: used ? 4 : 0, canh: taken,
     chuaDi: TD_DESIGNED.filter(([x, y]) => !TD_TAKEN[`${x}>${y}`] || !used).map(([x, y]) => ({ tu: x, den: y, tuTen: tdNames[x], denTen: tdNames[y] })),
     lapLai: used ? [{ buoc: 'tpReview', ten: tdNames.tpReview, soHoSo: 1 }] : [],
-    thoiGian: used ? [{ buoc: 'tpReview', ten: tdNames.tpReview, so: 6, gioTrungBinh: 4.5, dangCho: 2, choLauNhat: 150 }, { buoc: 'bgdReview', ten: tdNames.bgdReview, so: 5, gioTrungBinh: 22, dangCho: 0, choLauNhat: null }, { buoc: 'supplement', ten: tdNames.supplement, so: 1, gioTrungBinh: 30.5, dangCho: 0, choLauNhat: null }] : [],
+    thoiGian: used ? [{ buoc: 'tpReview', ten: tdNames.tpReview, so: 6, gioTrungBinh: 4.5, dangCho: 2, choLauNhat: 150 }, { buoc: 'bgdReview', ten: tdNames.bgdReview, so: 5, gioTrungBinh: 22, dangCho: 0, choLauNhat: null }, { buoc: 'supplement', ten: tdNames.supplement, so: 1, gioTrungBinh: 9.5, dangCho: 0, choLauNhat: null }] : [],
     limited: !!limited,
   }
 }

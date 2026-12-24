@@ -360,6 +360,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
       return { ...F.thayDoiCompare('admin', 'mua-sam', { draft }), key, name: was.process.name, buoc: [], luat: [], cau: changedSentences(was, draft.graph, B.sentenceCtx()) }
     }
     if (method === 'POST' && tail === 'nhap') return F.thayDoiCompare(who, decodeURIComponent(key), { draft: body as { baseVersion?: number; graph?: CanvasGraph }, limited })
+    if (get && tail === 'duong-di' && F.operations(who).some((p) => p.key === key)) return F.boardPaths(key!)
     if (get && tail === 'duong-di') return F.thayDoiPaths(who, decodeURIComponent(key), q.get('phienBan'), { limited })
     throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)
   }
@@ -408,6 +409,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     if (!F.operations(who).some((p) => p.key === key)) throw apiError(403, { message: F.NOT_WATCHING })
     return F.operationsBoard(key, empty)
   }
+  if (get && route === '/progress/thuong-cham') return empty ? [] : F.usuallySlow(who)
   if (get && route === '/progress') {
     const boards = [...(params.has('ungdung') ? [] : F.operations(who)), ...figures.operations()].map((p) => figures.board(p.key) ?? F.operationsBoard(p.key, empty))
     return F.progress(empty ? [] : boards, new URLSearchParams(query), { waiting: state.tasks, remindable: F.banTin(who).items.filter((i) => i.code === 'overdue').map((i) => i.key) })

@@ -12,7 +12,7 @@ import { packageToGraph } from '../../canvas/codec.ts'
 import type { CanvasGraph, CanvasSources } from '../../canvas/types.ts'
 import { availableTemplates } from '../../workflow/templates.ts'
 import { SOURCES } from '../../../test/support/test-sources.ts'
-import type { ThayDoiDuongDiResponse, ThayDoiImpactResponse, ThayDoiListResponse } from '../types.ts'
+import type { ThayDoiDuongDiResponse, UsuallySlow, ThayDoiImpactResponse, ThayDoiListResponse } from '../types.ts'
 
 const read = (f: string): string => readFileSync(new URL(`../../../processes/doanh-nghiep/${f}`, import.meta.url), 'utf8')
 const BPMN = read('mua-sam.bpmn20.xml')
@@ -330,6 +330,20 @@ test('duong-di: pages of 1000, limited after 10 full pages, designed vs taken', 
   const exact = await harness(t, ADMIN, { acts: big.slice(0, 2000) })
   const e = (await exact.call('GET', '/api/thay-doi/mua-sam/duong-di')).json<ThayDoiDuongDiResponse>()
   assert.equal(e.limited, false); assert.equal(e.soHoSo, 2000)
+})
+
+test('thuong-cham: the slowest step of each process, as its own page says it, and only for who may open that page', async (t) => {
+  const act = (pid: string, id: string, minutes: number) => ({ processInstanceId: pid, activityId: id, activityType: 'userTask', startTime: '2026-01-01T00:00:00Z', endTime: new Date(Date.parse('2026-01-01T00:00:00Z') + minutes * 6e4).toISOString() })
+  const acts = [act('a', 'tpReview', 2), act('b', 'tpReview', 4), act('a', 'bgdReview', 1)]
+  const h = await harness(t, DIRECTOR, { acts })
+  const rows = (await h.call('GET', '/api/progress/thuong-cham')).json<UsuallySlow[]>()
+  assert.deepEqual(rows.map((r) => [r.key, r.step, r.hours, r.done]), [['mua-sam', 'tpReview', 0.05, 2], ['khac', 'tpReview', 0.05, 2]])
+  const page = (await h.call('GET', '/api/thay-doi/mua-sam/duong-di')).json<ThayDoiDuongDiResponse>()
+  assert.equal(page.thoiGian.find((x) => x.buoc === 'tpReview')!.gioTrungBinh, rows[0]!.hours, 'three minutes are not nothing')
+  const team = await harness(t, { ...TEAM, roles: [...TEAM.roles, 'tp-kd'] }, { acts })
+  assert.deepEqual((await team.call('GET', '/api/progress/thuong-cham')).json<UsuallySlow[]>().map((r) => r.key), ['khac'], 'the process they manage')
+  assert.equal((await (await harness(t, STAFF, { acts })).call('GET', '/api/progress/thuong-cham')).statusCode, 403)
+  assert.deepEqual((await (await harness(t, DIRECTOR)).call('GET', '/api/progress/thuong-cham')).json(), [], 'nothing finished, nothing said')
 })
 
 test('draft: a user with both roles still cannot post for another team; a plain admin of the process can', async (t) => {

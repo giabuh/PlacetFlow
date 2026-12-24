@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Đường đi thực tế: the paths the requests of one version really took beside its design (GET /api/thay-doi/:key/duong-di).
-     Shown on Hồ sơ đang chạy and on Tác động thay đổi. -->
+<!-- How long each step takes, then the paths the requests of one version really took beside its design (GET /api/thay-doi/:key/duong-di).
+     Shown on Theo dõi tiến độ. -->
 <script setup lang="ts">
 import { computed, type PropType } from 'vue'
 import type { PathEdgeBase, ThayDoiDuongDiResponse } from '../../../../server/ekg/types.ts'
@@ -10,7 +10,7 @@ import UiTable from '../../ui/UiTable.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiBarList from '../../ui/UiBarList.vue'
-import { pathSummary } from './thay-doi.ts'
+import { averageTime, pathSummary } from './thay-doi.ts'
 
 const props = defineProps({ paths: { type: Object as PropType<ThayDoiDuongDiResponse>, required: true } })
 const pathCols = [
@@ -19,7 +19,7 @@ const pathCols = [
   { key: 'so', label: 'Số lần' },
   { key: 'thietKe', label: 'So với thiết kế' },
 ]
-const hours = computed(() => (props.paths.thoiGian ?? []).filter((s) => s.gioTrungBinh !== null).map((s) => ({ key: s.buoc, label: `${s.ten} (${s.so} lượt đã xong)`, segments: [{ label: 'Giờ trung bình', value: s.gioTrungBinh!, tone: 'info' }] })))
+const hours = computed(() => (props.paths.thoiGian ?? []).filter((s) => s.gioTrungBinh !== null).map((s) => ({ key: s.buoc, label: `${s.ten} (${s.so} lượt đã xong)`, segments: [{ label: 'Thời gian trung bình', value: s.gioTrungBinh!, tone: 'info' }] })))
 const waiting = computed(() => (props.paths.thoiGian ?? []).filter((s) => s.dangCho).sort((a, b) => b.choLauNhat! - a.choLauNhat!))
 const span = (h: number) => (h < 1 ? 'dưới 1 giờ' : h < 48 ? `${number(h)} giờ` : `${Math.floor(h / 24)} ngày`)
 const edgeName = (e: PathEdgeBase) => `${e.tuTen} → ${e.denTen}`
@@ -29,6 +29,11 @@ const edgeName = (e: PathEdgeBase) => `${e.tuTen} → ${e.denTen}`
   <div class="flex flex-col gap-4">
     <p class="text-body font-medium">Phiên bản {{ paths.phienBan }}: {{ pathSummary(paths) }}</p>
     <UiAlert v-if="paths.limited" tone="wait">Lịch sử quá dài nên chỉ tính một phần.</UiAlert>
+    <div v-if="hours.length" id="thoi-gian-buoc">
+      <h4 class="mb-2 text-small font-semibold">Thời gian trung bình ở mỗi bước</h4>
+      <UiBarList :rows="hours" :format="averageTime" />
+    </div>
+    <h4 class="-mb-2 text-small font-semibold">Đường đi thực tế</h4>
     <UiTable v-if="paths.canh.length" :columns="pathCols" :rows="paths.canh" :row-key="edgeName" :page-size="10">
       <template #cell-thietKe="{ row }"><UiBadge :tone="row.thietKe ? 'good' : 'wait'">{{ row.thietKe ? 'Theo thiết kế' : 'Ngoài thiết kế' }}</UiBadge></template>
     </UiTable>
@@ -43,10 +48,6 @@ const edgeName = (e: PathEdgeBase) => `${e.tuTen} → ${e.denTen}`
     <div v-if="waiting.length" id="dang-cho">
       <h4 class="text-small font-semibold">Đang chờ, lâu nhất trước</h4>
       <ul class="mt-1 list-disc pl-5 text-body"><li v-for="s in waiting" :key="s.buoc" class="wrap-anywhere">{{ s.ten }}: {{ s.dangCho }} {{ t('hoSo') }}, lâu nhất {{ span(s.choLauNhat!) }}</li></ul>
-    </div>
-    <div v-if="hours.length">
-      <h4 class="mb-2 text-small font-semibold">Giờ trung bình ở mỗi bước</h4>
-      <UiBarList :rows="hours" :format="span" />
     </div>
   </div>
 </template>
