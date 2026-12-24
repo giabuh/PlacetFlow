@@ -142,7 +142,7 @@ const state = computed(() => {
   return own.value && (own.value.taskId || !r.taskId) ? stateOf(own.value, noun.value) : caseState(r, automatic.value)
 })
 const steps = computed(() => [{ id: 'start', name: props.app.create, state: 'done' as const, at: row.value!.startedAt, byName: row.value!.mine ? 'Bạn' : task.value ? senderName(task.value) : undefined },
-  ...(record.value?.steps ?? []).map((s) => ({ ...s, decision: s.decision as 'duyet' | undefined, comment: own.value?.steps.find((x) => x.state === 'done' && x.name === s.name && x.at === s.at)?.comment }))])
+  ...(record.value?.steps ?? []).map((s) => ({ ...s, decision: s.decision as 'duyet' | undefined, comment: own.value?.steps.find((x) => x.state === 'done' && x.name === s.name && x.at === s.at)?.comment ?? s.comment }))])
 const sentBy = computed(() => row.value && `${row.value.mine ? 'Bạn gửi' : task.value?.initiator ? `${senderName(task.value)} gửi` : record.value?.told?.sender ? `${record.value.told.sender} gửi` : 'Gửi'} lúc ${shortDateTime(row.value.startedAt)}`)
 const panel = ref<{ arrive: () => void } | null>(null)
 async function stays(text: string) {

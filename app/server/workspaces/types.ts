@@ -62,4 +62,4 @@ export type RecordDetail = { row: RecordRow; events: { at: string; text: string 
   told?: { sender: string | null; read: boolean } } // the viewer has no part in the case: a group of theirs is told of its result
 // GET /api/told: "Để bạn biết" on the home page. POST /api/told/:id/read takes one off it.
 export type ToldCase = { id: string; key: string; title: string; process: string; sender: string | null; outcome: 'approved' | 'rejected'; ending: string; endedAt: string }
-export type CaseStep = Omit<PlannedStep, 'by'>
+export type CaseStep = Omit<PlannedStep, 'by'> & { exception?: string }

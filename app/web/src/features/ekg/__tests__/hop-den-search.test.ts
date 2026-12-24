@@ -94,6 +94,16 @@ test('a refusal does not follow the suggestion to ask for more, and the record n
   assert.doesNotMatch(page.text, /đã làm theo gợi ý/)
 })
 
+test('a record says for how much, which rule was overridden and why; one sealed before says it holds no words', async () => {
+  const rec = hopDenRecord('lead', 128)!
+  const { page } = await open(() => ({ ...rec, body: { ...rec.body, yKien: 'Mua loại rẻ hơn', ngoaiLe: 'Máy cũ hỏng', quyTac: { dat: false, lyDo: ['Thiếu báo giá'] } } }), { seq: '128' })
+  assert.match(page.text, /Số tiền21\.000\.000 đKhông đạt quy tắcThiếu báo giá, duyệt ngoại lệLý do duyệt ngoại lệMáy cũ hỏngÝ kiếnMua loại rẻ hơn/)
+  assert.doesNotMatch(page.text, /không lưu ý kiến/)
+  const { yKien, ngoaiLe, quyTac, ...older } = rec.body as Record<string, unknown>
+  const old = await open(() => ({ ...rec, body: older }), { seq: '128' })
+  assert.match(old.page.text, /Số tiền21\.000\.000 đBản ghi này không lưu ý kiến của người duyệt\./)
+})
+
 test('a record that no longer matches the ledger is a warning; a case one may not open has no button; a failure can be asked again', async () => {
   const rec = hopDenRecord('lead', 128)!
   const bad = await open(() => ({ ...rec, href: null, check: { ...rec.check, bamKhop: false } }), { seq: '128' })

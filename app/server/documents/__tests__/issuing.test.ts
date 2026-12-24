@@ -73,7 +73,7 @@ type MockIssuingSeen = {
   more?: string
   head?: { search: string; method: string; authorization: string }
   docsById?: Record<string, { process_instance_id: string; metadata?: Record<string, unknown>; replaces?: string }>
-  docRows?: Array<{ process_instance_id: string; metadata?: Record<string, unknown> }>
+  docRows?: Array<{ process_instance_id: string; metadata?: Record<string, unknown>; exception_note?: string }>
   vars?: Record<string, unknown>
   reissued?: Record<string, unknown>
   refuse?: string

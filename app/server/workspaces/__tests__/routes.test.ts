@@ -64,7 +64,8 @@ for (const [person, want] of Object.entries(MATRIX) as [Person, Row][]) test(per
     const one = await get<RecordDetail>(person, at + '/records/' + id)
     if (!(id in want.cases)) assert.deepEqual([one.status, one.text], [404, missing.text], id)
     else assert.deepEqual(one.body.row, records.body.rows.find((r) => r.id === id), id)
-    for (const secret of [...Object.values(SECRETS), 'ý kiến riêng', '0b6f3c1e']) assert.ok(!one.text.includes(secret), id + ' ' + secret)
+    // Whoever wrote the comment reads it again (D70).
+    for (const secret of [...Object.values(SECRETS), ...(person === 'sep.cu' ? [] : ['ý kiến riêng']), '0b6f3c1e']) assert.ok(!one.text.includes(secret), id + ' ' + secret)
   }
   for (const secret of [...Object.values(SECRETS), 'ý kiến riêng', '0b6f3c1e', 'approvalTrail', '_by']) assert.ok(!records.text.includes(secret), secret)
   // A search answers only from what this person reads: the price is there for some and not for others.
@@ -193,6 +194,24 @@ test('steps: done, where it stands and what is ahead; who did them and what was 
   state.cases[1].task = undefined
   assert.deepEqual(await steps('binh', 'c2'), ['Kiểm kho · done', 'Duyệt cấp · next', 'Bàn giao · next'])
   assert.ok(!(await get('an', at + '/records/c3')).text.includes('ý kiến riêng'))
+})
+
+test('whoever decided reads their own comment and exception reason again; nobody else gets either', async (t) => {
+  const { app, get, state } = await engine(t)
+  const c3 = state.cases[2]
+  const row = (by: string, step: string, comment: string, exception?: string) => ({ step, by, byName: by, at: '2026-12-02T02:00:00Z', decision: 'duyet', comment, exception })
+  c3.vars.check_by = 'kho.cu'
+  c3.vars.approvers = ',sep.cu,sep,'
+  c3.vars.approvalTrail = JSON.stringify([row('sep.cu', 'Duyệt cấp', 'ý kiến riêng', 'máy cũ hỏng'), row('sep', 'Duyệt cấp', 'lời của sếp')])
+  const words = async (person: Person) => (await get<RecordDetail>(person, at + '/records/c3')).body.steps.map((s) => [s.comment, s.exception]).filter(([a, b]) => a || b)
+  assert.deepEqual(await words('sep.cu'), [['ý kiến riêng', 'máy cũ hỏng']])
+  assert.deepEqual(await words('sep'), [['lời của sếp', undefined]])
+  for (const person of ['an', 'quan.ly', 'kho.cu'] as Person[]) assert.doesNotMatch((await get(person, at + '/records/c3')).text, /ý kiến riêng|máy cũ hỏng|lời của sếp/, person)
+  // The sender's own page keeps the comments it always had, and learns nothing of the exception.
+  state.as = 'an'
+  const sent = (await app.inject({ method: 'GET', url: '/api/requests/c3/timeline', headers: { authorization: 'Bearer x' } })).body
+  assert.match(sent, /ý kiến riêng/)
+  assert.doesNotMatch(sent, /máy cũ hỏng/)
 })
 
 test('who has a case is said the same on its page and in the list, by the name of the group, and never for a closed case', async (t) => {

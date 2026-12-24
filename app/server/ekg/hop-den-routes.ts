@@ -141,7 +141,7 @@ function limited(body: NonNullable<HopDenFullRow['noi_dung']>, { title, thietBi 
   const { pid, key, title: name } = (body.request ?? {}) as Record<string, unknown>
   const devices = Object.entries(body.thietBi ?? {}).filter(([id]) => thietBi.includes(id))
   return {
-    ...Object.fromEntries(['v', 'decider', 'step', 'xacThuc', 'troLy', 'decidedAt', 'gioiHan'].filter((k) => Object.hasOwn(body, k)).map((k) => [k, body[k]])),
+    ...Object.fromEntries(['v', 'decider', 'step', 'yKien', 'ngoaiLe', 'xacThuc', 'troLy', 'decidedAt', 'gioiHan'].filter((k) => Object.hasOwn(body, k)).map((k) => [k, body[k]])),
     request: { pid, key, ...(title && { title: name as string | null }) },
     ...(devices.length && { thietBi: Object.fromEntries(devices) }),
   }
@@ -215,7 +215,7 @@ app.get('/api/hop-den', async (req: FastifyRequest): Promise<HopDenListResponse>
     from && `at=gte.${enc(`${from}T00:00:00+07:00`)}`, to && `at=lt.${enc(`${addDays(to, 1)}T00:00:00+07:00`)}`].filter(Boolean).map((x) => `&${x}`).join('')
   const svc = await bffToken()
   const { filter, names, whole } = await readable(svc, req.user)
-  const select = 'seq,at,process_instance_id,task_id,quy_trinh,quyet_dinh,nguoi,title:noi_dung->request->>title,level:noi_dung->impact->>level,amount:noi_dung->impact->budget->amount,why:noi_dung->impact->goiY->chips->0->>nhan,hienThi:noi_dung->>hienThi,name:noi_dung->decider->>name,gioiHan:noi_dung->gioiHan'
+  const select = 'seq,at,process_instance_id,task_id,quy_trinh,quyet_dinh,nguoi,title:noi_dung->request->>title,level:noi_dung->impact->>level,amount:noi_dung->request->amount,why:noi_dung->impact->goiY->chips->0->>nhan,hienThi:noi_dung->>hienThi,name:noi_dung->decider->>name,gioiHan:noi_dung->gioiHan'
   const read = (before: unknown, limit: number) => gw(svc, `/data/hop_den?select=${select}&order=seq.desc&limit=${limit}${before !== undefined ? `&seq=lt.${enc(String(before))}` : ''}${narrowed}${filter ? `&${filter}` : ''}`) as Promise<HopDenListRow[]>
   const asShown = async (rows: HopDenListRow[]): Promise<HopDenListRow[]> => {
     const limitOf = await limitsOf(svc, rows.filter((r) => !r.gioiHan && !whole(r.quy_trinh)))

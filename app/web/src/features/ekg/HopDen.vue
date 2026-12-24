@@ -29,7 +29,7 @@ import UiSelect from '../../ui/UiSelect.vue'
 import { groupFactors, budgetBar } from './impact.ts'
 import CanCu from './CanCu.vue'
 import KiemTra from './KiemTra.vue'
-import { DECISIONS, decisionLabel, decisionTone, checkOk, deciderNote, followText, passkeyAt, deviceLines, troLyNote, hienThiText, HIEN_THI_LIST } from './hop-den.ts'
+import { DECISIONS, decisionLabel, decisionTone, checkOk, deciderNote, followText, recordFacts, passkeyAt, deviceLines, troLyNote, hienThiText, HIEN_THI_LIST } from './hop-den.ts'
 import { theoGoiY } from '../tro-ly/theo-goi-y.ts'
 import GoiYTroLy from '../tro-ly/GoiYTroLy.vue'
 
@@ -40,6 +40,10 @@ type HopDenImpact = {
   goiY?: GoiYResult | null
 } | null
 type HopDenBody = Record<string, unknown> & {
+  request?: { amount?: number | null }
+  yKien?: string // absent: sealed before it was kept
+  ngoaiLe?: string
+  quyTac?: { dat: boolean; lyDo: string[] }
   impact?: HopDenImpact
   hienThi?: HienThi
   tinhToan?: HopDenImpact
@@ -145,6 +149,8 @@ const budget = computed(() => {
   return { bar, left, parts: [{ name: 'Đã duyệt trước đó', value: b.approved, width: bar.approved, fill: 'bg-steel' }, { name: 'Khoản này', value: b.amount, width: bar.amount, fill: bar.over ? 'bg-red' : 'bg-blue' },
     { name: 'Khoản khác đang chờ', value: b.pending, width: bar.pending, fill: 'bg-silver' }] , limit: b.limit }
 })
+// What was decided about, and in whose words.
+const facts = computed(() => record.value ? recordFacts(record.value.body, record.value.decision) : [])
 const suggestion = computed(() => record.value?.body?.impact?.goiY ?? null)
 const follows = computed(() => (suggestion.value ? theoGoiY(suggestion.value.muc, record.value!.decision) : null))
 const devices = computed(() => deviceLines(record.value?.body?.thietBi))
@@ -204,6 +210,10 @@ watch(inject(RELOAD)!, load)
           <UiButton id="hop-den-in" class="print:hidden" icon="printer" @click="print">In tờ căn cứ</UiButton>
         </template>
         <p id="hop-den-quyet-dinh-dong" class="font-display text-heading font-bold wrap-anywhere"><span :class="DECISION_COLOR[decisionTone(record.decision)]">{{ decisionLabel(record.decision) }}</span> · {{ record.by?.name || record.by?.username }} · {{ dateTime(record.decidedAt || record.at) }}</p>
+        <dl v-if="facts.length" id="hop-den-ly-do" class="mt-3 grid gap-x-4 gap-y-2 sm:grid-cols-4 print:mt-1 print:gap-y-0.5">
+          <template v-for="f in facts" :key="f.name"><dt class="text-small text-steel max-sm:-mb-1.5">{{ f.name }}</dt><dd class="min-w-0 max-w-prose font-medium sm:col-span-3 whitespace-pre-line wrap-anywhere">{{ f.text }}</dd></template>
+        </dl>
+        <p v-if="record.body?.yKien === undefined" class="mt-2 text-small text-steel">Bản ghi này không lưu ý kiến của {{ t('nguoiDuyet') }}.</p>
         <div id="hop-den-con-nguyen" class="mt-3 rounded-input border px-3.5 py-2.5 print:mt-1 print:py-1" :class="checkOk(record.check) ? 'border-green/30 bg-green-tint' : 'border-red/35 bg-red-tint'">
           <p class="flex items-start gap-2 font-semibold" :class="checkOk(record.check) ? 'text-green' : 'text-red-deep'">
             <UiIcon :name="checkOk(record.check) ? 'shield-check' : 'triangle-alert'" class="mt-0.5" />

@@ -195,3 +195,19 @@ test('a decision on a restricted step is sealed whole, with what the step showed
   assert.deepEqual((await decide(['anh'])).gioiHan, { title: false, thietBi: ['anh'] })
   assert.equal('gioiHan' in await decide(), false)
 })
+
+test('a decision keeps its words: sealed with the rule that failed, and the exception only with an approval', async (t) => {
+  const ekg = { sealFor: async () => ({ v: 1 }) } as unknown as AppDeps['ekg']
+  const decide = async (values: Record<string, string>, without: string[] = []) => {
+    const { call, state } = await fixture(t, 'approval1', undefined, ekg, without)
+    const res = await call('POST', '/api/tasks/t1', { values })
+    assert.equal(res.statusCode, 200, res.body)
+    const { yKien, ngoaiLe, quyTac } = state.sealed[0]!
+    const trail = JSON.parse((state.completed[0] as { name: string; value: string }[]).find((v) => v.name === 'approvalTrail')!.value) as { comment: string; exception?: string }[]
+    return [yKien, ngoaiLe, quyTac, trail.at(-1)!.comment, trail.at(-1)!.exception]
+  }
+  const failed = { dat: false, lyDo: ['SECRET-reason'] }
+  assert.deepEqual(await decide({ decision: 'duyet', comment: 'Mua đi', exceptionNote: 'Máy cũ hỏng' }), ['Mua đi', 'Máy cũ hỏng', failed, 'Mua đi', 'Máy cũ hỏng'])
+  assert.deepEqual(await decide({ decision: 'tu-choi', comment: 'Thiếu', exceptionNote: 'x' }), ['Thiếu', undefined, failed, 'Thiếu', undefined])
+  assert.deepEqual(await decide({ decision: 'duyet' }, ['ruleOk']), ['', undefined, undefined, '', undefined], 'no rule ran, nothing was said')
+})

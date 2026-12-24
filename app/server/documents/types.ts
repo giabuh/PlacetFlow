@@ -72,6 +72,7 @@ export type RecordInput = {
   processName: string
   fields: DocumentFieldRow[]
   trail: DocumentTrailRow[]
+  exception?: string | null // why it was approved although a rule failed (D70)
   sourceSha256?: string | null
   issuedAt: string | Date
   expiresAt: string | Date
