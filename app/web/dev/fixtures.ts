@@ -1153,10 +1153,14 @@ export function lineage(who: string, days: OverviewDays, so: string | null, { qu
   const total = unit === 'count' ? value! : 0
   const n = Math.min(total, 50)
   // As the route: a request links to #/de-nghi/<id> for its requester, a task to #/viec/<id>.
-  type MockLineageMember = { kind: string; id: string | null; title: string; at: string; note?: string | null; href: string | null }
+  type MockLineageMember = { kind: string; id: string | null; title: string; at: string; note?: string | null; href: string | null; locked?: true; holder?: Holder | null; since?: string | null }
+  // Behind a figure of open cases a leader reads who has each; they follow them without opening them.
+  const open = ['running', 'stale', 'process.running', 'process.overdue'].includes(so!) && o.view !== 'requester'
+  const followed = open ? progress(Object.keys(BOARDS()).filter((k) => !quyTrinh || k === quyTrinh).map((k) => operationsBoard(k)), new URLSearchParams()).rows.filter((r) => so!.endsWith('running') || (r.overdue && r.waitsFor === 'group')) : []
   const members: MockLineageMember[] = so === 'running' && o.view === 'requester' ? requests().filter((r) => !r.done).map((r) => ({ kind: 'hoSo', id: r.process_instance_id, title: r.title, at: r.created_at, href: `#/de-nghi/${r.process_instance_id}` }))
     : so === 'supplement' ? tasks('sv').map((t) => ({ kind: 'viec', id: t.id, title: t.title, at: t.createTime, note: staleNote(t), href: `#/viec/${t.id}` }))
     : so === 'waiting' || so === 'quick' ? tasks(who).filter((t) => so === 'waiting' || t.aiVerdict === 'hop-le').map((t) => ({ kind: 'viec', id: t.id, title: t.title, at: t.createTime, note: staleNote(t), href: `#/viec/${t.id}` }))
+    : open ? followed.map((r) => ({ kind: KIND[so!] ?? 'hoSo', id: r.id, title: r.title!, at: (KIND[so!] === 'viec' ? r.since : r.startTime) ?? ago(1), note: KIND[so!] === 'viec' ? 'quá 3 ngày' : r.process, href: null, locked: true, holder: r.holder, since: r.since }))
     : []
   // A document is never listed by id (the route gives null); a request or decision keeps its instance id.
   const synthetic = (_: unknown, i: number): MockLineageMember => {

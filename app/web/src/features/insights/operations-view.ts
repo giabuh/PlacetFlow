@@ -4,7 +4,7 @@
 import type { ProgressRow } from '../../../../server/insights/types.ts'
 import type { RouteQuery } from '../../core/router.ts'
 import { routeOf } from '../../core/router.ts'
-import { t } from '../../core/terms.ts'
+import { T, t } from '../../core/terms.ts'
 import { standsAt } from '../../ui/status.ts'
 
 export type ProgressFilter = '' | 'qua-han' | 'nguoi-gui'
@@ -29,4 +29,4 @@ export function standing(r: Pick<ProgressRow, 'step' | 'waitsFor' | 'holder'>): 
 }
 
 // Following is not reading (D65): said on every line that does not open.
-export const WHO_OPENS = (): string => `Chỉ ${t('nguoiGui')}, ${t('nguoiDuyet')} và người quản trị ${t('quyTrinh')} mở được.`
+export const WHO_OPENS = (): string => `${T('nguoiGui')}, ${t('nguoiDuyet')}, quản trị mở được`

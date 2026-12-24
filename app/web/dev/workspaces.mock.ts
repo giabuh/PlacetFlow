@@ -143,7 +143,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
   // As the server: every third open case stands with somebody else than its group, and only its sender and a manager read with whom.
   const holderOf = (a: App, c: Case): Holder | null => {
     if (c.outcome !== 'open') return null
-    const work = a.flow.steps[c.step]!.kind === 'review' ? {} : { work: true as const }, group = c.step % 2 ? 'Trưởng phòng Vận hành' : 'Tổ Vận hành'
+    const work = a.flow.steps[c.step]!.kind === 'review' ? {} : { work: true as const }, group = GROUPS[c.step % 2]!.ten
     return a.cases.indexOf(c) % 6 !== 3 ? { name: group, ...work } : c.by === me || manager ? { name: 'Ban Giám đốc', instead: group, ...work } : null
   }
   const rowOf = (a: App, c: Case): RecordRow => {

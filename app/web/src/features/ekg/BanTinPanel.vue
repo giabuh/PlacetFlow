@@ -263,7 +263,7 @@ const TONE: Record<NhacFeedback['tone'], string> = { ok: 'text-green', wait: 'te
             <legend class="mb-1 text-small font-semibold">{{ T('hoSo') }}</legend>
             <label v-for="v in dialog.viec" :key="v.id" class="flex items-start gap-2 text-small">
               <input :id="`giao-tam-viec-${v.id}`" type="checkbox" :checked="dialog.chon.includes(v.id)" class="mt-0.5" @change="pick(dialog, v.id, ($event.target as HTMLInputElement).checked)" />
-              <span class="wrap-anywhere">{{ v.tieuDe }} · chờ {{ v.soNgay }} ngày<span v-if="v.daGiao" class="block text-charcoal">Đang giao cho <b class="font-semibold">{{ v.daGiao.ten }}</b><template v-if="v.daGiao.luc"> lúc {{ shortDateTime(v.daGiao.luc) }}</template></span></span>
+              <span class="wrap-anywhere">{{ v.tieuDe }} · chờ {{ v.soNgay }} ngày<span v-if="v.daGiao" class="block text-charcoal">Đã giao cho <b class="font-semibold">{{ v.daGiao.ten }}</b><template v-if="v.daGiao.luc"> lúc {{ shortDateTime(v.daGiao.luc) }}</template></span></span>
             </label>
           </fieldset>
           <fieldset class="flex flex-col gap-1.5">

@@ -217,6 +217,7 @@ async function real(user: FakeUser, { empty = false, other = false, flagNote = f
       if (b.finished === false) rows = rows.filter((r) => !r.endTime)
       return { total: rows.length, data: rows }
     }
+    if (path === '/workflow/query/historic-task-instances') return { total: 0, data: [] }
     if (path.startsWith('/data/requests?')) return empty ? [] : REQUESTS
     if (path === '/data/requests' && opts.method === 'POST') return [{ id: 9, owner: user.username, ...opts.body as Record<string, unknown>, created_at: ago(0) }]
     if (path === '/workflow/runtime/process-instances' && opts.method === 'POST') return { id: 'pnew', processDefinitionKey: keyFrom((opts.body as { processDefinitionId: string }).processDefinitionId) }
@@ -375,7 +376,7 @@ for (const [view, who, mockUsers] of [['requester', 'sv', ['sv']], ['reviewer', 
 
 test('the mock lineage has the route\'s shape and labels: a requester finished, a reviewer waiting, a leader process.approved, quota.used and issued', async () => {
   const XNK = 'xac-nhan-sinh-vien'
-  const cases = [['sv', 'finished', ''], ['ctsv', 'waiting', ''], ['lead', 'process.approved', `&quyTrinh=${XNK}`], ['lead', 'quota.used', '&donVi=hcth'], ['lead', 'issued', '']]
+  const cases = [['sv', 'finished', ''], ['ctsv', 'waiting', ''], ['lead', 'process.approved', `&quyTrinh=${XNK}`], ['lead', 'quota.used', '&donVi=hcth'], ['lead', 'issued', ''], ['lead', 'running', ''], ['lead', 'stale', '']]
   const reals: unknown[] = [], mocks: unknown[] = []
   for (const [who, so, extra] of cases) {
     const [real] = await realAll(who, [`/api/overview/nguon-goc?days=30&so=${so}${extra}`])

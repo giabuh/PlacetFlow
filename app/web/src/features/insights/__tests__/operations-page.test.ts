@@ -32,7 +32,7 @@ test('one list over all processes: what, whose, where, with whom, how long; a ca
   assert.ok(page.find((p) => p.href === '#/viec/t1?tu=operations'))
   assert.ok(page.find((p) => p.href === '#/ung-dung/to-trinh/ho-so/2?ve=operations'))
   assert.equal(page.el('tien-do-3')!.children.length > 0 && page.find((p) => String(p.href).includes('ho-so/3')), null)
-  assert.match(page.text, /Chỉ người gửi, người duyệt và người quản trị quy trình mở được/)
+  assert.match(page.text, /Người gửi, người duyệt, quản trị mở được/)
   assert.equal(page.el('xem-cot'), null, 'columns are of one process')
 })
 
