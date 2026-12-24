@@ -17,6 +17,7 @@ import { registerMock } from './registers.mock.ts'
 import { ACCOUNTS, GROUPS, needReason, withdrawnTooLate, workspacesMock } from './workspaces.mock.ts'
 import { figuresMock } from './figures.mock.ts'
 import { noteAction } from '../src/core/account-action.ts'
+import type { HandledRequestItem } from '../../server/requests/types.ts'
 import { apiError, noAnswer } from '../src/core/api-error.ts'
 import type { ApiOptions } from '../src/core/api.ts'
 import { validateConfig, configFrom } from '../../server/org/terms.ts'
@@ -99,6 +100,7 @@ const state = {
 
 const samples = params.has('mau') ? stepSamples() : []
 const finished = new Set<string>() // tasks done in this session
+const decidedNow: HandledRequestItem[] = [] // and what was decided there, the latest first
 let reads = 0
 // Keep the mock list and tracking detail consistent with writes made in this session.
 const receiptEvents = new Map<string, { at: string; text: string }>()
@@ -379,7 +381,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
   if (get && route === '/tasks') return [...list(workspaces.tasks()), ...state.tasks]
   if (get && route === '/handled') {
     const q = new URLSearchParams(query), offset = Number(q.get('offset') ?? 0)
-    const all = list([...workspaces.handled(), ...(who === 'sv' ? [] : F.handled())]).sort((a, b) => String(b.decidedAt).localeCompare(String(a.decidedAt)))
+    const all = list([...decidedNow, ...workspaces.handled(), ...(who === 'sv' ? [] : F.handled())]).sort((a, b) => String(b.decidedAt).localeCompare(String(a.decidedAt)))
     const end = offset + Number(q.get('limit') ?? 20)
     return { rows: all.slice(offset, end), total: all.length, next: end < all.length ? end : null }
   }
@@ -439,7 +441,8 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
   }
   if (get && /^\/tasks\/[\w-]+\/impact$/.test(route)) {
     if (params.has('tacDongCham')) await new Promise((r) => setTimeout(r, Number(params.get('tacDongCham')) || 5000))
-    return F.impact(route.split('/')[2])
+    const found = F.impact(route.split('/')[2]), just = decidedNow.filter((h) => h.decision === 'duyet' && h.amount && h.process === F.processes.find((p) => p.key === 'duyet-to-trinh')!.name)
+    return just.length && found.budget ? { ...found, budget: { ...found.budget, justApproved: { count: just.length, amount: just.reduce((sum, h) => sum + h.amount!, 0) } } } : found
   }
   if (get && /^\/tasks\/[\w-]+\/tuong-tu$/.test(route)) return F.similarRequests()
   if (get && route === '/hoi-dap/quyen') return F.hoiDapQuyen()
@@ -504,6 +507,9 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     }
     if (finished.has(id!)) throw apiError(409, { code: 'TASK_CLOSED', message: 'Việc này đã được xử lý hoặc không còn chờ duyệt' })
     finished.add(id!)
+    const row = state.tasks.find((t) => t.id === id), decision = (body as { values?: { decision?: string } } | undefined)?.values?.decision
+    if (row && decision) decidedNow.unshift({ processInstanceId: samples.some((s) => s.row.id === id) ? 'ho-so-' + id : F.taskDetail(id!).processInstanceId, process: row.process!, title: row.title!, initiatorName: row.initiatorName ?? null, amount: samples.some((s) => s.row.id === id) ? null : F.taskDetail(id!).amount, decision, decidedAt: new Date().toISOString(),
+      waitingFor: decision === 'tu-choi' ? null : decision === 'duyet' ? 'Đang xử lý tự động' : 'Bổ sung hồ sơ', ending: decision === 'tu-choi' ? 'Từ chối' : null, endedAt: decision === 'tu-choi' ? new Date().toISOString() : null, escalation: null, issueError: null, href: null })
     state.tasks = state.tasks.filter((t) => t.id !== id)
     return { ok: true }
   }

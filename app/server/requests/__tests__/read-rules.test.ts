@@ -151,6 +151,17 @@ test('a restricted approval still decides with a comment', async (t) => {
   assert.equal(state.completed.length, 1)
 })
 
+test('an approval is noted for the next budget, but not one whose step may not read the figures', async (t) => {
+  const noted: string[] = []
+  const ekg = { sealFor: async () => null, noteApproval: async (user: { username: string }, task: { id: string }) => { noted.push(user.username + ' ' + task.id); throw new Error('never undoes the decision') } } as unknown as AppDeps['ekg']
+  const decide = async (decision: string, reads?: string[]) => assert.equal((await (await fixture(t, 'approval1', reads, ekg)).call('POST', '/api/tasks/t1', { values: { decision, comment: 'x', exceptionNote: 'y' } })).statusCode, 200)
+  await decide('tu-choi')
+  await decide('duyet', ['title'])
+  assert.deepEqual(noted, [])
+  await decide('duyet')
+  assert.deepEqual(noted, ['nv1 t1'])
+})
+
 test('the drafted question of a restricted approval is written from its reads only', async (t) => {
   const { call, state } = await fixture(t, 'approval1', ['title'])
   const res = await call('POST', '/api/tasks/t1/clarification', {})

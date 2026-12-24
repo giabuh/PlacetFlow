@@ -707,7 +707,7 @@ function inboxOf(who: string): MockTask[] {
 }
 
 export const handled = () => [
-  { processInstanceId: 'pi-h1', process: NAME['duyet-to-trinh'], title: 'Tờ trình mua máy chiếu phòng B2.04', initiatorName: 'Đỗ Minh Hải', amount: 12_500_000 as number | null, decision: 'duyet', decidedAt: ago(5), waitingFor: 'Ban Giám đốc duyệt' as string | null, ending: null as string | null, endedAt: null as string | null, escalation: 'Số tiền vượt định mức còn lại của đơn vị.', issueError: null, href: null as string | null },
+  { processInstanceId: 'pi-h1', process: NAME['duyet-to-trinh'], title: 'Tờ trình mua máy chiếu phòng B2.04', initiatorName: 'Đỗ Minh Hải' as string | null, amount: 12_500_000 as number | null, decision: 'duyet', decidedAt: ago(5), waitingFor: 'Ban Giám đốc duyệt' as string | null, ending: null as string | null, endedAt: null as string | null, escalation: 'Số tiền vượt định mức còn lại của đơn vị.', issueError: null, href: null as string | null },
   { processInstanceId: 'pi-h2', process: NAME['xac-nhan-sinh-vien'], title: 'Giấy xác nhận vay vốn', initiatorName: 'Nguyễn Văn An', amount: null, decision: 'duyet', decidedAt: ago(30), waitingFor: 'Kiểm tra lại trước khi cấp', ending: null, endedAt: null, href: null, escalation: null, issueError: 'Chưa cấp được văn bản: hồ sơ sinh viên vừa thay đổi.' },
   { processInstanceId: 'pi-h3', process: NAME['duyet-to-trinh'], title: 'Tờ trình thuê xe đưa đón đoàn khảo sát', initiatorName: 'Đỗ Minh Hải', amount: 18_000_000, decision: 'tu-choi', decidedAt: ago(75), waitingFor: null, ending: 'Từ chối', endedAt: ago(75), escalation: null, issueError: null, href: null },
 ]

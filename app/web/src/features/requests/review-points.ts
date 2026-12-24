@@ -60,7 +60,7 @@ export function reviewOf({ rule, impact, ai, changes = [], reply, escalation, is
   }
   // Approving without what the process asks for is the approver's to know before, not after.
   const lacking = namesOf(empty.filter((f) => f.asked)), blank = namesOf(empty.filter((f) => !f.asked))
-  if (lacking) points.push({ id: 'con-thieu', tone: 'wait', grave: true, text: `${T('nguoiGui')} chưa gửi kèm: ${lacking}.`, source: T('deNghi') })
+  if (lacking) points.push({ id: 'con-thieu', tone: 'wait', grave: true, text: `${T('nguoiGui')} chưa gửi kèm: ${lacking}.`, source: '' })
   const who = ai?.by === 'ai' ? 'Trợ lý AI' : 'Kiểm tra tự động'
   // A failed rule is told by itself; the check only repeats it.
   const unread = ai?.verdict === 'khong-kha-dung'
@@ -72,9 +72,9 @@ export function reviewOf({ rule, impact, ai, changes = [], reply, escalation, is
   // The budget is told whatever it says: it is what an expense is weighed against.
   const b = impact?.budget, usage = impact?.factors.find((f) => f.code === 'budget.usage')
   if (b) {
-    const used = Math.floor(((b.approved + b.amount) / b.limit) * 100 + 1e-9), name = usage?.path?.flatMap((s) => ('node' in s && s.node?.startsWith('Budget:') ? [s.label] : []))[0] ?? 'Ngân sách'
-    points.push({ id: 'chuoi-budget.usage', tone: used > 100 ? 'bad' : (usage?.level && LEVEL[usage.level]) || 'neutral', grave: GRAVE.has(usage?.level), source: DATA, proof: why(usage?.path),
-      text: `Nếu duyệt, ${name} dùng từ ${gon(b.approved)} lên ${gon(b.approved + b.amount)} trên ${gon(b.limit)} (${used}%).` })
+    const share = (n: number) => Math.floor((n / b.limit) * 100 + 1e-9), used = share(b.approved + b.amount), just = b.justApproved, all = share(b.approved + b.amount + (just?.amount ?? 0)), name = usage?.path?.flatMap((s) => ('node' in s && s.node?.startsWith('Budget:') ? [s.label] : []))[0] ?? 'Ngân sách'
+    points.push({ id: 'chuoi-budget.usage', tone: all > 100 ? 'bad' : (usage?.level && LEVEL[usage.level]) || (just ? 'wait' : 'neutral'), grave: GRAVE.has(usage?.level), source: DATA, proof: why(usage?.path),
+      text: `Nếu duyệt, ${name} dùng từ ${gon(b.approved)} lên ${gon(b.approved + b.amount)} trên ${gon(b.limit)} (${used}%).${just ? ` Chưa tính ${gon(just.amount)} bạn vừa duyệt${all === used ? '' : `, cộng vào là ${all}%`}.` : ''}` })
   }
   points.sort((a, b) => weightOf(a) - weightOf(b))
 

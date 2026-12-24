@@ -81,6 +81,17 @@ test('the way to a point does not begin with the case that is open, and an unrea
   assert.ok(r.checked.some((c) => c.text === 'Nội dung chưa được kiểm tra trước, bạn tự đọc'))
 })
 
+test('what this person approved a moment ago is told with the budget, and weighs with it', () => {
+  const base = impact('task-tp1') as NonNullable<ReviewInput['impact']>
+  const line = (amount: number) => { const r = reviewOf({ ...nothing, rule: good, impact: { ...base, factors: [], goiY: goiYOf({ budget: null, price: null, factors: [] }), budget: { ...base.budget!, justApproved: { count: 1, amount } } } }); return [r.points.find((p) => p.id === 'chuoi-budget.usage')!, r] as const }
+  const [few, open] = line(10e6)
+  assert.match(few.text, /\(62%\)\. Chưa tính 10 tr bạn vừa duyệt, cộng vào là 82%\.$/)
+  assert.deepEqual([few.tone, open.lead], ['wait', 'approve'])
+  const [over, closed] = line(30e6)
+  assert.match(over.text, /cộng vào là 122%\.$/)
+  assert.deepEqual([over.tone, closed.lead, closed.conclusion!.text], ['bad', 'none', 'Cần xem kỹ trước khi quyết định'])
+})
+
 test('the word of the sender with a supplement stands among the points', () => {
   assert.equal(reviewOf({ ...nothing, rule: good, reply: 'Em đã nộp bản giấy' }).points[0]!.text, 'Người gửi nhắn: “Em đã nộp bản giấy”')
 })
