@@ -137,8 +137,8 @@ test('simulation: the form in millions with the suggestion, only real changes se
 })
 
 test('simulation: the headline, the level names, the month, the honest note', () => {
-  assert.equal(simHeadline({ doiCap: 9, len: 9, ve: 0, tien: 340_600_000, soDeNghi: 38 }), '9/38 đề nghị đổi cấp duyệt: Ban Giám đốc thêm 9, bớt 0; tổng 340.600.000 đ.')
-  assert.equal(simHeadline({ doiCap: 0, len: 0, ve: 0, tien: 0, soDeNghi: 38 }), 'Không đề nghị nào trong 38 đề nghị đổi cấp duyệt.')
+  assert.equal(simHeadline({ doiCap: 9, len: 9, ve: 0, tien: 340_600_000, soDeNghi: 38 }), '9 trong 38 đề nghị đổi người duyệt: Ban Giám đốc duyệt thêm 9. Tổng 340.600.000 đ.')
+  assert.equal(simHeadline({ doiCap: 0, len: 0, ve: 0, tien: 0, soDeNghi: 38 }), 'Không đề nghị nào trong 38 đề nghị đổi người duyệt.')
   assert.deepEqual(['ban-giam-doc', 'truong-phong', 'ke-toan', null].map(levelLabel), ['Ban Giám đốc', 'Trưởng phòng', 'ke-toan', 'Không quy tắc nào khớp'])
   assert.equal(monthLabel('2026-03'), 'Tháng 3/2026')
   assert.match(SIM_NOTE, /không đoán người đó có duyệt hay không/)
