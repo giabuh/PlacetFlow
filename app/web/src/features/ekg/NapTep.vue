@@ -198,7 +198,7 @@ const check = () => work('Đang kiểm tra…', async () => {
           <div class="flex flex-col gap-4">
             <div>
               <h2 ref="heading" tabindex="-1" class="font-display text-title font-bold wrap-anywhere focus:outline-none">{{ fileName }}</h2>
-              <p class="mt-1 text-small text-fog">{{ number(preview.soDong, 0) }} dòng, {{ preview.columns.length }} cột.{{ preview.khacBiet ? ` ${changeText(preview.khacBiet)} so với bản trước.` : '' }}</p>
+              <p class="mt-1 text-small text-fog">{{ number(preview.soDong, 0) }} dòng, {{ preview.columns.length }} cột.{{ preview.khacBiet && nguon ? ` ${changeText(preview.khacBiet)} so với bản trước.` : '' }}</p>
             </div>
             <UiAlert v-if="refused.length" tone="error">
               <p class="font-semibold">Chưa dùng được tệp này. Sửa trong Excel, lưu lại rồi chọn tệp lần nữa.</p>
