@@ -163,7 +163,7 @@ export function troLyRoutes(app: FastifyInstance, { troLy, troLyWeb = troLy, tro
       // A request to do something on this page (spec AI làm giúp người duyệt): the card to confirm, and Hỏi đáp is not asked.
       if (closed) return clearInterval(ping) // whoever left while the page was read is owed no answer
       const start = Date.now()
-      const lg = page && lamGiup && !soanMoi ? await lamGiup.thu({ text: q, trang: page, get: reqGet, post: postAs(req), user: req.user }) : null
+      const lg = page && lamGiup && !soanMoi ? await lamGiup.thu({ text: q, trang: page, get: reqGet, post: postAs(req), user: req.user, quyen: () => docQuyenKhaNang(req) }) : null
       if (lg) {
         send('buoc', { ma: 'lam-giup', loai: 'lam-giup', trangThai: 'xong', nhan: 'Chuẩn bị việc', chiTiet: lg.hanhDong?.tieuDe ?? lg.answer.text })
         nhatKy.ghi({ username: req.user.username, ho_ten: req.user.name ?? '', roles: req.user.roles ?? [], kenh: 'web', kenh_ten: '', lenh: null,

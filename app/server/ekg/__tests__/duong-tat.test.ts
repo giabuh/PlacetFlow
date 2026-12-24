@@ -289,7 +289,7 @@ test('how-to about the rest of the app: the page when the role allows it, who do
   // The one who gives out the roles is not sent to themself.
   const admin = huongDan('thêm quy trình mới thế nào', ['quan-tri-he-thong'])!
   assert.deepEqual([admin.trang.map((x) => x.href), /nhờ quản trị hệ thống/.test(admin.text)], [['#/nguoi-dung'], false])
-  assert.match(huongDan('hủy đề nghị đã gửi được không', [])!.text, /bấm Rút lại đề nghị.*chưa ai xử lý/)
+  assert.match(huongDan('hủy đề nghị đã gửi được không', [])!.text, /Bấm Rút lại đề nghị.*chưa ai xử lý/)
   assert.deepEqual(href('làm sao đính kèm báo giá', []), ['#/quy-trinh', '#/viec'])
   assert.match(huongDan('làm sao hỏi trợ lý trong phòng chat', [])!.text, /@placetflow/)
   // A request word keeps the request guide; "về" is not "vẽ".
@@ -434,17 +434,18 @@ test('a question with no guide names only what this person can do', () => {
 })
 
 test('which supplier the most is bought from: by amount, from the completed requests, with the period and who sees the rest', () => {
-  for (const q of ['Nhà cung cấp nào mình mua nhiều nhất?', 'mua hàng của nhà cung cấp nào nhiều nhất năm nay', 'nhà cung cấp nào được trả nhiều nhất']) {
+  for (const q of ['Nhà cung cấp nào mình mua nhiều nhất?', 'mua hàng của nhà cung cấp nào nhiều nhất năm nay', 'nhà cung cấp nào được trả nhiều nhất', 'Nhà cung cấp nhận nhiều tiền nhất là ai?']) {
     assert.equal(hoiNhaCungCap(q), true, q)
     assert.equal(ketHoach(q, CAT, { yearNow: 2026 })?.[0]?.nhom_theo, 'nha_cung_cap', q)
   }
+  for (const q of ['nhà cung cấp nào được mua ít nhất', 'nhà cung cấp nào rẻ nhất']) assert.equal(ketHoach(q, CAT, { yearNow: 2026 }), null, q)
   assert.equal(ketHoach('mua hàng của nhà cung cấp nào nhiều nhất năm nay', CAT, { yearNow: 2026 })![0]!.nam, 2026)
   const f = (id: string, ten: string, n: number, tien: string) => ({ id, ten, chiTiet: [`Số đề nghị: ${n}`, `Tổng tiền: ${tien}`] })
   const plan = [{ cong_cu: 'tong_hop' as const, nhom_theo: 'nha_cung_cap' as const, nam: 2026 }]
   const out = vietTraLoi(plan, [{ count: 9, facts: [f('a', 'Tất cả', 9, '90.000.000 đ'), f('k', 'Không rõ', 4, '60.000.000 đ'), f('x', 'Công ty X', 3, '10.000.000 đ'), f('y', 'Công ty Y', 2, '20.000.000 đ')] }] as never)!
   assert.match(out.text, /năm 2026: Công ty Y: 20\.000\.000 đ, 2 đề nghị\. Tiếp theo:\n• Công ty X/)
-  assert.match(out.text, /mà bạn được xem.*Ban Giám đốc/)
+  assert.match(out.text, /mà bạn được xem\.$/)
   assert.doesNotMatch(out.text, /Không rõ/)
   assert.deepEqual(out.trichDan, ['a', 'y', 'x'])
-  assert.match(vietTraLoi(plan, [{ count: 0, facts: [{ id: 'a', ten: 'Tất cả', chiTiet: ['Trạng thái dữ liệu: Không có đề nghị nào'] }] }] as never)!.text, /chưa có đề nghị nào ghi nhà cung cấp.*Ban Giám đốc/)
+  assert.match(vietTraLoi(plan, [{ count: 0, facts: [{ id: 'a', ten: 'Tất cả', chiTiet: ['Trạng thái dữ liệu: Không có đề nghị nào'] }] }] as never)!.text, /chưa có đề nghị nào ghi nhà cung cấp\.$/)
 })

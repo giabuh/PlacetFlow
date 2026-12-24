@@ -51,7 +51,7 @@ import type { ProcessSpec } from '../../server/builder/types.ts'
 import { createChuanBi } from '../../server/tro-ly/chuan-bi.ts'
 import { nhanViec } from '../../server/tro-ly/dan-duong.ts'
 import { nhanKhaNang, traLoiKhaNang } from '../../server/tro-ly/kha-nang.ts'
-import { hoiNhaCungCap, huongDan, laCauHoi } from '../../server/ekg/duong-tat.ts'
+import { hoiNhaCungCap, huongDan, laCauHoi, tachCau } from '../../server/ekg/duong-tat.ts'
 import { trangOf } from '../../server/tro-ly/ngu-canh.ts'
 
 const params = new URLSearchParams(location.search)
@@ -459,7 +459,10 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
   if (get && /^\/tasks\/[\w-]+\/tuong-tu$/.test(route)) return F.similarRequests()
   if (get && route === '/hoi-dap/quyen') return F.hoiDapQuyen()
   if (route === '/tro-ly' && !get) return F.hoiDapAnswer()
-  if (get && route.startsWith('/hoi-dap/nut/')) return F.hoiDapNode(decodeURIComponent(route.slice('/hoi-dap/nut/'.length)))
+  if (get && route.startsWith('/hoi-dap/nut/')) {
+    const key = decodeURIComponent(route.slice('/hoi-dap/nut/'.length))
+    return F.hoiNut(key) ? (await rules()).node({ username: user.preferred_username, token: '', roles: user.realm_access.roles }, key) : F.hoiDapNode(key)
+  }
   if (route.startsWith('/bai-hoc')) return baiHocRoute(route, method, query, body as Record<string, unknown> | undefined)
   if (get && /^\/tasks\/[\w-]+\/lien-thong$/.test(route)) return samples.find((s) => s.row.id === route.split('/')[2])?.proposal
   if (get && /^\/tasks\/[\w-]+$/.test(route)) {
@@ -1109,11 +1112,14 @@ function otStream(signal: AbortSignal | undefined): ReadableStream<Uint8Array> {
 async function rules() {
   (globalThis as { process?: unknown }).process ??= { env: {} }
   const { createHoiDap } = await import('../../server/ekg/hoi-dap.ts')
-  const gw = async (_token: string, path: string) => (path.endsWith('ekg_hoi_danh_muc')
-    ? { units: F.BULLETIN_UNITS.map((u) => ({ code: u.ma_dv, name: u.ten, head: u.nhom_truong, member: u.ma_dv === 'hcth' && who !== 'sv' })), processes: F.processes.map((p) => ({ key: p.key, name: p.name })), categories: [], vendors: [], years: [2026] }
-    : path.endsWith('ekg_hoi_tong_hop') && who !== 'sv' ? { count: 9, amount: 212_000_000, groups: [{ group: 'Vendor:mst:1', label: 'Công ty Giấy An Phát', count: 5, amount: 96_500_000 }, { group: 'Vendor:mst:2', label: 'Công ty TNHH Thiết bị và Giải pháp Văn phòng Toàn cầu Miền Trung', count: 1, amount: 82_000_000 }, { group: 'Vendor:mst:3', label: 'Công ty In Mẫu', count: 3, amount: 33_500_000 }] }
+  const gw = async (_token: string, path: string, opts?: { body?: { p?: Record<string, unknown> } }) => (path.endsWith('ekg_hoi_nut') ? F.hoiNut(String(opts?.body?.p?.key))
+    // The requests that pay a supplier: whoever approves reads those of others, a sender only their own.
+    : path.endsWith('ekg_hoi_ho_so') && opts?.body?.p?.vendor ? { rows: [{ key: 'Request:pi:hd-001', label: 'In ấn tài liệu sự kiện cuối năm', props: { submitter: who === 'sv' ? user.preferred_username : 'nv.hcth' } }] }
+    : path.endsWith('ekg_hoi_danh_muc')
+    ? { units: F.BULLETIN_UNITS.map((u) => ({ code: u.ma_dv, name: u.ten, head: u.nhom_truong, member: u.ma_dv === 'hcth' && who !== 'sv' })), processes: F.processes.map((p) => ({ key: p.key, name: p.name })), categories: [], vendors: F.SUPPLIERS.map(({ key, label }) => ({ key, name: label })), years: [2026] }
+    : path.endsWith('ekg_hoi_tong_hop') && who !== 'sv' ? { count: 9, amount: 212_000_000, groups: F.SUPPLIERS.map(({ key, label, count, amount }) => ({ group: key, label, count, amount })) }
       : { count: 0, amount: 0, groups: [], rows: [] })
-  return createHoiDap({ gw: gw as never, chat: async () => { throw new Error('no model here') }, duongTat: true })
+  return createHoiDap({ gw: gw as never, chat: async () => { throw new Error('no model here') }, docLech: async () => F.LECH, duongTat: true })
 }
 let failing = params.has('troLyLoi')
 async function suyLuan(body: Record<string, unknown>, signal: AbortSignal | undefined): Promise<ReadableStream<Uint8Array>> {
@@ -1134,8 +1140,8 @@ async function suyLuan(body: Record<string, unknown>, signal: AbortSignal | unde
     if (h) return [...one('trang', 'Đọc trang đang mở'), ...one('lam-giup', 'Chuẩn bị việc'), ['ket-qua', { ...plain, ...(h.khongCo ? { answer: { text: h.khongCo, by: 'tro-ly' } }
       : { answer: { text: `${h.tieuDe}. Bạn xem lại rồi bấm xác nhận.`, by: 'tro-ly' }, hanhDong: { ...h, troLy: { viec: v.viec, cau } } }) }]]
     // What the server answers by rule, with no model: the server's own service over the mock's data.
-    if (huongDan(cau) || laCauHoi(cau) || hoiNhaCungCap(cau) || (!F.model.on && !/mua|thuê|laptop|mực|ngân sách|chi |bao nhiêu/i.test(cau))) {
-      const out = await (await rules()).ask({ token: '', roles: user.realm_access.roles }, cau, { nguon: {
+    if (huongDan(cau) || laCauHoi(cau) || hoiNhaCungCap(cau) || /vấn đề|van de|rủi ro|^nhà cung cấp/i.test(cau) || (tachCau(cau).length > 1 && !/\d/.test(cau)) || (!F.model.on && !/mua|thuê|laptop|mực|ngân sách|chi |bao nhiêu/i.test(cau))) {
+      const out = await (await rules()).ask({ username: user.preferred_username, token: '', roles: user.realm_access.roles }, cau, { truoc: body.truoc as never, nguon: {
         deNghiCuaToi: async () => state.requests.map((r) => ({ id: r.process_instance_id, title: r.title, status: r.status, process: r.process })), guiDuoc: async () => F.processes.map((p) => p.name) } })
       return [...one('hieu', 'Đọc câu hỏi'), ['ket-qua', { ...out, trang: page }]]
     }

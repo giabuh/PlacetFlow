@@ -7,15 +7,17 @@ import { providerOf } from '../ai/llm.ts'
 import { HttpError } from '../errors.ts'
 import { orDown } from './gateway-errors.ts'
 import { foldName } from './concepts.ts'
-import { chaoHoi, hieuNhanh, hoiAi, hoiNhaCungCap, huongDan, kieuTongHopDonVi, laCauHoi, mineOf, ngoaiDuLieu, timCuaToi, traLoiTrang, vietSoSanhDonVi, vietTongHop, vietTraLoi } from './duong-tat.ts'
+import { chaoHoi, hieuNhanh, hoiAi, hoiNhaCungCap, hoiRieng, hoiVeNcc, huongDan, kieuTongHopDonVi, laCauHoi, mineOf, ngoaiDuLieu, tachCau, timCuaToi, traLoiTrang, vietSoSanhDonVi, vietTongHop, vietTraLoi } from './duong-tat.ts'
 import { vnToday } from './dates.ts'
 import { STATUS_LABEL, budgetRunOutLines, compareRunOut, day, dong, statusWord, vnd } from './format.ts'
+import { vendorPoints } from './impact.ts'
 import { numbersOf } from './narrate.ts'
 import { cacSoTien } from '../tro-ly/so-tien.ts'
 import { goiYChi } from '../tro-ly/chi.ts'
 import { gon } from '../tro-ly/goi-y.ts'
 import type {
   BudgetRunOutInput,
+  BulletinData,
   ChatFn,
   DongSoSanh,
   Embedder,
@@ -358,13 +360,15 @@ function budgetBasisFor(step: { filters?: HoiDapFilters; phrases?: string[][] },
   return { unit: f.unit, year: f.year! }
 }
 
+// docLech: the open conflicts and shared contacts of every supplier, read with the service's token; what of them the asker hears is decided here.
 // duongTat: common questions skip the plan and answer calls (duong-tat.ts); on by default for the small local model and without one.
-export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, model: '' }, log, now = () => new Date(), duongTat = ['ollama', 'off'].includes(providerOf()) }: {
+export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, model: '' }, log, now = () => new Date(), docLech, duongTat = ['ollama', 'off'].includes(providerOf()) }: {
   gw: GwClient
   chat?: ChatFn
   embedder?: { enabled: boolean; model: string; embed?: Embedder['embed'] }
   log?: LogLike & { warn: LogFnLike }
   now?: () => Date
+  docLech?: () => Promise<Pick<BulletinData, 'contacts' | 'conflicts'>>
   duongTat?: boolean
 }): HoiDapService {
   const semantic = Boolean(embedder?.enabled)
@@ -795,8 +799,10 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
   }
 
   // Every miss ends with what this person can do next: the kinds of request they may send, and whom to ask.
-  const cauKhac = async (cat: HoiDapCatalog, nguon: HoiDapLiveReaders | null): Promise<string> => {
-    const gui = (await nguon?.guiDuoc?.().catch(() => null)) ?? []
+  const HOI_SO = / (nha cung cap|ngan sach|bao nhieu|chi tieu|han muc|dinh muc|quy trinh|bao cao|so sanh|phong nao|nhieu nhat|it nhat|vi sao|tai sao) /
+  const cauKhac = async (cat: HoiDapCatalog, nguon: HoiDapLiveReaders | null, question: string): Promise<string> => {
+    // Somebody asking about figures does not want to send anything.
+    const gui = HOI_SO.test(` ${foldName(question).join(' ')} `) ? [] : (await nguon?.guiDuoc?.().catch(() => null)) ?? []
     return `${gui.length ? `\nBạn gửi được: ${gui.slice(0, 6).join(', ')}${gui.length > 6 ? ` và ${gui.length - 6} loại khác ở Tạo đề nghị` : ''}. Cần loại khác` : '\nCần việc khác'}, hãy hỏi ${hoiAi({ truong: Boolean(cat.truong), donVi: cat.cuaToi?.name })}.`
   }
   // A request is shown for a question only when its name holds what was asked, not one common word.
@@ -805,6 +811,58 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
     const hit = want.filter((w) => have.has(w)).length
     return hit > 0 && (hit === want.length || (hit >= 2 && hit / want.length >= 2 / 3))
   }
+  // What the data say about a supplier, to somebody who would read it anyway: whoever judges a request that pays them (the case page tells it all),
+  // the leaders (the risk bulletin does), and of two values that differ the unit that has to correct it. Everybody else hears that nothing is
+  // noted in what they may read, whatever there is.
+  // shortcut: judged by the ten newest requests; somebody who sent all ten themself is told only what their role gives.
+  async function kiemTraNcc(user: HoiDapUserLike, key: string, cat: HoiDapCatalog): Promise<{ points: string[]; note: string }> {
+    const mua = [...cat.lists.don_vi.values()].find((u) => / (mua hang|mua sam|vat tu|cung ung) /.test(` ${foldName(u.name).join(' ')} `))?.name
+    const chac = mua && mua === mineOf(cat, user.roles ?? [])?.name ? 'Cần chắc thì đối chiếu với giấy tờ gốc của nhà cung cấp' : `Cần chắc thì hỏi ${mua ?? 'phòng phụ trách mua hàng'}`
+    try {
+      if (!docLech) throw new Error('no reader')
+      const [data, sent] = await Promise.all([docLech(), rpc(user, 'ekg_hoi_ho_so', { vendor: key, limit: 10 }) as Promise<{ rows?: RequestRow[] } | null>])
+      const roles = user.roles ?? []
+      const all = roles.includes('ban-giam-doc') || (sent?.rows ?? []).some((r) => r.props?.submitter && r.props.submitter !== user.username)
+      const owns = (unit?: string | null): boolean => !!unit && (roles.includes(unit) || roles.includes(cat.lists.don_vi.get(unit)?.head ?? ''))
+      const points = vendorPoints({ contacts: all ? (data.contacts ?? []).filter((c) => c.vendor.key === key) : [],
+        conflicts: (data.conflicts ?? []).filter((c) => c.vendor?.key === key && (all || owns(c.unit))) })
+      return { points, note: points.length ? `Đây là gợi ý từ dữ liệu, không phải kết luận về công ty. ${chac} trước khi duyệt hoặc trả tiền.` : `Chưa ghi nhận vấn đề nào trong dữ liệu bạn xem được. ${chac}.` }
+    } catch (err) {
+      log?.warn({ err, detail: (err as { detail?: unknown }).detail }, 'hoi dap: supplier data unreadable')
+      return { points: [], note: 'Chưa đọc được dữ liệu đối chiếu của nhà cung cấp này, hãy thử lại sau.' }
+    }
+  }
+  const veNcc = async (user: HoiDapUserLike, ten: string, key: string, cat: HoiDapCatalog): Promise<string> => {
+    const { points, note } = await kiemTraNcc(user, key, cat)
+    return points.length ? `${ten}: có ${points.length} điều nên kiểm tra.${dong(points)}\n${note}` : `${ten}: ${note.charAt(0).toLowerCase()}${note.slice(1)}`
+  }
+  const nccChip = (ten: string, key: string): HoiDapCitation => ({ key, kind: 'Vendor', kindLabel: kindLabel('Vendor'), label: ten, line: '', open: true })
+
+  // A message of several questions: each part the rules read is answered, a part they do not is named, never passed over. Null when it is one
+  // question, or when all of it is read at once. rules: the parts about figures too; with a model those are left to it.
+  async function nhieuCau(user: HoiDapUserLike, question: string, cat: HoiDapCatalog, nguon: HoiDapLiveReaders | null, rules: boolean): Promise<HoiDapAskResponse | null> {
+    const parts = tachCau(question)
+    if (parts.length < 2 || chiTuCau(cat, question)) return null
+    const roles = user.roles ?? []
+    const doc = (cau: string): 'luat' | 'so-lieu' | null => {
+      const hd = huongDan(cau, roles)
+      if (hoiVeNcc(cau, cat) || timCuaToi(cau) || (hd && !hd.chua)) return 'luat'
+      return hieuNhanh(cau, cat, { yearNow: yearNow(), thangNay: Number(vnToday(now()).slice(5, 7)), coViecCho: Boolean(nguon?.viecCho), roles }) ? 'so-lieu' : null
+    }
+    if (doc(question) === 'so-lieu' && !parts.some((p) => hoiVeNcc(p, cat))) return null
+    const read = parts.map((cau) => ({ cau, loai: doc(cau) })).filter((x) => x.loai || hoiRieng(x.cau)).slice(0, 4)
+    const known = read.filter((x) => x.loai)
+    if (read.length < 2 || !known.length || (!rules && !known.some((x) => x.loai === 'luat'))) return null
+    const outs: HoiDapAskResponse[] = []
+    for (const [i, x] of known.entries()) outs.push(await service.ask(user, x.cau, { nguon, ...(i > 0 && { truoc: { cau: known[i - 1]!.cau, traLoi: outs[i - 1]!.answer.text } }) }))
+    const missed = read.filter((x) => !x.loai).map((x) => `“${x.cau}”`)
+    const texts = [...new Set(outs.map((o) => o.answer.text)), ...(missed.length ? [`Trợ lý chưa trả lời được phần ${missed.join(' và ')}. Phần này hãy hỏi ${hoiAi({ truong: Boolean(cat.truong), donVi: cat.cuaToi?.name })}.`] : [])]
+    const seen = new Set<string>()
+    const luaChon = outs.findLast((o) => o.luaChon?.length)?.luaChon
+    return { answer: { text: texts.join('\n\n'), by: 'tra-thang' }, citations: outs.flatMap((o) => o.citations).filter((c) => !seen.has(c.key) && seen.add(c.key)),
+      steps: outs.flatMap((o) => o.steps), search: null, ...(luaChon && { luaChon }) }
+  }
+
   // The asker's own requests by the words of the question; null when they cannot be read now (the guide then answers).
   async function cuaToi(want: string[], nguon: HoiDapLiveReaders | null): Promise<Pick<HoiDapAskResponse, 'answer' | 'citations'> | null> {
     const rows = await nguon?.deNghiCuaToi?.().catch(() => null)
@@ -828,7 +886,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
     const rows = (Array.isArray(res?.rows) ? res.rows : []).filter((r) => khop(question, r.label))
     const search = 'keyword'
     return {
-      answer: { text: `${rows.length ? ROWS_TEXT : NONE_TEXT}${await cauKhac(cat, nguon)}`, by: 'mau' },
+      answer: { text: `${rows.length ? ROWS_TEXT : NONE_TEXT}${await cauKhac(cat, nguon, question)}`, by: 'mau' },
       citations: rows.map((r) => citation(requestFact(cat, r))),
       steps: [...steps, { tool: 'tim_ho_so', label: 'Tìm hồ sơ theo câu hỏi', count: rows.length }],
       search, goiY: goiYOf(cat, question, nguon),
@@ -846,7 +904,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
     return null
   }
 
-  return {
+  const service: HoiDapService = {
     catalog: (user) => rpc(user, 'ekg_hoi_danh_muc', {}),
 
     // onStep receives each step as it starts and ends ({ ma, trangThai: 'dang' | 'xong' | 'loi', nhan, chiTiet?, nut? }), for
@@ -881,6 +939,30 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
         emit({ ma: 'hieu', loai: 'hieu', trangThai: 'xong', nhan: 'Lời chào' })
         return { answer: { text: chao, by: 'mau' }, citations: [], steps: [], search: null, goiY: goiYOf(cat, cauHoi, nguon) }
       }
+      const nhieu = page && VE_TRANG.test(cauHoi) ? null : await nhieuCau(user, cauHoi, cat, nguon, duongTat)
+      if (nhieu) {
+        emit({ ma: 'hieu', loai: 'hieu', trangThai: 'xong', nhan: 'Đọc từng phần của câu hỏi' })
+        return nhieu
+      }
+      // Whether a supplier is all right: by the rules that judge a request, on every provider.
+      const ve = hoiVeNcc(cauHoi, cat)
+      if (ve) {
+        // "Nhà cung cấp đó": of the question before, by name or as the one bought from most.
+        const cu = ve.truoc && truoc?.cau ? hoiVeNcc(truoc.cau, cat) ?? (hoiNhaCungCap(truoc.cau) ? { hits: [], nhat: true } : null) : null
+        const top = ve.nhat || cu?.nhat ? await service.ask(user, ve.nhat ? 'Nhà cung cấp nào được mua nhiều nhất?' : truoc!.cau!, { nguon }) : null
+        const chip = top?.citations.find((c) => c.key.startsWith('Vendor:'))
+        const hits = cu?.hits.length ? cu.hits : ve.hits
+        const xong = (text: string, citations: HoiDapCitation[], them: Partial<HoiDapAskResponse> = {}): HoiDapAskResponse => {
+          emit({ ma: 'hieu', loai: 'hieu', trangThai: 'xong', nhan: 'Xem dữ liệu về nhà cung cấp' })
+          return { answer: { text, by: 'tra-thang' }, citations, steps: [], search: null, ...them }
+        }
+        if (top) return xong([...(ve.nhat ? [top.answer.text] : []), ...(chip ? [await veNcc(user, chip.label, chip.key, cat)] : [])].join('\n\n') || top.answer.text, top.citations, { steps: top.steps })
+        if (hits.length === 1) return xong(await veNcc(user, hits[0]!.name, hits[0]!.key, cat), [nccChip(hits[0]!.name, hits[0]!.key)])
+        const hoi = (ten: string) => ({ nhan: ten, cau: `Nhà cung cấp ${ten} có vấn đề gì không?` })
+        if (hits.length) return xong('Có nhiều nhà cung cấp tên gần giống. Bạn hỏi nhà nào?', [], { luaChon: hits.slice(0, 6).map((e) => hoi(e.name)) })
+        if (ve.ten) return xong(`Trong dữ liệu bạn xem được không có nhà cung cấp nào tên “${ve.ten}”. Thử một, hai từ trong tên công ty.`, [])
+        if (!page) return xong('Bạn hỏi nhà cung cấp nào? Hãy viết tên, ví dụ “Nhà cung cấp An Phát có vấn đề gì không?”.', [], { goiY: ['Nhà cung cấp nào được mua nhiều nhất?'] })
+      }
       const tim = page && VE_TRANG.test(cauHoi) ? null : timCuaToi(cauHoi)
       const minhGui = tim && await cuaToi(tim, nguon)
       if (minhGui) {
@@ -896,7 +978,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       }
       if (!page && ngoaiDuLieu(cauHoi)) {
         emit({ ma: 'hieu', loai: 'hieu', trangThai: 'xong', nhan: 'Câu hỏi nằm ngoài dữ liệu' })
-        return { answer: { text: `${OUT_TEXT}${await cauKhac(cat, nguon)}`, by: 'mau' }, citations: [], steps: [], search: null, goiY: goiYOf(cat, cauHoi, nguon) }
+        return { answer: { text: `${OUT_TEXT}${await cauKhac(cat, nguon, question)}`, by: 'mau' }, citations: [], steps: [], search: null, goiY: goiYOf(cat, cauHoi, nguon) }
       }
       const tatOf = (): HieuNhanhResult | null => hieuNhanh(cauHoi, cat, { yearNow: yearNow(), thangNay: Number(vnToday(now()).slice(5, 7)), coViecCho: Boolean(nguon?.viecCho), truoc, roles: user?.roles ?? [] })
       // A question about the page ("hồ sơ này") needs what the page shows; any other question asked on a page reads the data
@@ -930,6 +1012,8 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
         tat = tatOf()
         if (!tat) {
           const byChi = !(page && VE_TRANG.test(cauHoi)) && !hoiThoi(cauHoi) ? chiTuCau(cat, cauHoi) : null
+          const nhieu = byChi || (page && VE_TRANG.test(cauHoi)) ? null : await nhieuCau(user, cauHoi, cat, nguon, true)
+          if (nhieu) return markNgoai(nhieu)
           if (!byChi) {
             log?.warn({ err }, 'hoi dap: no plan from the AI, fixed answer shown')
             emit({ ma: 'hieu', loai: 'hieu', trangThai: 'loi', nhan: 'Chưa hiểu được câu hỏi, tìm theo từ khoá' })
@@ -954,7 +1038,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
         nut: chi ? [chi.donVi && { key: `Unit:${chi.donVi}`, kind: 'Unit', nhan: chi.donViTen! }, chi.loaiChi && { key: `Category:${chi.loaiChi}`, kind: 'Category', nhan: chi.loaiChiTen! }].filter(Boolean as unknown as (x: unknown) => x is { key: string; kind: string; nhan: string }) : [] })
       if (!asked && !page) {
         log?.info?.('hoi dap: the question is outside the data')
-        return markNgoai({ answer: { text: `${OUT_TEXT}${await cauKhac(cat, nguon)}`, by: 'mau' }, citations: [], steps: [], search: null, goiY: goiYOf(cat, cauHoi, nguon), ...((hieuLa && { hieuLa }) as unknown as { hieuLa?: string }) })
+        return markNgoai({ answer: { text: `${OUT_TEXT}${await cauKhac(cat, nguon, question)}`, by: 'mau' }, citations: [], steps: [], search: null, goiY: goiYOf(cat, cauHoi, nguon), ...((hieuLa && { hieuLa }) as unknown as { hieuLa?: string }) })
       }
       if (!plan.length && !page) {
         log?.warn('hoi dap: the plan has no valid step, fixed answer shown')
@@ -1006,7 +1090,11 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       const thang = tat?.buoc && plan.length === tat.buoc.length ? vietTraLoi(tat.buoc, ran) : null
       if (thang) {
         log?.info?.('hoi dap: answered from the data on the fast path')
-        return done({ answer: { text: thang.text, by: 'tra-thang' }, citations: citationsOf(thang.trichDan), steps, search })
+        // The suppliers of what the asker may read; the rest of the organization is on a page only some have (layout/nav.ts).
+        const ncc = tat!.buoc![0]?.nhom_theo === 'nha_cung_cap'
+        const caToChuc = ncc && ['ban-giam-doc', 'quan-tri-quy-trinh'].some((r) => user.roles?.includes(r))
+        const text = !ncc ? thang.text : `${thang.text} ${caToChuc ? 'Xem từng nhà cung cấp ở Dữ liệu tổ chức › Tra cứu tổ chức.' : 'Cần số của cả tổ chức thì hỏi Ban Giám đốc.'}`
+        return done({ answer: { text, by: 'tra-thang' }, citations: [...citationsOf(thang.trichDan), ...(caToChuc ? [{ key: 'trang:#/ban-sao', kind: 'Trang', kindLabel: 'Mở trang', label: 'Dữ liệu tổ chức', line: '', open: false, href: '#/ban-sao' }] : [])], steps, search })
       }
       // Structured multi-unit aggregate comparisons (or total + per-unit breakdowns) are rendered directly from the structured results;
       // plain unfiltered-unit total queries answer directly from the RPC's top-level total and source without being hijacked by default by=unit.
@@ -1083,7 +1171,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       // The model says the facts do not answer it in the prompt's own words ("Du_du_lieu: false", "không có dữ kiện"): one plain sentence.
       if (a.du_du_lieu === false && !(a.trich_dan as string[]).length && /du_du_lieu|trich_dan|dữ kiện/iu.test(a.cau_tra_loi as string)) {
         emit({ ma: 'viet', loai: 'viet', trangThai: 'xong', nhan: 'Dữ liệu chưa trả lời được câu này' })
-        return done({ answer: { text: `${KHONG_DU_TEXT}${await cauKhac(cat, nguon)}`, by: 'mau' }, citations: [], steps, search, goiY: goiYOf(cat, cauHoi, nguon) })
+        return done({ answer: { text: `${KHONG_DU_TEXT}${await cauKhac(cat, nguon, question)}`, by: 'mau' }, citations: [], steps, search, goiY: goiYOf(cat, cauHoi, nguon) })
       }
       // When structured multi-unit aggregates ran alongside other steps, verify that the LLM preserved each unit's
       // amount, period, and view scope (catching swapped amounts or partial->full overclaim on the second unit).
@@ -1133,9 +1221,11 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       })])
       if (!n || n.kind === 'Person') throw new HttpError(404, NOT_FOUND)
       const links = visibleLinks(n.links)
+      const dataCheck = n.kind === 'Vendor' ? await kiemTraNcc(user, n.key, cat) : null
       return {
         key: n.key, kind: n.kind, kindLabel: kindLabel(n.kind), label: labelOf(n),
         facts: linesOf(n.kind, labelOf(n), n.props, links, cat, capped(n)).map((l) => { const i = l.indexOf(': '); return { name: l.slice(0, i), value: l.slice(i + 2) } }),
+        ...(dataCheck && { dataCheck }),
         links: links.map((l) => ({ edge: l.edge, edgeLabel: l.dir === 'in' ? `${kindLabel(l.kind)} liên quan` : EDGE_LABEL[l.edge] ?? l.edge,
           key: l.key, kind: l.kind, kindLabel: kindLabel(l.kind), label: l.label! })),
       }
@@ -1152,4 +1242,5 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       }
     },
   }
+  return service
 }

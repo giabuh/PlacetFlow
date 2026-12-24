@@ -38,6 +38,20 @@ export function conflictSides(c: ConflictSideInput): ConflictSides {
   const pair = named ? ` (“${c.masterSource}” và “${c.deviatingSource}”)` : ''
   return { same: true, between: `hai nguồn của ${c.master}${pair}`, fact: named ? `${c.masterSource} ≠ ${c.deviatingSource}` : `hai nguồn của ${c.master}` }
 }
+// What the departments' data say about a supplier, outside a request: what is noticed and who has it, never a number, nor the person whose
+// contact is the same. Judging a request to them names more (impactOf).
+const SHARED: Record<string, string> = { phone: 'Số điện thoại', email: 'Email', bankAccount: 'Số tài khoản' }
+export function vendorPoints({ contacts, conflicts }: { contacts: ReadonlyArray<{ via: string }>; conflicts: ReadonlyArray<ConflictSideInput & { concept: string; state?: string | null }> }): string[] {
+  return [...new Set([
+    ...conflicts.map((c) => {
+      const what = lower(CONCEPT_LABEL[c.concept] ?? c.concept)
+      if (!c.master || !c.deviating) return `Các phòng ghi ${what} khác nhau, chưa rõ bên nào đúng.`
+      const { between } = conflictSides(c)
+      return `${between.charAt(0).toUpperCase()}${between.slice(1)} ghi hai ${what} khác nhau. ${c.deviating} ${c.state === 'cho-kiem-tra' ? 'đã báo sửa, đang chờ kiểm tra lại' : 'đang được giao xử lý'}.`
+    }),
+    ...contacts.map((c) => `${SHARED[c.via] ?? c.via} trùng với một nhân viên trong tổ chức.`),
+  ])]
+}
 const lower = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1)
 // Requests by name and amount, the largest first; count includes those whose figures may not be read.
 const NAMED = 5

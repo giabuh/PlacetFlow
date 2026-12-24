@@ -72,7 +72,7 @@ try {
     await page.locator('#open-assistant').focus()
     await page.keyboard.press('Enter')
     await typed.fill('')
-    for (const q of ['Ngân sách của phòng thế nào?', 'Nhà cung cấp nhận nhiều nhất là ai?']) {
+    for (const q of ['Ngân sách của phòng thế nào?', 'Chi cho in ấn thế nào?']) {
       await typed.pressSequentially(q)
       await page.keyboard.press('Enter')
       await panel.getByRole('button', { name: 'Dừng' }).waitFor()
@@ -90,6 +90,20 @@ try {
     await page.keyboard.press('Escape')
     await page.getByRole('dialog').waitFor({ state: 'hidden' })
     assert.ok(await panel.isVisible() && await inside(), 'Esc closed the source only')
+
+    // Two questions in one: both are answered, by rule, and the window of the supplier says the same without a number.
+    await typed.fill('Công ty mua hàng của nhà cung cấp nào nhiều nhất, và nhà cung cấp đó có vấn đề gì không?')
+    await page.keyboard.press('Enter')
+    await panel.getByText(/Mua nhiều nhất theo số tiền[^]*Công ty Giấy An Phát: có 2 điều nên kiểm tra/).waitFor()
+    await panel.locator('summary').last().click()
+    await panel.getByRole('button', { name: 'Tổng hợp: Công ty Giấy An Phát' }).click()
+    await page.getByRole('dialog').getByText('2 điều nên kiểm tra').waitFor()
+    await page.keyboard.press('Escape')
+    await page.getByRole('dialog').waitFor({ state: 'hidden' })
+    // A sent request is not corrected by making a new one.
+    await typed.fill('Cách sửa đề nghị đã gửi?')
+    await page.keyboard.press('Enter')
+    await panel.getByText(/2\. Bấm Rút lại đề nghị/).waitFor()
 
     // Closed while it reads: the answer still comes, and the button says so.
     await typed.fill('Đã chi bao nhiêu?')
