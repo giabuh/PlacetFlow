@@ -150,6 +150,18 @@ test('a reminder lists the stuck steps the asker sees, one message each, sent on
   assert.deepEqual(await none.nhac({ text: 'nhắc' }), { khongCo: 'Không có hồ sơ nào đang kẹt quá hạn mà bạn theo dõi.' })
 })
 
+test('a reminder names who gets it, and offers no step where nobody is left to remind', async () => {
+  const HA = { username: 'a', ten: 'Hà', soHoSo: 2 }
+  const who: Record<string, unknown> = { a: { nguoiNhan: [HA], daNhac: [] }, b: { nguoiNhan: [], daNhac: [HA] } }
+  const cb = (keys: string[]) => createChuanBi({ get: async (p: string) => (p === '/api/ban-tin?gon=1' ? bulletin(keys.map((k) => OVERDUE('overdue:' + k, 'Mua sắm', 5)))
+    : who[decodeURIComponent(p).split('overdue:')[1]!] ?? null), post: noPost, now: () => NOW })
+  const some = await cb(['a', 'b']).nhac({ text: 'nhắc' })
+  assert.deepEqual([some.tieuDe, some.muc!.map((m) => [m.id, m.lyDo])], ['Nhắc người đang giữ 1 bước bị kẹt', [['overdue:a', 'Hà sẽ thấy lời nhắc trên việc của họ']]])
+  assert.deepEqual(await cb(['b']).nhac({ text: 'nhắc' }), { khongCo: 'Hôm nay Hà đã được nhắc rồi. Ngày mai bạn nhắc lại được.' })
+  who.c = { nguoiNhan: [], daNhac: [] }
+  assert.match((await cb(['c']).nhac({ text: 'nhắc' })).khongCo!, /không có ai để nhắc/)
+})
+
 test('a hand-over: leaders only, the person matched among the suggestions, the reason asked for when missing', async () => {
   const handOver = { viec: [{ id: 't1', tieuDe: 'Mua máy in', soNgay: 5 }, { id: 't2', tieuDe: 'Mua bàn', soNgay: 4 }],
     goiY: [{ username: 'tp.mkt', ten: 'Hoàng Thu Hà', ly: 'Phòng Marketing', daGui: [] }, { username: 'gd.khang', ten: 'Đỗ Minh Quân', ly: 'Ban Giám đốc', daGui: [] },

@@ -199,7 +199,8 @@ app.post('/api/admin/ban-tin/gui', async (req: FastifyRequest): Promise<BanTinGu
 })
 
 // The cards' buttons (spec AI làm giúp, K2). Nothing runs until a person presses and confirms; each acts only on an item the
-// presser sees in their own bulletin right now, and every message goes through the chat outbox.
+// presser sees in their own bulletin right now, and every message goes through the chat outbox. A reminder stands there with its tasks,
+// so it arrives on the task itself without chat too (requests/reminders.ts, D63).
 const PUBLIC_URL = String(process.env.PUBLIC_URL || 'http://localhost:9080').replace(/\/+$/, '')
 const LIMIT = { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }
 const GONE = 'Mục này không còn trong bản tin của bạn'
@@ -249,7 +250,7 @@ async function holders(role: string): Promise<string[]> {
   return res.body.map((u: { username: string }) => u.username)
 }
 
-const toOutbox = (svc: string, rows: Array<{ key: string; target: string; message: string }>): Promise<Array<{ key: string; target?: string }>> => (rows.length
+const toOutbox = (svc: string, rows: Array<{ key: string; target: string; message: string; viec?: string[]; nguoi_nhac?: string; status?: 'pending' | 'skipped' }>): Promise<Array<{ key: string; target?: string }>> => (rows.length
   ? gw(svc, '/data/chat_outbox', { method: 'POST', prefer: 'resolution=ignore-duplicates,return=representation', body: rows }) as Promise<Array<{ key: string; target?: string }>>
   : [] as unknown as Promise<Array<{ key: string; target?: string }>>)
 
@@ -306,7 +307,7 @@ async function lateWork(req: FastifyRequest, { svc, units, viewer, items }: Omit
     const cuaToi = own.filter((t) => t.taskDefinitionKey === f.stepKey && (keyOf(t.processDefinitionId) ?? t.processDefinitionId) === f.processKey).length
     try {
       const tasks = await waitingOf({ svc, units, viewer, item }, 20)
-      const [others, standIns] = await Promise.all([app.chat ? remindable(tasks, username, ask) : new Map(), viewer.leader ? standInsFor({ svc, units, tasks }, username, ask) : []])
+      const [others, standIns] = await Promise.all([remindable(tasks, username, ask), viewer.leader ? standInsFor({ svc, units, tasks }, username, ask) : []])
       return [item.key, { cuaToi, nhac: others.size > 0, giaoTam: standIns.length > 0 }]
     } catch (err) {
       req.log.warn({ err, item: item.key }, 'who decides a late step is unavailable')
@@ -322,11 +323,11 @@ app.get('/api/ban-tin/nhac', async (req: FastifyRequest): Promise<BanTinNhacXemR
   const names = await staffNames(found.svc)
   const keyed = [...byUser.keys()].sort().map((u) => ({ key: remindKey(found.item.key, u, today()), entry: { username: u, ten: names.get(u) || u, soHoSo: byUser.get(u)!.length } }))
   const told = new Set((keyed.length ? await gw(found.svc, `/data/chat_outbox?select=key&key=in.(${keyed.map((k) => enc(`"${k.key.replace(/["\\]/g, '\\$&')}"`)).join(',')})`) as Array<{ key: string }> : []).map((r) => r.key))
-  return { nguoiNhan: keyed.filter((k) => !told.has(k.key)).map((k) => k.entry), daNhac: keyed.filter((k) => told.has(k.key)).map((k) => k.entry) }
+  return { nguoiNhan: keyed.filter((k) => !told.has(k.key)).map((k) => k.entry), daNhac: keyed.filter((k) => told.has(k.key)).map((k) => k.entry), kenh: app.chat ? 'Mattermost' : null }
 })
 
 app.post('/api/ban-tin/nhac', LIMIT, async (req: FastifyRequest): Promise<BanTinNhacResponse> => {
-  if (!app.chat) throw new HttpError(409, 'Chat chưa được bật trên máy chủ này')
+  const kenh = app.chat ? 'Mattermost' as const : null
   const found = await itemFor(req, (req.body as { key?: unknown } | undefined)?.key)
   const byUser = await remindable(await waitingOf(found), req.user.username, holders)
   const recipients = [...byUser.keys()].sort()
@@ -336,7 +337,7 @@ app.post('/api/ban-tin/nhac', LIMIT, async (req: FastifyRequest): Promise<BanTin
       trangThai: 'khong-co-nguoi-nhan',
       soHoSo: 0,
       daNhacTruocDo: 0,
-      kenh: 'Mattermost',
+      kenh,
       nguoiNhan: [],
       daNhac: [],
       thongBao: 'Không có người duyệt nào khác để nhắc.',
@@ -347,7 +348,8 @@ app.post('/api/ban-tin/nhac', LIMIT, async (req: FastifyRequest): Promise<BanTin
   const sender = names.get(req.user.username) ?? req.user.username
   const now = Date.now()
   const day = today()
-  // One message per person, item and day in chat_outbox: pressing again the same day inserts nothing for that person.
+  // One message per person, item and day in chat_outbox: pressing again the same day inserts nothing for that person. Without chat the
+  // row waits for nothing: a chat switched on later must not send it.
   const rows = recipients.map((u) => ({
     key: remindKey(found.item.key, u, day),
     target: `dm:${u}`,
@@ -361,6 +363,9 @@ app.post('/api/ban-tin/nhac', LIMIT, async (req: FastifyRequest): Promise<BanTin
       now,
       publicUrl: PUBLIC_URL,
     }),
+    viec: byUser.get(u)!.map((t) => t.id),
+    nguoi_nhac: isLeader(req) ? 'Ban Giám đốc' : sender,
+    status: kenh ? 'pending' as const : 'skipped' as const,
   }))
   const written = await toOutbox(found.svc, rows)
   const userByKey = new Map(rows.map((r, i) => [r.key, recipients[i]]))
@@ -378,18 +383,19 @@ app.post('/api/ban-tin/nhac', LIMIT, async (req: FastifyRequest): Promise<BanTin
   const daNhac = alreadyReminded.map(toEntry)
   const daGui = newlyQueued.length
   const daNhacTruocDo = alreadyReminded.length
+  const where = `Lời nhắc đã hiện trên việc của họ${kenh ? ' và đang được gửi qua Chat' : ''}.`
   let trangThai: BanTinNhacResponse['trangThai'], thongBao: string
   if (daGui === 0) {
     trangThai = 'da-nhac-hom-nay'
     thongBao = `Hôm nay ${namesOf(daNhac)} đã được nhắc rồi.`
   } else if (daNhacTruocDo === 0) {
     trangThai = 'da-xep-hang'
-    thongBao = `Đang gửi lời nhắc ${soHoSo} hồ sơ quá hạn cho ${namesOf(nguoiNhan)} qua Chat.`
+    thongBao = `Bạn đã nhắc ${namesOf(nguoiNhan)} về ${soHoSo} hồ sơ quá hạn. ${where}`
   } else {
     trangThai = 'da-xep-hang-mot-phan'
-    thongBao = `Đang gửi lời nhắc ${soHoSo} hồ sơ quá hạn cho ${namesOf(nguoiNhan)} qua Chat. Hôm nay ${namesOf(daNhac)} đã được nhắc rồi.`
+    thongBao = `Bạn đã nhắc ${namesOf(nguoiNhan)} về ${soHoSo} hồ sơ quá hạn. ${where} Hôm nay ${namesOf(daNhac)} đã được nhắc rồi.`
   }
-  return { daGui, trangThai, soHoSo, daNhacTruocDo, kenh: 'Mattermost', nguoiNhan, daNhac, thongBao }
+  return { daGui, trangThai, soHoSo, daNhacTruocDo, kenh, nguoiNhan, daNhac, thongBao }
 })
 
 // Up to three by name, then how many more.

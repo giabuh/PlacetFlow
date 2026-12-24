@@ -595,39 +595,42 @@ function banTinRoute(route: string, method: string, query: string, body: Record<
   }
   if (route === '/ban-tin/nhac') {
     if (item.code !== 'overdue') throw apiError(422, { message: 'Mục này không có hồ sơ đang chờ' })
+    // This installation has no chat unless ?chat=1.
+    const kenh = params.has('chat') ? 'Mattermost' : null
+    const said = (n: number, who: { ten: string }[]) => `Bạn đã nhắc ${who.map((r) => r.ten).join(', ')} về ${n} hồ sơ quá hạn. Lời nhắc đã hiện trên việc của họ${kenh ? ' và đang được gửi qua Chat' : ''}.`
     // Mock scenarios via query param (?nhac=mixed|none|multi7) for deterministic UI review without sending real DMs.
     const mode = params.get('nhac')
     if (mode === 'none' || (who === 'tp' && !mode)) {
-      if (method === 'GET') return { nguoiNhan: [], daNhac: [] }
+      if (method === 'GET') return { nguoiNhan: [], daNhac: [], kenh }
       return {
-        daGui: 0, trangThai: 'khong-co-nguoi-nhan', soHoSo: 0, daNhacTruocDo: 0, kenh: 'Mattermost',
+        daGui: 0, trangThai: 'khong-co-nguoi-nhan', soHoSo: 0, daNhacTruocDo: 0, kenh,
         nguoiNhan: [], daNhac: [], thongBao: 'Không có người duyệt nào khác để nhắc.',
       }
     }
     const receivers = mode === 'multi7'
       ? [{ username: 'tp.mkt', ten: 'Hoàng Thu Hà', soHoSo: 5 }, { username: 'tp.kho', ten: 'Ngô Thị Lan', soHoSo: 2 }]
       : [{ username: 'tp.hcth', ten: 'Nguyễn Thị Minh', soHoSo: item.facts?.count as number ?? 2 }]
-    if (method === 'GET') return state.reminded.has(item.key) ? { nguoiNhan: [], daNhac: receivers } : { nguoiNhan: receivers, daNhac: [] }
+    if (method === 'GET') return state.reminded.has(item.key) ? { nguoiNhan: [], daNhac: receivers, kenh } : { nguoiNhan: receivers, daNhac: [], kenh }
     if (state.reminded.has(item.key)) {
       return {
-        daGui: 0, trangThai: 'da-nhac-hom-nay', soHoSo: 0, daNhacTruocDo: receivers.length, kenh: 'Mattermost',
+        daGui: 0, trangThai: 'da-nhac-hom-nay', soHoSo: 0, daNhacTruocDo: receivers.length, kenh,
         nguoiNhan: [], daNhac: receivers, thongBao: `Hôm nay ${receivers.map((r) => r.ten).join(', ')} đã được nhắc rồi.`,
       }
     }
     state.reminded.add(item.key)
     if (mode === 'mixed') {
       return {
-        daGui: 1, trangThai: 'da-xep-hang-mot-phan', soHoSo: 5, daNhacTruocDo: 1, kenh: 'Mattermost',
+        daGui: 1, trangThai: 'da-xep-hang-mot-phan', soHoSo: 5, daNhacTruocDo: 1, kenh,
         nguoiNhan: [{ username: 'tp.mkt', ten: 'Hoàng Thu Hà', soHoSo: 5 }],
         daNhac: [{ username: 'tp.kho', ten: 'Ngô Thị Lan', soHoSo: 2 }],
-        thongBao: 'Đang gửi lời nhắc 5 hồ sơ quá hạn cho Hoàng Thu Hà qua Chat. Hôm nay Ngô Thị Lan đã được nhắc rồi.',
+        thongBao: `${said(5, [{ ten: 'Hoàng Thu Hà' }])} Hôm nay Ngô Thị Lan đã được nhắc rồi.`,
       }
     }
     const soHoSo = mode === 'multi7' ? 7 : (item.facts?.count as number ?? 2)
     return {
-      daGui: receivers.length, trangThai: 'da-xep-hang', soHoSo, daNhacTruocDo: 0, kenh: 'Mattermost',
+      daGui: receivers.length, trangThai: 'da-xep-hang', soHoSo, daNhacTruocDo: 0, kenh,
       nguoiNhan: receivers, daNhac: [],
-      thongBao: `Đang gửi lời nhắc ${soHoSo} hồ sơ quá hạn cho ${receivers.map((r) => r.ten).join(', ')} qua Chat.`,
+      thongBao: said(soHoSo, receivers),
     }
   }
   if (route === '/ban-tin/giao-tam') {
@@ -1092,7 +1095,7 @@ async function suyLuan(body: Record<string, unknown>, signal: AbortSignal | unde
     if (failing) { failing = false; return [...one('hieu', 'Đọc câu hỏi'), ['loi', { message: 'Trợ lý đang bận, thử lại sau ít phút.' }]] }
     const leader = user.realm_access.roles.includes('ban-giam-doc'), reviews = state.tasks.length > 0
     const kn = nhanKhaNang(cau, page)
-    if (kn) return [...one('hieu', 'Xem khả năng hỗ trợ'), ['ket-qua', { ...plain, ...traLoiKhaNang(kn, { trang: page, quyen: { coGui: true, coDuyet: reviews, coNhac: leader, coGiaoTam: leader, chatBat: true } }) }]]
+    if (kn) return [...one('hieu', 'Xem khả năng hỗ trợ'), ['ket-qua', { ...plain, ...traLoiKhaNang(kn, { trang: page, quyen: { coGui: true, coDuyet: reviews, coNhac: leader, coGiaoTam: leader } }) }]]
     const v = nhanViec(cau, page), cb = createChuanBi({ get, post })
     const h = v.viec === 'duyet-nhanh' ? await cb.duyetNhanh({ text: cau, tien: v.tien }) : v.viec === 'xep-viec' ? await cb.xepViec() : v.viec === 'nhac' ? await cb.nhac({ text: cau })
       : v.viec === 'soan-y-kien' && page?.loai === 'ho-so' ? await cb.soanYKien({ taskId: page.id, quyetDinh: v.quyetDinh, lyDo: v.lyDo }) : null

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AI_FILTERS, IMPACT_FILTERS, batchable, BATCH_LIMIT, approveInBatches, batches, filterQuery, filterTasks, forMe, fromWorkbench, inboxRows, processCounts, processName, readFilter, rowNotes, senderName, waited, type WorkItem } from '../inbox.ts'
+import { AI_FILTERS, IMPACT_FILTERS, batchable, BATCH_LIMIT, approveInBatches, batches, filterQuery, filterTasks, forMe, fromWorkbench, inboxRows, processCounts, processName, readFilter, reminded, rowNotes, senderName, waited, type WorkItem } from '../inbox.ts'
 import { routeOf } from '../../../core/router.ts'
 
 const tasks = [
@@ -146,6 +146,13 @@ test('a row says only what is out of order', () => {
   assert.deepEqual(rowNotes(row('a', 1, { impactLevel: 'cao' })).map((n) => n.text), ['Ảnh hưởng cao'])
   assert.deepEqual(rowNotes(row('a', 1, { impactFailed: true })).map((n) => n.text), ['Chưa tính được ảnh hưởng'])
   assert.deepEqual(rowNotes(row('a', 1, { ownRequest: true, aiVerdict: 'can-luu-y' })).map((n) => n.text), ['Bạn gửi · chờ người khác duyệt'])
+})
+
+test('a reminder stands on the row, with the day when it is not of today', () => {
+  const at = '2026-12-23T06:58:00Z'
+  assert.deepEqual(rowNotes(row('a', 80, { reminder: { by: 'Ban Giám đốc', at } })).map((n) => n.text.slice(0, 27)), ['Ban Giám đốc nhắc lúc 13:58'])
+  assert.equal(reminded({ by: 'Ban Giám đốc', at }, NOW), 'Ban Giám đốc nhắc lúc 13:58')
+  assert.equal(reminded({ by: 'Lan', at }, NOW + 24 * HOUR), 'Lan nhắc lúc 13:58 ngày 23/12')
 })
 
 test('a sender is told by name; the login stands in for a name nobody knows', () => {

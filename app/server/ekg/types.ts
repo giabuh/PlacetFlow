@@ -1921,14 +1921,14 @@ export type BanTinNhacRecipient = {
 }
 
 // Who a reminder would reach now, and who already had today's.
-export type BanTinNhacXemResponse = Pick<BanTinNhacResponse, 'nguoiNhan' | 'daNhac'>
+export type BanTinNhacXemResponse = Pick<BanTinNhacResponse, 'nguoiNhan' | 'daNhac' | 'kenh'>
 
 export type BanTinNhacResponse = {
   daGui: number
   trangThai: 'khong-co-nguoi-nhan' | 'da-nhac-hom-nay' | 'da-xep-hang' | 'da-xep-hang-mot-phan'
   soHoSo: number
   daNhacTruocDo: number
-  kenh: 'Mattermost'
+  kenh: 'Mattermost' | null // null: this installation has no chat, the reminder stands on the task only
   nguoiNhan: BanTinNhacRecipient[]
   daNhac: BanTinNhacRecipient[]
   thongBao: string

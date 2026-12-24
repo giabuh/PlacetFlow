@@ -13,7 +13,7 @@ import { NAVIGATE } from '../../core/run.ts'
 import { dateTime, shortDateTime } from '../../core/format.ts'
 import { t, T } from '../../core/terms.ts'
 import { textarea } from '../../ui/classes.ts'
-import { nhacFeedback, peopleText, type NhacFeedback } from './nhac.ts'
+import { nhacFeedback, peopleText, reminderWhere, type NhacFeedback } from './nhac.ts'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiDialog from '../../ui/UiDialog.vue'
@@ -112,7 +112,7 @@ function press(r: Row, c: Item, n: TheBanTinNut) {
   if (n.ma === 'own') emit('own', c.key)
   else if (n.link) { emit('open', n.link); navigate?.(n.link.route, {}, n.link.query ?? {}) }
   else if (n.ma === 'hoi') emit('hoi', n.cau)
-  else if (n.ma === 'nhac') fill<BanTinNhacXemResponse>({ kind: 'nhac', card: c, loading: true, nguoiNhan: [], daNhac: [] }, '/ban-tin/nhac', (x) => x)
+  else if (n.ma === 'nhac') fill<BanTinNhacXemResponse>({ kind: 'nhac', card: c, loading: true, nguoiNhan: [], daNhac: [], kenh: null }, '/ban-tin/nhac', (x) => x)
   else if (n.ma === 'giao-tam') fill<BanTinGiaoTamListResponse>({ kind: 'giao-tam', card: c, loading: true, viec: [], goiY: [], chon: [], nguoi: '', lyDo: '' }, '/ban-tin/giao-tam', (x) => ({ ...x, chon: x.viec.map((v) => v.id) }))
   else if (n.ma === 'da-kiem-tra') dialog.value = { kind: 'da-kiem-tra', card: c, loading: false, lyDo: '' }
 }
@@ -259,7 +259,7 @@ const TONE: Record<NhacFeedback['tone'], string> = { ok: 'text-green', wait: 'te
         <p class="font-semibold wrap-anywhere">{{ dialog.card.ketLuan }}</p>
         <p v-if="dialog.loading" role="status" class="text-fog">Đang tải…</p>
         <template v-else-if="dialog.kind === 'nhac' && !dialogError">
-          <p v-if="dialog.nguoiNhan.length" id="nhac-ai" class="wrap-anywhere">Gửi tin nhắn Chat cho <strong>{{ peopleText(dialog.nguoiNhan) }}</strong>.</p>
+          <p v-if="dialog.nguoiNhan.length" id="nhac-ai" class="wrap-anywhere"><strong>{{ peopleText(dialog.nguoiNhan) }}</strong> {{ reminderWhere(dialog.kenh) }}</p>
           <p v-else-if="!dialog.daNhac.length">Không còn ai khác để nhắc.</p>
           <p v-if="dialog.daNhac.length" class="text-steel wrap-anywhere">Hôm nay {{ peopleText(dialog.daNhac) }} đã được nhắc rồi.</p>
         </template>

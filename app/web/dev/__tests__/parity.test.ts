@@ -242,6 +242,7 @@ async function real(user: FakeUser, { empty = false, other = false, flagNote = f
     }
     // The tờ trình was handed to a stand-in.
     if (path.startsWith('/data/giao_tam?')) return empty ? [] : [{ task_id: 't6', nguoi_nhan: 'nv1', at: ago(0.1) }].filter((x) => path.includes(x.task_id))
+    if (path.startsWith('/data/chat_outbox?select=viec')) return empty || !path.includes('tp.hcth') ? [] : [{ viec: ['t6'], nguoi_nhac: 'Ban Giám đốc', created_at: ago(1) }]
     if (path.startsWith('/data/vai_tro?')) return F.roles()
     if (path === '/data/cau_hinh?on_conflict=id') return [opts.body]
     if (path.startsWith('/data/cau_hinh?')) return []

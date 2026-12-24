@@ -13,7 +13,7 @@ import { nhacMessage } from '../ban-tin-routes.ts'
 import type { BanTinGiaoTamListResponse, BanTinNhacResponse, BanTinResponse } from '../types.ts'
 
 type MockUser = { username: string; name?: string; roles: string[]; token: string }
-type OutboxRow = { key: string; target: string; message: string }
+type OutboxRow = { key: string; target: string; message: string; viec?: string[]; nguoi_nhac?: string; status?: string }
 
 const UNITS = [{ ma_dv: 'kho', ten: 'Phòng Kho vận', nhom_truong: 'tp-kho' }, { ma_dv: 'kt', ten: 'Phòng Kế toán', nhom_truong: 'tp-kt' }]
 const READ = {
@@ -127,7 +127,7 @@ test('a late step offers only what the reader can do: their own work first, a re
   assert.deepEqual((await buttons((await harness(t, HEAD)).send)).nut, ['xu-ly', 'nhac'], 'the other holder can be reminded')
   const leader = await buttons((await harness(t, LEADER)).send)
   assert.deepEqual(leader, { ketLuan: '1 hồ sơ Mua sắm chờ ở bước Trưởng kho duyệt, lâu nhất 4 ngày', nut: ['nhac', 'giao-tam', 'xem'] })
-  assert.deepEqual((await buttons((await harness(t, LEADER, { chat: false })).send)).nut, ['giao-tam', 'xem'], 'no chat, no reminder')
+  assert.deepEqual((await buttons((await harness(t, LEADER, { chat: false })).send)).nut, ['nhac', 'giao-tam', 'xem'], 'a reminder needs no chat')
   const alone = { holders: { 'tp-kho': ['tp.kho'], 'ban-giam-doc': ['giamdoc'] }, staff: STAFF.filter((p) => p.ma_cb !== 'nv.kho2') }
   assert.deepEqual((await buttons((await harness(t, LEADER, alone)).send)).nut, ['nhac', 'xem'], 'nobody to hand over to')
   assert.deepEqual((await buttons((await harness(t, LEADER, { brokenLinks: true })).send)).nut, ['xem'], 'the bulletin stands when the people cannot be read')
@@ -136,10 +136,10 @@ test('a late step offers only what the reader can do: their own work first, a re
 test('Nhắc: the reader sees by name who it reaches and who already had it, and seeing sends nothing', async (t) => {
   const { asked, send } = await harness(t, LEADER)
   const look = () => send('GET', `/api/ban-tin/nhac?key=${encodeURIComponent(OVERDUE)}`)
-  assert.deepEqual((await look()).json(), { nguoiNhan: [{ username: 'tp.kho', ten: 'Lan', soHoSo: 1 }], daNhac: [] })
+  assert.deepEqual((await look()).json(), { nguoiNhan: [{ username: 'tp.kho', ten: 'Lan', soHoSo: 1 }], daNhac: [], kenh: 'Mattermost' })
   assert.equal(asked.some((a) => a.path === '/data/chat_outbox'), false)
   await send('POST', '/api/ban-tin/nhac', { key: OVERDUE })
-  assert.deepEqual((await look()).json(), { nguoiNhan: [], daNhac: [{ username: 'tp.kho', ten: 'Lan', soHoSo: 1 }] })
+  assert.deepEqual((await look()).json(), { nguoiNhan: [], daNhac: [{ username: 'tp.kho', ten: 'Lan', soHoSo: 1 }], kenh: 'Mattermost' })
   assert.equal((await send('GET', '/api/ban-tin/nhac?key=khac')).statusCode, 404)
 })
 
@@ -171,7 +171,7 @@ test('Nhắc: one direct message per reviewer of the step, never the presser, on
     kenh: 'Mattermost',
     nguoiNhan: [{ username: 'tp.kho', ten: 'Lan', soHoSo: 1 }],
     daNhac: [],
-    thongBao: 'Đang gửi lời nhắc 1 hồ sơ quá hạn cho Lan qua Chat.',
+    thongBao: 'Bạn đã nhắc Lan về 1 hồ sơ quá hạn. Lời nhắc đã hiện trên việc của họ và đang được gửi qua Chat.',
   })
   const write = asked.find((a) => a.path === '/data/chat_outbox')!
   assert.match(write.prefer!, /resolution=ignore-duplicates/)
@@ -224,7 +224,7 @@ test('Nhắc demo 1: 7 overdue tasks split across 2 reviewers with different per
       { username: 'tp.mkt', ten: 'Hoàng Thu Hà', soHoSo: 5 },
     ],
     daNhac: [],
-    thongBao: 'Đang gửi lời nhắc 7 hồ sơ quá hạn cho Lan, Hoàng Thu Hà qua Chat.',
+    thongBao: 'Bạn đã nhắc Lan, Hoàng Thu Hà về 7 hồ sơ quá hạn. Lời nhắc đã hiện trên việc của họ và đang được gửi qua Chat.',
   })
 
   const rows = asked.find((a) => a.path === '/data/chat_outbox')!.body as OutboxRow[]
@@ -300,7 +300,7 @@ test('Nhắc demo 2: mixed new + already-reminded counts both groups separately 
   assert.equal(body.daNhacTruocDo, 1)
   assert.equal(body.soHoSo, 7)
   assert.equal(body.trangThai, 'da-xep-hang-mot-phan')
-  assert.equal(body.thongBao, 'Đang gửi lời nhắc 7 hồ sơ quá hạn cho Hà, Hoàng Thu Hà qua Chat. Hôm nay Lan đã được nhắc rồi.')
+  assert.equal(body.thongBao, 'Bạn đã nhắc Hà, Hoàng Thu Hà về 7 hồ sơ quá hạn. Lời nhắc đã hiện trên việc của họ và đang được gửi qua Chat. Hôm nay Lan đã được nhắc rồi.')
   assert.deepEqual(body.nguoiNhan.map((x) => [x.username, x.soHoSo]), [['pgd', 7], ['tp.mkt', 5]])
   assert.deepEqual(body.daNhac.map((x) => x.username), ['tp.kho'])
 
@@ -352,9 +352,19 @@ test('Nhắc: a definition id Flowable left without its key is queried by id, ne
   assert.equal('processDefinitionKey' in body, false)
 })
 
-test('Nhắc needs the chat', async (t) => {
-  const { send } = await harness(t, HEAD, { chat: false })
-  assert.equal((await send('POST', '/api/ban-tin/nhac', { key: OVERDUE })).statusCode, 409)
+test('Nhắc without chat: it stands on the task of the person reminded, names who reminds, and waits for no chat', async (t) => {
+  const { asked, send } = await harness(t, LEADER, { chat: false })
+  assert.equal((await send('GET', `/api/ban-tin/nhac?key=${encodeURIComponent(OVERDUE)}`)).json().kenh, null)
+  const res = await send('POST', '/api/ban-tin/nhac', { key: OVERDUE })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual([res.json().kenh, res.json().thongBao], [null, 'Bạn đã nhắc Lan về 1 hồ sơ quá hạn. Lời nhắc đã hiện trên việc của họ.'])
+  const [row] = asked.find((a) => a.path === '/data/chat_outbox')!.body as OutboxRow[]
+  assert.deepEqual([row!.target, row!.viec, row!.nguoi_nhac, row!.status], ['dm:tp.kho', ['t1'], 'Ban Giám đốc', 'skipped'])
+  assert.equal((await send('POST', '/api/ban-tin/nhac', { key: OVERDUE })).json().trangThai, 'da-nhac-hom-nay')
+  const head = await harness(t, { ...HEAD, username: 'nv.kt' })
+  await head.send('POST', '/api/ban-tin/nhac', { key: OVERDUE })
+  const [sent] = head.asked.find((a) => a.path === '/data/chat_outbox')!.body as OutboxRow[]
+  assert.deepEqual([sent!.nguoi_nhac, sent!.status], ['Tú', 'pending'], 'a head reminds by name, and the chat sends it too')
 })
 
 test('Giao tạm: leaders only; suggests the unit and the leaders, never the group holders or the presser', async (t) => {
@@ -384,7 +394,7 @@ test('Giao tạm: a case never goes to the person who sent it: neither offered n
   assert.equal(two.asked.some((a) => a.method === 'POST' && a.path.endsWith('/identitylinks')), false)
   assert.equal((await give(['t2'])).statusCode, 200)
   const own = await harness(t, LEADER, { task: sent('t1', 'tp.kho') })
-  assert.deepEqual((await own.send('GET', `/api/ban-tin/nhac?key=${encodeURIComponent(OVERDUE)}`)).json(), { nguoiNhan: [], daNhac: [] })
+  assert.deepEqual((await own.send('GET', `/api/ban-tin/nhac?key=${encodeURIComponent(OVERDUE)}`)).json(), { nguoiNhan: [], daNhac: [], kenh: 'Mattermost' })
 })
 
 test('Giao tạm: a reason and a suggested person, then the link, the log and a message', async (t) => {

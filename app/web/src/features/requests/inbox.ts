@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // The task inbox: pure functions over the rows of GET /api/tasks and the
 // #/viec?quy-trinh=<key>&buoc=<stepKey>&ai=<verdict>&muc=<level>&han=qua query.
-import type { TaskSummary } from '../../../../server/requests/types.ts'
+import type { Reminder, TaskSummary } from '../../../../server/requests/types.ts'
+import { shortDateTime } from '../../core/format.ts'
 import { verdictLabel, IMPACT_LABEL, toneOf, type Tone } from '../../ui/status.ts'
 import { filterRows } from '../../ui/table.ts'
 import { theoThuTu } from '../tro-ly/lam-giup.ts'
 
 // A row of the lists the browser holds (App.vue); a row of an older answer may lack what was added since.
-export type WorkItem = Omit<TaskSummary, 'title' | 'initiator' | 'aiVerdict' | 'initiatorName' | 'amount' | 'overdue' | 'impactWhy'>
-  & Partial<Pick<TaskSummary, 'initiatorName' | 'amount' | 'overdue' | 'impactWhy'>> & { title?: string; initiator?: string | null; aiVerdict?: string | null }
+export type WorkItem = Omit<TaskSummary, 'title' | 'initiator' | 'aiVerdict' | 'initiatorName' | 'amount' | 'overdue' | 'impactWhy' | 'reminder'>
+  & Partial<Pick<TaskSummary, 'initiatorName' | 'amount' | 'overdue' | 'impactWhy' | 'reminder'>> & { title?: string; initiator?: string | null; aiVerdict?: string | null }
 
 export type TaskFilterable = {
   id?: string | number
@@ -68,10 +69,17 @@ export function waitedFor(at: string | null | undefined, now = Date.now()): stri
   return !Number.isFinite(h) ? '' : h < 1 ? 'dưới 1 giờ' : h < 24 ? `${Math.floor(h)} giờ` : `${Math.floor(h / 24)} ngày`
 }
 
+// "Ban Giám đốc nhắc lúc 13:58" (D63); another day than today is named.
+export function reminded({ by, at }: Reminder, now = Date.now()): string {
+  const [day, time] = shortDateTime(at).split(' '), today = shortDateTime(new Date(now).toISOString()).split(' ')[0]
+  return `${by} nhắc lúc ${time}${day === today ? '' : ` ngày ${day}`}`
+}
+
 // What a row has to say beyond its facts; nothing about what is in order.
 export function rowNotes(t: WorkItem): { tone: Tone; text: string }[] {
   if (t.ownRequest) return [{ tone: 'neutral', text: 'Bạn gửi · chờ người khác duyệt' }]
   return [
+    ...(t.reminder ? [{ tone: 'wait' as const, text: reminded(t.reminder) }] : []),
     ...(t.impactWhy ? [{ tone: toneOf('impact', t.impactLevel), text: t.impactWhy }] : t.impactLevel === 'cao' || t.impactLevel === 'nghiem-trong' ? [{ tone: toneOf('impact', t.impactLevel), text: `Ảnh hưởng ${IMPACT_LABEL[t.impactLevel]!.toLowerCase()}` }] : []),
     ...(t.aiVerdict === 'can-luu-y' || t.aiVerdict === 'khong-du-dieu-kien' ? [{ tone: toneOf('verdict', t.aiVerdict), text: verdictLabel(t.aiVerdict, t.aiBy) }] : []),
     ...(t.impactFailed ? [{ tone: 'neutral' as const, text: 'Chưa tính được ảnh hưởng' }] : []),

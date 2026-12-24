@@ -414,3 +414,11 @@ test('a decision on a request its sender just took back says so, and what was ty
     page.unmount()
   }
 })
+
+test('a reminder stands at the top of the task', async () => {
+  const open = async (id: string) => await mountSfc('features/requests/TaskDetail.vue', { task: taskDetail(id), impact: impact(id), busy: '', callApi: async () => ({ items: [] }) } as Parameters<typeof mountSfc>[1]) as MountedPage
+  const page = await open('task-tp3')
+  assert.ok(page.el('nhac-viec'))
+  assert.match(page.text, /^\s*Ban Giám đốc nhắc lúc \d\d:\d\d.*Việc này đã quá hạn\./)
+  assert.equal((await open('task-tp1')).el('nhac-viec'), null)
+})

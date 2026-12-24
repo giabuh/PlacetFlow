@@ -17,8 +17,8 @@ const LAN = { username: 'tp.kho', ten: 'Ngô Thị Lan', soHoSo: 2 }, HA = { use
 type Call = { path: string; method: string; body: unknown }
 const answers = (more: Record<string, unknown> = {}) => {
   const calls: Call[] = []
-  const all: Record<string, unknown> = { 'GET /ban-tin/nhac': { nguoiNhan: [HA, LAN], daNhac: [] }, 'GET /ban-tin/giao-tam': banTinGiaoTam(),
-    'POST /ban-tin/nhac': { daGui: 2, trangThai: 'da-xep-hang', nguoiNhan: [HA, LAN], daNhac: [], thongBao: 'Đang gửi lời nhắc 7 hồ sơ quá hạn cho Hoàng Thu Hà, Ngô Thị Lan qua Chat.' },
+  const all: Record<string, unknown> = { 'GET /ban-tin/nhac': { nguoiNhan: [HA, LAN], daNhac: [], kenh: null }, 'GET /ban-tin/giao-tam': banTinGiaoTam(),
+    'POST /ban-tin/nhac': { daGui: 2, trangThai: 'da-xep-hang', nguoiNhan: [HA, LAN], daNhac: [], thongBao: 'Bạn đã nhắc Hoàng Thu Hà, Ngô Thị Lan về 7 hồ sơ quá hạn. Lời nhắc đã hiện trên việc của họ.' },
     'POST /ban-tin/giao-tam': { daGiao: 2 }, 'POST /ban-tin/da-kiem-tra': { ok: true }, 'POST /ban-tin/da-kiem-tra/hoan-tac': { ok: true }, ...more }
   return { calls, callApi: async (path: string, opts: { method?: string; body?: unknown } = {}) => {
     const method = opts.method ?? 'GET', a = all[`${method} ${path.split('?')[0]}`]
@@ -74,12 +74,12 @@ test('Nhắc names the people before anything is sent, then the row says so and 
   const page = await mount({ banTin: leader(), callApi })
   await page.click(`the-${OVERDUE}-nhac`)
   await page.settle()
-  assert.match(page.text, /Gửi tin nhắn Chat cho Hoàng Thu Hà \(5 hồ sơ\), Ngô Thị Lan \(2 hồ sơ\)\./)
+  assert.match(page.text, /Hoàng Thu Hà \(5 hồ sơ\), Ngô Thị Lan \(2 hồ sơ\) sẽ thấy lời nhắc ngay trên việc của họ, trong Việc cần làm\./)
   assert.deepEqual(calls.map((c) => c.method), ['GET'])
   await page.press('Gửi lời nhắc')
   assert.deepEqual(calls.at(-1), { path: '/ban-tin/nhac', method: 'POST', body: { key: OVERDUE } })
   assert.ok(page.el(`the-${OVERDUE}-phan-hoi`))
-  assert.match(page.text, /Đang gửi lời nhắc 7 hồ sơ quá hạn cho Hoàng Thu Hà, Ngô Thị Lan qua Chat\./)
+  assert.match(page.text, /Bạn đã nhắc Hoàng Thu Hà, Ngô Thị Lan về 7 hồ sơ quá hạn\./)
   assert.equal(page.el(`the-${OVERDUE}-nhac`), null)
 })
 

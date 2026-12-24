@@ -105,16 +105,11 @@ export const DANH_MUC: CapDef[] = [
     id: 'nhac',
     nhom: 'thao-tac',
     ten: 'Nhắc người duyệt hồ sơ quá hạn',
-    moTa: 'Lập danh sách bước đang kẹt để bạn bấm gửi tin nhắc từng dòng qua Chat.',
-    dieuKien: (q) => (q?.chatBat
-      ? 'Mỗi người nhận tối đa một tin nhắc mỗi ngày cho cùng một mục.'
-      : 'Cần bật Chat nội bộ trên máy chủ mới gửi được tin nhắc.'),
-    nut: (q, trang) => {
-      if (!q?.chatBat) return []
-      return [onActionPage(trang)
-        ? { nhan: 'Xem hồ sơ quá hạn để nhắc', loai: 'gui', cau: 'nhắc người duyệt các hồ sơ kẹt' }
-        : { nhan: 'Mở Tổng quan', loai: 'mo-trang', trang: 'overview' }]
-    },
+    moTa: 'Lập danh sách bước đang kẹt để bạn bấm nhắc từng dòng. Lời nhắc hiện trên việc của người đang giữ.',
+    dieuKien: () => 'Mỗi người được nhắc tối đa một lần mỗi ngày cho cùng một mục.',
+    nut: (_q, trang) => [onActionPage(trang)
+      ? { nhan: 'Xem hồ sơ quá hạn để nhắc', loai: 'gui', cau: 'nhắc người duyệt các hồ sơ kẹt' }
+      : { nhan: 'Mở Tổng quan', loai: 'mo-trang', trang: 'overview' }],
     duocDung: (q) => Boolean(q?.coNhac),
     lyDoThieuQuyen: 'Chỉ Ban Giám đốc hoặc trưởng đơn vị có quyền nhắc người đang giữ hồ sơ quá hạn.',
     aliases: ['nhac nguoi duyet', 'nhac duyet', 'nhac ho so ket', 'nhac viec qua han', 'hoi duyet', 'nhac nho', 'nhac'],
@@ -389,7 +384,7 @@ function itemView(cap: CapDef, quyen: QuyenKhaNang, trang: PageRef | null): KhaN
 }
 
 export function traLoiKhaNang(phanTich: PhanTichKhaNang, { quyen = {}, trang = null }: { quyen?: QuyenKhaNang; trang?: PageRef | null } = {}): KhaNangResponse {
-  const q = { coGui: Boolean(quyen.coGui), coDuyet: Boolean(quyen.coDuyet), coNhac: Boolean(quyen.coNhac), coGiaoTam: Boolean(quyen.coGiaoTam), chatBat: Boolean(quyen.chatBat) }
+  const q = { coGui: Boolean(quyen.coGui), coDuyet: Boolean(quyen.coDuyet), coNhac: Boolean(quyen.coNhac), coGiaoTam: Boolean(quyen.coGiaoTam) }
 
   if (phanTich.loai === 'dieu-kien-duyet-nhanh') {
     const nut: KhaNangNut[] = q.coDuyet

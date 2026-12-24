@@ -259,6 +259,9 @@ export type RequestTimelineResponse = {
 // The start form of such a request as it was sent. again: the fields to be filled in anew, by name.
 export type ResendForm = { definition: string; fields: { id: string; name: string; type: string; device?: DeviceKind }[]; values: Record<string, string>; again: string[] }
 
+// Somebody reminded this person of the task (D63). by: as the person reads it, "Ban Giám đốc" or a name.
+export type Reminder = { by: string; at: string }
+
 export type TaskSummary = {
   workspace?: import('../studio/workspace.ts').Workspace
   processDefinitionId?: string
@@ -272,6 +275,7 @@ export type TaskSummary = {
   initiatorName: string | null // as the staff list or the record of the case has it; null: only the login is known
   amount: number | null // what the case would spend, when its process says which field that is and the step may read it
   overdue: boolean
+  reminder: Reminder | null
   aiVerdict: unknown
   aiBy?: VerdictBy // with aiVerdict: who found it
   ownRequest: boolean
@@ -311,6 +315,7 @@ export type TaskDetailResponse = {
   amount: number | null
   ownRequest: boolean
   ownRequestNote: string // who decides instead of the sender
+  reminder: Reminder | null
   form: ProcessCatalogField[]
   details: DescribedField[]
   ai: { verdict: unknown; review: unknown; by: VerdictBy; aiNgoai?: true } | null
