@@ -5,7 +5,7 @@
 import { requestGuidance, validateDraft } from '../../server/requests/assistance.ts'
 import { whoDecides } from '../../server/requests/level-up.ts'
 import { paperNote, type PaperNews } from '../../server/documents/papers.ts'
-import { describe, shownValue } from '../../server/workflow/forms.ts'
+import { describe, leftEmpty, shownValue } from '../../server/workflow/forms.ts'
 import { progressOf as progressOfSteps } from '../../server/workflow/progress.ts'
 import { linkedData, ruleOf, codeLabel } from '../../server/sources/linked.ts'
 import type { DangGoi, DichVuChiTiet, HangCho, PhieuMoi } from '../../server/dich-vu/types.ts'
@@ -757,7 +757,9 @@ function instanceVars(row: MockTask): Record<string, unknown> {
     // task-tp2 came back from a supplement round: the requester changed the category and raised the amount (stored raw).
     const tpChanges = [{ id: 'hangMuc', name: 'Hạng mục', before: 'thiet-bi', after: 'dich-vu' }, { id: 'soTien', name: 'Số tiền (đồng)', before: '30000000', after: '36000000' }]
     const round = ok ? {} : { supplementChanges: JSON.stringify(tpChanges), revisionHistory: JSON.stringify([revision(20, 'Bạn ghi rõ hạng mục chi.', tpChanges, row.initiator)]) }
-    return { ...own, ...round, hangMuc: ok ? 'thiet-bi' : 'dich-vu', soTien: ok ? 12500000 : 36000000, note: 'Thay máy chiếu hỏng không sửa được.', attachment: 'f2/bao-gia.pdf',
+    return { ...own, ...round, hangMuc: ok ? 'thiet-bi' : 'dich-vu', soTien: ok ? 12500000 : 36000000,
+      // task-tp3 was sent without a word on why and without its quotation.
+      ...(row.id === 'task-tp3' ? { note: '' } : { note: 'Thay máy chiếu hỏng không sửa được.', attachment: 'f2/bao-gia.pdf' }),
       ...staff('nv.hcth', 'hcth', null, 'Chuyên viên', 'tp-hcth'), ...budget('hcth'), ...rule(ok ? null : 'Số tiền vượt định mức còn lại của đơn vị') }
   }
   if (row.taskDefinitionKey === 'bgdReview') {
@@ -782,7 +784,7 @@ export function taskDetail(id: string) {
   const base = id.replace(/-m\d+$/, '')
   const row = ['staff', 'sv', 'tp', 'qtdt', 'lead', 'ctsv'].flatMap(tasks).find((t) => t.id === base) ?? tasks('ctsv')[0]
   if (row.mode === 'staff') return {
-    ...row, id, processInstanceId: 'ho-so-' + id, details: [{ id: 'title', name: 'Học viên', value: row.title }, { id: 'phone', name: 'Số điện thoại gia đình', value: '0900000000' }],
+    ...row, id, processInstanceId: 'ho-so-' + id, details: [{ id: 'title', name: 'Học viên', value: row.title }, { id: 'phone', name: 'Số điện thoại gia đình', value: '0900000000' }], empty: [],
     form: [{ id: 'lop', name: 'Tên lớp', type: 'string', required: true, readable: true, writable: true, value: '' },
       { id: 'soBuoi', name: 'Số buổi mỗi tuần', type: 'long', required: true, readable: true, writable: true, value: '' }],
     amount: null, ownRequestNote: whoDecides(undefined), staffData: [], linked: [], ghi: [], rule: null, needsPasskey: false, ai: null, revisions: [], changes: [], expense: false,
@@ -793,6 +795,7 @@ export function taskDetail(id: string) {
     id, processDefinitionId: row.processDefinitionId, processInstanceId: requests().find((r) => r.taskId === id)?.process_instance_id ?? 'ho-so-' + id, taskDefinitionKey: row.taskDefinitionKey, name: row.name, process: row.process, processKey: row.processKey, initiator: v.initiator as string, initiatorName: PEOPLE[v.initiator as string] ?? null, amount: (v.soTien as number | undefined) ?? null, ownRequest: false, ownRequestNote: whoDecides(undefined),
     form: filled(review ? TASK_FORM[row.taskDefinitionKey] : START_FORM[row.processKey], v, review),
     details: details(row.processKey, v),
+    empty: review ? leftEmpty(START_FORM[row.processKey], v, { hints: new Map(), money: row.processKey === 'duyet-to-trinh' }) : [],
     ai: review && v.aiVerdict ? { verdict: v.aiVerdict as string, review: v.aiReview as string, by: byOf(v.aiVerdict) } : null,
     ruleReasons: (v.ruleReasons as string) || null, issueError: (v.issueError as string) || null,
     escalation: v.approvers && v.lyDoChuyenCap ? v.lyDoChuyenCap as string : null,

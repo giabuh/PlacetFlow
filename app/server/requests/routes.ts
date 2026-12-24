@@ -12,7 +12,7 @@ import { requireActive, startableNow, stopped } from '../studio/generic-active.t
 import { isCheck } from '../studio/enrollment/parallel.ts'
 import { newestDefinitions } from '../workflow/newest.ts'
 import { isStudioKey, isSystemProcess, keyOf } from '../workflow/system.ts'
-import { toVariables, describe, processName } from '../workflow/forms.ts'
+import { toVariables, describe, leftEmpty, processName } from '../workflow/forms.ts'
 import { intakeOrThrow } from '../workflow/intake.ts'
 import { hangChoOf, congKhaiOf, personalOf, UU_TIEN_THUONG, HANG_CHO } from '../workflow/cong-khai.ts'
 import { definitionConfig, screeningConfig, parseXml, byTag, NS, dataObjects, processMeta, fieldHints, parseWrites, deviceFieldsOf, formRights } from '../workflow/bpmn.ts'
@@ -491,11 +491,8 @@ app.get('/api/tasks/:id', async (req): Promise<TaskDetailResponse> => {
       req.log.warn({ err: e, task: task.id }, 'linked data unavailable')
     }
   }
-  // A reviewer's own form is the decision and its comment: hints are for staff steps and the requester's supplement step.
   let hints = new Map<string, string>()
-  if (!review) {
-    try { hints = fieldHints(dataObjects(await docOf())) } catch (e) { req.log.warn({ err: e, task: task.id }, 'field hints unavailable') }
-  }
+  try { hints = fieldHints(dataObjects(await docOf())) } catch (e) { req.log.warn({ err: e, task: task.id }, 'field hints unavailable') }
   // In an application the case page shows the same person the same values (workspaces/), so its steps see them too.
   if (review || (staff && isStudioKey(pi.processDefinitionId))) {
     try {
@@ -539,13 +536,15 @@ app.get('/api/tasks/:id', async (req): Promise<TaskDetailResponse> => {
     // The web shows a notice instead of the decision buttons (completeTask is the real guard).
     ownRequestNote: whoDecides(levelUpOf(v, task)),
     ownRequest: (review || (page && isCheck(task.taskDefinitionKey)) || false) && v.initiator === req.user.username,
+    // A reviewer's own form is the decision and its comment: hints are for staff steps and the requester's supplement step.
     // A reviewer decides afresh each round: Flowable fills a property from the variable of the same name, which after a
     // supplement round is the earlier decision ('bo-sung') and question (kept apart in lastComment). The requester's
     // supplement step keeps their earlier answers to edit.
     form: withHints(access.editable(form).map((p) => ({ ...p,
       ...(captions.get(p.id) && { name: captions.get(p.id) }),
-      value: review && p.writable ? '' : p.value ?? v[p.id] ?? '' })), hints),
+      value: review && p.writable ? '' : p.value ?? v[p.id] ?? '' })), review ? new Map() : hints),
     details: describe(start.filter((p) => access.canRead(p.id)), vars),
+    empty: review || staff ? leftEmpty(start.filter((p) => access.canRead(p.id)), v, { hints, money: !!spent }) : [],
     // The AI label helps whoever decides; the sender never sees it, at their supplement step or at one of their own group.
     ai: !access.restricted && (review || staff) && v.initiator !== req.user.username && v.aiVerdict ? { verdict: v.aiVerdict, review: v.aiReview, by: verdictBy(v), ...(v.aiNgoai as boolean && { aiNgoai: true as const }) } : null,
     ruleReasons: access.restricted ? null : v.ruleReasons || null,

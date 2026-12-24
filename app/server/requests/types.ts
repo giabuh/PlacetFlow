@@ -12,7 +12,7 @@ import type { RecordName } from '../org/record-name.ts'
 import type { TermKey, Terms } from '../org/types.ts'
 import type { LinkedBlock, RuleResult, SourceRegistry, StaffStep } from '../sources/types.ts'
 import type { Withdrawal } from './withdraw.ts'
-import type { ApprovalTrailRow, DescribedField, DeviceInfo, FlowableProcessDefinition, FlowableVariable, FormProperty, PlannedStep, ScreeningConfig, StepProgress, TypedFlowableVariable } from '../workflow/types.ts'
+import type { ApprovalTrailRow, DescribedField, DeviceInfo, EmptyField, FlowableProcessDefinition, FlowableVariable, FormProperty, PlannedStep, ScreeningConfig, StepProgress, TypedFlowableVariable } from '../workflow/types.ts'
 
 export type IdentityLink = {
   type: string
@@ -312,6 +312,7 @@ export type TaskDetailResponse = {
   ownRequestNote: string // who decides instead of the sender
   form: ProcessCatalogField[]
   details: DescribedField[]
+  empty: EmptyField[] // what the sender left empty; none at the sender's own step
   ai: { verdict: unknown; review: unknown; by: VerdictBy; aiNgoai?: true } | null
   ruleReasons: unknown
   issueError: unknown

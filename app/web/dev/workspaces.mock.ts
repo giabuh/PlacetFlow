@@ -185,7 +185,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
     return { id, taskDefinitionKey: step.id, processDefinitionId: a.item.id, processInstanceId: c.id, name: step.name, process: a.app.name, processKey: a.id, initiator: c.by, initiatorName: PEOPLE[c.by] ?? null, amount: null, ownRequest: false, ownRequestNote: whoDecides(undefined),
       form: [...a.inputs(step.id).map(formField), ...(review ? [{ id: 'decision', name: 'Quyết định', type: 'enum', required: true, writable: true, enumValues: [{ id: 'duyet', name: 'Duyệt' }, { id: 'tu-choi', name: 'Từ chối' }] },
         { id: 'comment', name: 'Ý kiến', type: 'string', required: false, writable: true }] : [])],
-      details: described(a.start), expense: false, staffData: a.flow.steps.slice(0, c.step).map((s) => ({ step: s.name, fields: described(a.inputs(s.id)) })).filter((s) => s.fields.length),
+      details: described(a.start), empty: a.start.filter((f) => f.type !== 'photo' && [null, undefined, ''].includes(shown[f.id] as string)).map((f) => ({ id: f.id, name: f.name, ...(f.required && { asked: true as const }) })), expense: false, staffData: a.flow.steps.slice(0, c.step).map((s) => ({ step: s.name, fields: described(a.inputs(s.id)) })).filter((s) => s.fields.length),
       ai: null, ruleReasons: null, issueError: null, escalation: null, lastComment: null, changes: [], revisions: [], linked: [], rule: null, mode: review ? 'review' : 'staff', ghi: [], needsPasskey: false } as TaskDetailResponse
   }
 

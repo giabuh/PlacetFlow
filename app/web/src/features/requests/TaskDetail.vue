@@ -77,7 +77,7 @@ const inline = computed(() => !!props.presentation)
 
 const { proposal, proposalError, proposalLoading, impact, impactError, impactLoading, similar, daXem } = useCaseData({ task: () => props.task, mode: () => mode.value, given: () => props.impact, callApi: props.callApi })
 const rule = computed(() => ruleVerdict(props.task.rule))
-const review = computed(() => reviewOf({ rule: rule.value, impact: impact.value, ai: props.task.ai, changes: props.task.changes, reply: props.task.revisions?.at(-1)?.reply, escalation: props.task.escalation, issueError: props.task.issueError }))
+const review = computed(() => reviewOf({ rule: rule.value, impact: impact.value, ai: props.task.ai, changes: props.task.changes, reply: props.task.revisions?.at(-1)?.reply, escalation: props.task.escalation, issueError: props.task.issueError, empty: props.task.empty }))
 
 const caseTitle = computed(() => caseTitleOf(props.task, props.record ?? (props.listed ? { title: props.listed } : undefined)))
 const facts = computed(() => [caseTitle.value, props.task.amount ? money(props.task.amount) : '', props.task.initiator ? senderName(props.task) : ''].filter(Boolean).join(' · '))
@@ -208,7 +208,7 @@ const upload = (event: Event, id: string) => work('Đang tải tệp…', async 
 
 // The bar with the buttons stands outside the form (UiActionBar), so its submit button names the form.
 const formId = useId()
-const hasFacts = computed(() => !isSupplement.value && !confirmation.value && !!(props.task.details?.length || props.task.staffData?.length || props.task.page?.layout))
+const hasFacts = computed(() => !isSupplement.value && !confirmation.value && !!(props.task.details?.length || props.task.empty?.length || props.task.staffData?.length || props.task.page?.layout))
 // In an application its page says what comes first; elsewhere whoever fills something in starts with that.
 const formFirst = computed(() => props.factsLast || (isStaff.value && !props.record))
 // Beside an open case stand its steps, so what to check against follows in the same column there.
@@ -229,7 +229,7 @@ const question = computed(() => (isSupplement.value && !props.inRequest && props
         <LienThongPanel v-if="confirmation" v-model:choice="values.ungVien" v-model:pick="values.giaTriDung" :proposal="proposal" :error="proposalError" :loading="proposalLoading" :missing="pickError" />
         <ReviewPoints v-else-if="!isSupplement" :class="isStaff && 'order-last'" :review="review" :loading="impactLoading" :error="impactError" />
 
-        <CaseFacts v-if="hasFacts" :class="formFirst && 'order-last'" :task="task.id" :title="task.page?.context || (isStaff ? `Nội dung ${noun}` : `Nội dung ${t('deNghi')}`)" :details="task.details ?? []" :changes="task.changes" :staff-data="task.staffData" :layout="task.page?.layout" :call-api="props.callApi" />
+        <CaseFacts v-if="hasFacts" :class="formFirst && 'order-last'" :task="task.id" :title="task.page?.context || (isStaff ? `Nội dung ${noun}` : `Nội dung ${t('deNghi')}`)" :details="task.details ?? []" :empty="task.empty" :changes="task.changes" :staff-data="task.staffData" :layout="task.page?.layout" :call-api="props.callApi" />
 
         <UiPanel v-if="pageForm.length" :data-palette="task.page?.layout?.palette" :title="isSupplement ? 'Nội dung cần bổ sung' : task.page?.heading || 'Bạn cần điền'">
           <div class="flex flex-col gap-4">

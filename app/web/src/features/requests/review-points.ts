@@ -5,6 +5,7 @@
 import type { ImpactPathNode } from '../../../../server/tro-ly/types.ts'
 import type { TaskImpactResponse } from '../../../../server/ekg/types.ts'
 import type { VerdictBy } from '../../../../server/requests/types.ts'
+import type { EmptyField } from '../../../../server/workflow/types.ts'
 import { t, T } from '../../core/terms.ts'
 import { dateTime } from '../../core/format.ts'
 import { verdictLabel, type RuleVerdict, type Tone } from '../../ui/status.ts'
@@ -22,6 +23,7 @@ export type ReviewInput = {
   changes?: { name?: string }[]
   reply?: string // what the sender said with the last supplement
   escalation?: string | null
+  empty?: EmptyField[] // what the sender left empty
   issueError?: unknown
 }
 
@@ -30,7 +32,10 @@ const weightOf = (p: Point): number => (p.tone === 'bad' ? 0 : p.grave ? 1 : p.t
 const LEVEL: Record<string, Point['tone']> = { 'nghiem-trong': 'bad', cao: 'wait', 'trung-binh': 'wait' }
 const GRAVE = new Set<string | null | undefined>(['nghiem-trong', 'cao'])
 
-export function reviewOf({ rule, impact, ai, changes = [], reply, escalation, issueError }: ReviewInput): Review {
+// Names in one line; "(nếu có)" is said to the sender, not to whoever misses it.
+export const namesOf = (fields: EmptyField[]): string => fields.map((f) => (f.name || f.id).replace(/\s*\(nếu có\)$/i, '')).join(', ')
+
+export function reviewOf({ rule, impact, ai, changes = [], reply, escalation, issueError, empty = [] }: ReviewInput): Review {
   const points: Point[] = [], rest: Review['rest'] = []
   if (issueError) points.push({ id: 'chua-cap', tone: 'bad', text: `Chưa cấp được ${t('vanBan')}: ${String(issueError)}`, source: 'Hệ thống' })
   const failed = rule?.tone === 'bad'
@@ -50,6 +55,9 @@ export function reviewOf({ rule, impact, ai, changes = [], reply, escalation, is
     }
     if (chip.ma === 'nguon.cu') points.push({ id: 'nguon-cu', tone: 'wait', source: DATA, text: `${chip.nhan}: số liệu bên dưới có thể chưa mới.`, proof: (chip.canCu as ImpactPathNode[][]).map(pathText).join(' · ') })
   }
+  // Approving without what the process asks for is the approver's to know before, not after.
+  const lacking = namesOf(empty.filter((f) => f.asked)), blank = namesOf(empty.filter((f) => !f.asked))
+  if (lacking) points.push({ id: 'con-thieu', tone: 'wait', grave: true, text: `${T('nguoiGui')} chưa gửi kèm: ${lacking}.`, source: T('deNghi') })
   const who = ai?.by === 'ai' ? 'Trợ lý AI' : 'Kiểm tra tự động'
   // A failed rule is told by itself; the check only repeats it.
   const says = ai && !(failed && ai.by !== 'ai') && ai.verdict !== 'hop-le' ? ai : null
@@ -73,12 +81,13 @@ export function reviewOf({ rule, impact, ai, changes = [], reply, escalation, is
   const conclusion: Review['conclusion'] = failed ? { tone: 'bad', text: `Không đạt quy tắc của ${t('quyTrinh')}` }
     : goiY?.muc === 'chan' ? { tone: 'bad', text: goiY.ketLuan }
       : goiY?.muc === 'xem-ky' ? { tone: 'wait', text: goiY.ketLuan }
-        : serious ? { tone: points[0]!.tone, text: 'Cần xem kỹ trước khi quyết định' }
+        : serious ? { tone: points[0]!.tone, text: points[0]!.id === 'con-thieu' ? `Cần xem kỹ: chưa có ${lacking}` : 'Cần xem kỹ trước khi quyết định' }
           : goiY?.muc === 'luu-y' ? { tone: 'wait', text: goiY.ketLuan }
             : open ? { tone: 'wait', text: `Có ${open} điểm cần xem` }
               : passed ? { tone: 'good', text: 'Đủ điều kiện, không có điểm cần lưu ý' }
                 : rule || ai || impact ? { tone: 'neutral', text: `Chưa kiểm tra được trước, bạn đọc kỹ ${t('hoSo')}` } : null
   const checked = [
+    ...(blank ? [{ id: 'de-trong', text: `${T('nguoiGui')} để trống: ${blank}` }] : []),
     ...(rule && !failed ? [{ id: 'kiem-tra-luat', text: rule.tone === 'good' ? `Đúng quy tắc của ${t('quyTrinh')}` : `Quy tắc: ${rule.label}` }] : []),
     ...(ai && !says && !(failed && ai.by !== 'ai') && !(rule && ai.by !== 'ai') ? [{ id: 'ai-tham-dinh', text: `${who}: ${verdictLabel(ai.verdict, ai.by)}`, aiNgoai: ai.aiNgoai }] : []),
     ...(impact ? [{ id: 'du-lieu-luc', text: `${DATA}: ${impact.syncedAt ? `đọc lúc ${dateTime(impact.syncedAt)}${stale(impact.syncedAt) || impact.syncError ? ', có thể chưa mới' : ''}` : 'chưa đồng bộ lần nào'}` }] : []),

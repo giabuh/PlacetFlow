@@ -13,6 +13,7 @@ import { NS, byTag, parseXml } from '../../workflow/bpmn.ts'
 import { SOURCES } from '../../../test/support/test-sources.ts'
 import type { CanvasGraph, CanvasNode } from '../../canvas/types.ts'
 
+// `without`: fields the sender left empty.
 const FILE = '0b6f3c1e-2d4a-4b8c-9e1f-3a5b7c9d1e0a/don.pdf'
 const PHOTO = '0b6f3c1e-2d4a-4b8c-9e1f-3a5b7c9d1e0b/anh.jpg'
 const DEF = 'mau-thu:1:x'
@@ -35,7 +36,7 @@ function xmlOf(step: Step, reads?: string[]): string {
   return graphToPackage(g, { sources: SOURCES }).bpmn
 }
 
-async function fixture(t: TestContext, step: Step, reads?: string[], ekg?: AppDeps['ekg']) {
+async function fixture(t: TestContext, step: Step, reads?: string[], ekg?: AppDeps['ekg'], without: string[] = []) {
   const xml = xmlOf(step, reads)
   const doc = parseXml(xml)
   const form = (tag: string, id: string) => ({ processDefinitionId: DEF, formProperties: byTag(byTag(doc, NS.bpmn, tag).find((x) => x.getAttribute('id') === id)!, NS.flowable, 'formProperty').map((p) => ({
@@ -45,6 +46,7 @@ async function fixture(t: TestContext, step: Step, reads?: string[], ekg?: AppDe
     cb_found: true, cb_ho_ten: 'SECRET-name', cb_don_vi: 'SECRET-unit', buocTruoc: 'SECRET-earlier', staff0_by: 'nv0', comment: 'SECRET-comment', decision: 'duyet',
     ruleOk: false, ruleReasons: 'SECRET-reason', aiVerdict: 'hop-le', aiReview: 'SECRET-review', issueError: 'SECRET-issue', approvers: ',x,', lyDoChuyenCap: 'SECRET-escalation',
     supplementChanges: JSON.stringify([{ id: 'note', before: 'SECRET-before', after: 'SECRET-after' }]), revisionHistory: JSON.stringify([{ at: '2026-01-01T00:00:00Z', by: 'sv1', question: 'SECRET-question', changes: [] }]) }
+  for (const id of without) delete vars[id]
   const list = Object.entries(vars).map(([name, value]) => ({ name, value }))
   const task = { id: 't1', taskDefinitionKey: step, processInstanceId: 'p1', processDefinitionId: DEF, assignee: null, name: 'Bước', createTime: '2026-01-02T00:00:00Z' }
   const state = { completed: [] as unknown[], drafted: [] as unknown[], sealed: [] as Record<string, unknown>[] }
@@ -89,6 +91,13 @@ test('a restricted staff step gets only its reads: context, linked data, inbox, 
   for (const path of ['impact', 'tuong-tu']) assert.equal((await call('GET', `/api/tasks/t1/${path}`)).statusCode, 404, path)
   assert.equal((await call('GET', `/api/files/${PHOTO}?task=t1`)).statusCode, 200)
   assert.equal((await call('GET', `/api/files/${FILE}?task=t1`)).statusCode, 404)
+})
+
+test('a reviewer is told what the sender left empty, as far as their step may read', async (t) => {
+  const empty = async (step: Step, reads?: string[]) => (await (await fixture(t, step, reads, undefined, ['note', 'attachment'])).call('GET', '/api/tasks/t1')).json().empty
+  assert.deepEqual((await empty('approval1')).map((f: { id: string }) => f.id), ['note', 'attachment'])
+  assert.deepEqual(await empty('approval1', ['title', 'attachment']), [{ id: 'attachment', name: 'Tệp' }])
+  assert.deepEqual(await empty('staff1', []), [])
 })
 
 test('an empty list hides everything, the title in the inbox included', async (t) => {

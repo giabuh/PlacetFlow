@@ -64,6 +64,16 @@ test('a grave warning never stands beside "Nên duyệt", and never makes Duyệ
   assert.ok(barOf(choices.slice(0, 2), 'ask').buttons.every((b) => b.variant !== 'primary'))
 })
 
+test('what the process asks for and is missing is said before the decision; what may be empty is no warning', () => {
+  const empty = [{ id: 'note', name: 'Thuyết minh' }, { id: 'attachment', name: 'Báo giá (nếu có)', asked: true as const }]
+  const r = reviewOf({ ...nothing, rule: good, empty })
+  assert.deepEqual(r.points.map((p) => p.text), ['Người gửi chưa gửi kèm: Báo giá.'])
+  assert.deepEqual([r.conclusion!.text, r.lead], ['Cần xem kỹ: chưa có Báo giá', 'none'])
+  assert.equal(r.checked[0]!.text, 'Người gửi để trống: Thuyết minh')
+  const fineCase = reviewOf({ ...nothing, rule: good, empty: empty.slice(0, 1) })
+  assert.deepEqual([fineCase.points, fineCase.conclusion!.tone, fineCase.lead], [[], 'good', 'approve'])
+})
+
 test('the word of the sender with a supplement stands among the points', () => {
   assert.equal(reviewOf({ ...nothing, rule: good, reply: 'Em đã nộp bản giấy' }).points[0]!.text, 'Người gửi nhắn: “Em đã nộp bản giấy”')
 })
