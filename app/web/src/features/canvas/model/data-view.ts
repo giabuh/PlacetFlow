@@ -33,7 +33,7 @@ export function reviewerSees(graph: CanvasGraph, dataMap: CanvasDataMap | null |
   const lookups = [...graph.lookups].sort((a, b) => b.name.length - a.name.length)
   const hidden = (name: string): boolean => {
     const l = lookups.find((x) => name.startsWith(x.name + '_'))
-    return !!l && routing(l, catalog?.sources?.find((s) => s.view === l.view), name.slice(l.name.length + 1))
+    return !!l && routing(catalog?.sources?.find((s) => s.view === l.view), name.slice(l.name.length + 1))
   }
   return [...new Set([...fields, ...rest])].filter((name) => (reads ? reads.includes(name) : !hidden(name)))
 }

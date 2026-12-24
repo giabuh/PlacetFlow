@@ -47,7 +47,7 @@ export function linkedData(objects: Record<string, unknown> | null | undefined, 
     const source = Object.hasOwn(sources ?? {}, l.view) ? sources![l.view] : undefined
     if (!source?.cot) return []
     const found = isTrue(vars?.[`${l.name}_found`])
-    const columns = inOrder(source.cot).filter(([column]) => canRead(`${l.name}_${column}`) && !(deciding && routing(l, source, column)))
+    const columns = inOrder(source.cot).filter(([column]) => canRead(`${l.name}_${column}`) && !(deciding && routing(source, column)))
     if (!columns.length) return []
     const fields = found
       ? columns.map(([column, { nhan, kieu, gia_tri }]) => ({ label: nhan, value: show(vars![`${l.name}_${column}`], kieu, gia_tri) }))

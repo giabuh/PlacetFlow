@@ -44,6 +44,7 @@ const RETIRED: [word: RegExp, instead: string][] = [
 const KEPT: [file: RegExp, text: RegExp, why: string][] = [
   [/^app\/server\/ekg\/hoi-dap\.ts$/, /anh\/chị được xem|viec_cho xem/, 'instructions and facts for the model, pinned by app/eval'],
   [/^app\/server\/(ekg\/(mapping|quy-che|bai-hoc-de-xuat)|ai\/agent)\.ts$/, /^(Bạn (đề xuất|giúp|hỗ trợ)|Chọn loai|Nhóm )/, 'instructions to the model'],
+  [/^app\/processes\/(specs\/)?duyet-to-trinh\./, /do luật quyết định/, 'part of the prompt the eval figures were measured with (eval/__tests__/prompt-pin.test.ts): changes with the next measurement'],
   [/^app\/server\/workflow\/(bpmn|validate)\.ts$/, /các mục plugin,|^plugin\./, 'names written in a BPMN file'],
   [/^app\/web\/src\/layout\/nav\.ts$/, /^(Hộp việc, |Liên thông dữ liệu$|Cấu hình nguồn, |Bài học$|Hộp đen quyết định$|Tra cứu tổ chức, |Bản sao số của thiết bị$|Vướng mắc, |Cài gói ngành$|Xác nhận bằng vân tay hoặc khuôn mặt, |Danh mục )/, 'old page names, found by the quick search'],
   [/^app\/web\/src\/features\/canvas\/model\/blocks\.ts$/, /, /, 'words a person may type to find a block'],
