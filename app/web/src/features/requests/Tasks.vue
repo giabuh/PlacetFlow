@@ -161,6 +161,10 @@ const decisionChips = [{ id: '', label: 'Tất cả' }, ...DECISIONS.map((id) =>
 const handledShown = computed(() => handledRows(props.handled, decision.value, query.value))
 const handledNarrowed = computed(() => !!decision.value || !!query.value.trim())
 watch(() => tab.value === 'da-xu-ly' && handledNarrowed.value && props.handledMore, (all) => { if (all) emit('all-handled') }, { immediate: true })
+// What was found is drawn a part at a time: it may be years of decisions.
+const upTo = ref(SIZE)
+watch([decision, query], () => { upTo.value = SIZE })
+const handledDrawn = computed(() => (handledNarrowed.value ? handledShown.value.slice(0, upTo.value) : handledShown.value))
 const allHandled = () => { query.value = ''; decision.value = '' }
 
 // The assistant's hint ("Có 3 hồ sơ duyệt nhanh được, xem?"), read again when the list changes; no hint on any error.
@@ -246,7 +250,7 @@ watch([() => props.tasks.length, hasReview], docGoiY)
       </div>
       <UiPanel v-if="handled.length || !handledFailed" id="da-xu-ly" flush>
         <ul v-if="handledShown.length" class="divide-y divide-ash">
-          <UiRow v-for="h in handledShown" :key="h.processInstanceId" :title="h.title || h.process || ''" :href="h.href ? `${h.href}?ve=tasks` : undefined"
+          <UiRow v-for="h in handledDrawn" :key="h.processInstanceId" :title="h.title || h.process || ''" :href="h.href ? `${h.href}?ve=tasks` : undefined"
             :meta="[h.initiatorName, h.amount && money(h.amount), decided(h), dateTime(h.decidedAt), h.process !== h.title && h.process].filter(Boolean).join(' · ')">
             <template #status><UiBadge :tone="toneOf('handled', h)">{{ handledNow(h) }}</UiBadge></template>
             <p v-if="h.escalation" class="mt-0.5 text-small text-steel">Tự động chuyển cấp: {{ h.escalation }}</p>
@@ -255,6 +259,7 @@ watch([() => props.tasks.length, hasReview], docGoiY)
         </ul>
         <UiEmpty v-else-if="handled.length && !handledMore" :title="`Không tìm thấy ${t('hoSo')} phù hợp.`"><template #action><UiButton id="xem-het-da-xu-ly" @click="allHandled">Xem tất cả</UiButton></template></UiEmpty>
         <UiEmpty v-else-if="!handled.length" :title="busy ? 'Đang tải…' : 'Bạn chưa xử lý việc nào.'" />
+        <div v-if="handledDrawn.length < handledShown.length" class="border-t border-ash px-4.5 py-3"><UiButton id="tim-them" size="sm" @click="upTo += SIZE">Xem thêm {{ Math.min(SIZE, handledShown.length - upTo) }} trong {{ handledShown.length }} {{ t('hoSo') }}</UiButton></div>
         <p v-if="handledNarrowed && handledMore" role="status" class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-ash px-4.5 py-3 text-small text-steel">
           <template v-if="handledRest === 'failed'">Chưa tìm được trong những {{ t('hoSo') }} cũ hơn.<UiButton id="tim-lai" size="sm" @click="emit('all-handled')">Thử lại</UiButton></template>
           <template v-else>Đang tìm trong những {{ t('hoSo') }} cũ hơn…</template>

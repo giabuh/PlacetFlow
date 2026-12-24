@@ -11,7 +11,7 @@ export type Handled = { rows: HandledRow[]; total: number; next: number | null }
 const FRESH = 10 * 60_000
 // The cases decided a moment ago that no person has yet, as one text that changes with them; '' when all have settled. An older one waits
 // for something else, and asking again and again would not move it.
-export const settling = (rows: Pick<HandledRow, 'processInstanceId' | 'waitingFor' | 'ending' | 'decidedAt'>[], now = Date.now()): string =>
+export const settling = (rows: Pick<HandledRow, 'processInstanceId' | 'waitingFor' | 'ending' | 'decidedAt'>[] = [], now = Date.now()): string =>
   rows.filter((r) => !r.ending && (!r.waitingFor || r.waitingFor === 'Đang xử lý tự động') && now - Date.parse(r.decidedAt ?? '') < FRESH).map((r) => r.processInstanceId).join()
 
 // What this person can have decided, for the chips above the list (#/viec?xem=da-xu-ly&chon=<id>).

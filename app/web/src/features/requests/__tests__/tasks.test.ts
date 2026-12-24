@@ -161,6 +161,12 @@ test('what was handled is found by its name and by what this person decided, amo
   await found.click('xem-het-da-xu-ly')
   assert.match(found.text, /Tạm ứng/)
   found.unmount()
+  const years = await open([], { handled: Array.from({ length: 45 }, (_, i) => past('p' + i, 'Mua ghế số ' + i, 'duyet')), query: { xem: 'da-xu-ly', chon: 'duyet' } })
+  assert.equal(years.titles().length, 20)
+  await years.click('tim-them')
+  assert.equal(years.titles().length, 40)
+  assert.match(years.text, /Xem thêm 5 trong 45 hồ sơ/)
+  years.unmount()
   const failed = await open([], { handled, handledMore: true, handledRest: 'failed', query: { xem: 'da-xu-ly', chon: 'duyet' }, onAllHandled: () => { all++ } })
   assert.match(failed.text, /Chưa tìm được trong những hồ sơ cũ hơn/)
   const before = all

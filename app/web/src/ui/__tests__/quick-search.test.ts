@@ -15,6 +15,11 @@ const SOURCES = {
 const ITEMS = quickItems(SOURCES)
 const labels = (groups: QuickGroup[]) => groups.flatMap((g) => g.items.map((it) => it.label))
 
+test('a request is found by what this person decided on it, which its line does not repeat', () => {
+  const items = quickItems({ handled: [{ processInstanceId: 'a', title: 'Tạm ứng', decision: 'tu-choi', waitingFor: 'x', process: 'P', href: '#/ung-dung/p/ho-so/a' }, { processInstanceId: 'b', title: 'Mua ghế', decision: 'duyet', waitingFor: 'x', process: 'P', href: '#/ung-dung/p/ho-so/b' }] })
+  assert.deepEqual(['đã duyệt', 'da tu choi'].map((q) => quickSearch(items, q).flatMap((g) => g.items.map((x) => x.label))), [['Mua ghế'], ['Tạm ứng']])
+})
+
 test('every source becomes items that open the right page; a row without an id or key is left out', () => {
   const to = Object.fromEntries(ITEMS.map((it) => [it.label + '|' + it.group, it.to]))
   const [, TASK, DONE, REQUEST, PROCESS, DOCUMENT] = GROUPS()
