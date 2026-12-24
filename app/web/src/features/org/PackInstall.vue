@@ -124,7 +124,7 @@ const totals = computed(() => {
 })
 const summary = computed(() => {
   const p = preview.value
-  return p ? `${p.units.length} ${t('donVi')}, ${p.people.length} người, ${p.budgets.length} định mức, ${p.processes.length} ${t('quyTrinh')}` : ''
+  return p ? ([[p.units.length, t('donVi')], [p.people.length, 'người'], [p.budgets.length, 'định mức'], [p.processes.length, t('quyTrinh')]] as const).filter(([n]) => n).map(([n, what]) => `${n} ${what}`).join(', ') : ''
 })
 const installedCount = computed(() => cards.value.filter((c) => c.status === 'installed').length)
 // The AI's catalog plus the groups the pack will create, so a card names them and Sửa offers them to start a process.
