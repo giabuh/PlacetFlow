@@ -101,6 +101,14 @@ test('what this person approved a moment ago is told with the budget, and weighs
   assert.deepEqual([over.tone, closed.lead, closed.conclusion!.text], ['bad', 'none', 'Cần xem kỹ trước khi quyết định'])
 })
 
+test('the gravest point is kept in its first sentence for the sheet of the approval; a light one is not', () => {
+  const at = (text: string, over: object = {}) => reviewOf({ ...nothing, rule: good, impact: { ...impact('task-tp1'), budget: null, goiY: null, factors: [{ code: 'anomaly.dataConflict', dimension: 'anomaly', level: 'cao', text, facts: {}, path: [], related: [], ...over }] } as unknown as ReviewInput['impact'] }).gravest
+  assert.deepEqual(at('Hai phòng ghi hai số tài khoản khác nhau cho CTY CP. AN PHÁT. Phòng Kế toán đang được giao xử lý.'), { tone: 'wait', text: 'Hai phòng ghi hai số tài khoản khác nhau cho CTY CP. AN PHÁT.' })
+  assert.equal(at('Cộng lại là 55.000.000 đ, vượt mức. Cần kiểm tra.')!.text, 'Cộng lại là 55.000.000 đ, vượt mức.')
+  assert.equal(at('Lần đầu chi.', { level: 'trung-binh' }), undefined)
+  assert.deepEqual(reviewOf({ ...nothing, rule: bad }).gravest, { tone: 'bad', text: 'Vượt định mức' })
+})
+
 test('what is missing comes directly after the failed rules, before any other grave point', () => {
   const base = impact('task-tp2') as NonNullable<ReviewInput['impact']>
   const r = reviewOf({ ...nothing, rule: bad, impact: base, empty: [{ id: 'attachment', name: 'Hóa đơn', asked: true }] })

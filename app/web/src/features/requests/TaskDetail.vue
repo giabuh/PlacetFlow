@@ -262,7 +262,7 @@ const question = computed(() => (isSupplement.value && !props.inRequest && props
     <CaseEvidence v-if="isSupplement && !inRequest && task.revisions?.length" :linked="[]" :similar="null" :revisions="task.revisions" :impact="null" :rest="[]" :noun="noun" />
 
     <DecisionBar v-if="isReview" ref="bar" v-model:texts="texts" v-model:chosen="chosen" :form="task.form" :facts="facts" :noun="noun" :failed="rule?.tone === 'bad'" :confirmation="confirmation"
-      :lead="impactLoading || impactError ? 'none' : review.lead" :own="task.ownRequest ? `Bạn là ${t('nguoiGui')} ${noun} này nên không tự duyệt được. ${task.ownRequestNote ?? ''}` : undefined" :passkey="task.needsPasskey" :writes="confirmation ? [] : task.ghi"
+      :lead="impactLoading || impactError ? 'none' : review.lead" :gravest="confirmation ? undefined : review.gravest" :own="task.ownRequest ? `Bạn là ${t('nguoiGui')} ${noun} này nên không tự duyệt được. ${task.ownRequestNote ?? ''}` : undefined" :passkey="task.needsPasskey" :writes="confirmation ? [] : task.ghi"
       :draftable="config.ai && !confirmation" :filled="filled" :inline="inline" :busy="!!busy" :blocked="blocked" :problem="problem" :unsure="unsure" :ready="ready" @send="decide" @check="checkSent" @draft="draft" />
     <component :is="inline ? 'div' : UiActionBar" v-else v-bind="inline ? { class: 'flex justify-end border-t border-ash pt-4' } : {}">
       <template v-if="!inline && task.needsPasskey" #info>Bước này cần xác nhận bằng vân tay hoặc khuôn mặt.</template>
