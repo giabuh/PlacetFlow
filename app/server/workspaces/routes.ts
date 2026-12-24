@@ -22,7 +22,7 @@ import { hasApprover, parseTrail, varsOf } from '../requests/instances.ts'
 import type { FlowableHistoricInstance, FlowableHistoricVarItem, FlowableTask, IdentityLink } from '../requests/types.ts'
 import { createLabel, resolveApp, type App, type ResolvedBlock } from '../studio/app.ts'
 import { defaultWorkspace, scopes, type Scope } from '../studio/workspace.ts'
-import { parseXml } from '../workflow/bpmn.ts'
+import { dataObjects, parseXml } from '../workflow/bpmn.ts'
 import { HANG_CHO } from '../workflow/cong-khai.ts'
 import { ADMIN_ROLE, manages } from '../workflow/ownership.ts'
 import { endWord, outcomeOf } from '../workflow/progress.ts'
@@ -34,9 +34,12 @@ import type { FlowableProcessDefinition } from '../workflow/types.ts'
 import { tallyOf } from './tally.ts'
 import { caseSteps, type FinishedStep } from './steps.ts'
 import { readHolders } from '../requests/holders.ts'
-import { canAct, caseAddress, fieldsOf, fileOf, isNumeric, pagesFor, project, readable, rolesOn, type Grants } from './access.ts'
+import { recordedName, staffNames } from '../requests/people.ts'
+import { loadSources } from '../sources/lookup.ts'
+import { flowableDate } from '../ekg/dates.ts'
+import { canAct, caseAddress, fieldsOf, fileOf, isNumeric, pagesFor, project, readable, rolesOn, toldEnds, TOLD_DAYS, type Grants } from './access.ts'
 import { readDefinition, type Definition } from './definition.ts'
-import type { CaseLinks, MeasureGroup, MeasurePage, RecordDetail, RecordPage, RecordRow, WorkspaceSummary, WorkspaceView } from './types.ts'
+import type { CaseLinks, MeasureGroup, MeasurePage, RecordDetail, RecordPage, RecordRow, ToldCase, WorkspaceSummary, WorkspaceView } from './types.ts'
 
 const enc = encodeURIComponent
 // One query never reads more cases or tasks than this. Beyond it the answer says truncated.
@@ -224,12 +227,14 @@ async function byId(svc: string, ids: string[]): Promise<Case[]> {
   return out
 }
 
-const accessTo = (def: Definition, c: Case, user: AuthUser, manager: boolean, mine: Tasks): Access => ({ def, manager,
+// latest: the version in use now, given where one case is opened: only there may somebody who is told of its result read it.
+const accessTo = (def: Definition, c: Case, user: AuthUser, manager: boolean, mine: Tasks, latest?: Definition | null): Access => ({ def, manager,
   // A case that ended while the tasks were read is no longer waiting on anyone.
-  grants: { manager, ...rolesOn(def, c.vars, user.username, c.did), current: c.end ? [] : (mine.get(c.id) ?? []).map((x) => x.taskDefinitionKey) } })
+  grants: { manager, ...rolesOn(def, c.vars, user.username, c.did, latest ? { ...c, roles: user.roles, latest } : undefined), current: c.end ? [] : (mine.get(c.id) ?? []).map((x) => x.taskDefinitionKey) } })
 // Enough to tell someone their case cannot be read right now, when its definition is what cannot be read.
 const tookPart = (c: Case, user: AuthUser): boolean => c.vars.initiator === user.username || c.did.length > 0 || hasApprover(c.vars.approvers, user.username)
-const sees = ({ grants: g }: Access): boolean => g.manager || g.starter || g.current.length > 0 || g.past.length > 0
+const works = ({ grants: g }: Pick<Access, 'grants'>): boolean => g.manager || g.starter || g.current.length > 0 || g.past.length > 0
+const sees = (a: Access): boolean => works(a) || !!a.grants.told
 
 // The open step a row tells of: the reader's own, else the one that waits longest.
 function openTask(c: Case, { def }: Access, user: AuthUser, tasks: Tasks, mine: Tasks): { own?: FlowableTask; task?: FlowableTask } {
@@ -349,14 +354,16 @@ app.get('/api/workspaces/:key', async (req): Promise<WorkspaceView> => {
   const known = starts || tasks.length > 0 || taken.length > 0 || part.rows.some((c) => c.key === key && tookPart(c, user))
   const def = await definitionOf(svc, d.id).catch((e) => { throw statusOf(e) !== 503 || known || maybeManager(user) ? e : noApp() })
   const manager = !d.lost && manages(user.roles, def.managers)
-  if (!known && !manager) throw noApp()
+  // Whoever is only told of results opens one case at a time, from the home page.
+  const told = !known && !manager && !d.lost && toldEnds(def, user.roles).length > 0
+  if (!known && !manager && !told) throw noApp()
   const link = starts ? (await linksOf(svc, [{ d, def }])).get(key) : undefined
   const start = starts && !def.public && link !== null
   const resolved = resolveApp(def.flow, def.workspace)
   const facts = { waiting: (await waitingIn(svc, user, tasks)).get(key) ?? 0, canStart: start, manage: manager }
   return { ...summaryOf(d, def, facts), definition: d.id, open: (def.workspace ?? defaultWorkspace()).open,
     steps: def.flow.steps.map(({ id, name, kind }) => ({ id, name, kind })),
-    pages: pagesFor(resolved, def, { ...standing(def, user, manager, starts, tasks, taken), roles: user.roles, canStart: start, registers: await registersOf(svc, resolved, user) }),
+    pages: pagesFor(told ? { ...resolved, pages: resolved.pages.filter((p) => p.kind === 'record') } : resolved, def, { ...standing(def, user, manager, starts, tasks, taken), ...(told && { told: true as const }), roles: user.roles, canStart: start, registers: await registersOf(svc, resolved, user) }),
     ...(start && link && { record: link }) }
 })
 
@@ -488,7 +495,7 @@ async function openCase(svc: string, req: FastifyRequest): Promise<{ c: Case; ac
     throw statusOf(e) !== 503 || part ? e : await absent()
   })
   const holding = byCase(own)
-  const access = accessTo(def, c, user, manager, holding)
+  const access = accessTo(def, c, user, manager, holding, latest instanceof Error || d.lost ? null : latest)
   if (!sees(access)) throw await absent()
   return { c, access, holding, done: did.tasks, absent }
 }
@@ -505,7 +512,7 @@ app.caseLinks = async (user, ids): Promise<CaseLinks> => {
   const holding = byCase(mine.rows)
   return { tasks: new Set(mine.rows.map((x) => x.id)), cases: new Map(did.mark(found).flatMap((c): [string, string][] => {
     const d = defs.get(c.key ?? ''), def = read.get(c.definition), latest = d && read.get(d.id)
-    if (!d || !def || !sees(accessTo(def, c, user, !d.lost && !!latest && manages(user.roles, latest.managers), holding))) return []
+    if (!d || !def || !sees(accessTo(def, c, user, !d.lost && !!latest && manages(user.roles, latest.managers), holding, d.lost ? null : latest))) return []
     // A sender has a page of their own for what they sent.
     return [[c.id, c.vars.initiator === user.username ? '#/de-nghi/' + enc(c.id) : caseAddress(c.key!, c.id)]]
   })) }
@@ -516,10 +523,66 @@ app.get('/api/workspaces/:key/records/:id', async (req): Promise<RecordDetail> =
   const svc = await bffToken()
   const { c, access, holding, done } = await openCase(svc, req)
   const [tasks, terms] = await Promise.all([c.end ? [] : tasksOf(svc, c.id), words()])
+  if (!works(access)) return { row: rowOf(c, access, {}), done, steps: [], events: [
+    { at: c.start, text: access.def.workspace?.create || `Gửi ${t(terms, 'deNghi')}` }, { at: c.end!, text: endWord(c.endId, c.vars, c.why) }],
+    told: { sender: (await sendersOf(svc, [{ c, def: access.def }])).get(c.id) ?? null, read: (await marked(svc, user)).has(c.id) } }
   const at = openTask(c, access, user, byCase(tasks), holding)
   const [row] = await withHolders(svc, [{ c, access, task: at.task, row: rowOf(c, access, at) }])
   const current = row!.step && row!.step.id !== AUTO ? row!.step.id : null
   return { row: row!, ...await historyOf(svc, c, access, user, terms, current, done), done }
+})
+
+// "Để bạn biết" (D62): the results a group of this person is told of, newest first, until they mark them as read. What they sent or
+// worked on is not news to them. The right is rolesOn's, asked again for every case.
+const TOLD = 200
+const marked = async (svc: string, user: AuthUser): Promise<Set<string>> =>
+  new Set((await gw<{ case_id: string }[]>(svc, `/data/told_read?select=case_id&username=eq.${enc(user.username)}`)).map((r) => r.case_id))
+// The sender by name: the staff list, then what the case itself looked up about them, then the login.
+async function sendersOf(svc: string, list: { c: Case; def: Definition }[]): Promise<Map<string, string>> {
+  const names = await staffNames(gw, svc, list.map((x) => x.c.vars.initiator))
+  const unknown = list.filter((x) => typeof x.c.vars.initiator === 'string' && !names.has(x.c.vars.initiator))
+  const sources = unknown.length ? await loadSources(gw, svc).catch(() => null) : null
+  const recorded = new Map(sources ? await Promise.all(unknown.map(async ({ c, def }) => [c.id, await rawXml(svc, c.definition)
+    .then((xml) => recordedName(dataObjects(parseXml(xml)), c.vars, sources, fieldAccess(def.policy, '').canRead), () => null)] as const)) : [])
+  return new Map(list.flatMap(({ c }) => { const by = c.vars.initiator; return typeof by === 'string' && by ? [[c.id, names.get(by) ?? recorded.get(c.id) ?? by] as const] : [] }))
+}
+app.get('/api/told', async (req): Promise<ToldCase[]> => {
+  const { user } = req
+  const svc = await bffToken()
+  const defs = (await current(svc)).filter((d) => !d.lost && !isSystemProcess(d.key))
+  const read = await definitionsOf(svc, defs.map((d) => d.id))
+  const telling = defs.flatMap((d) => { const latest = read.get(d.id), ends = latest ? toldEnds(latest, user.roles) : []; return ends.length ? [{ d, latest: latest!, ends }] : [] })
+  if (!telling.length) return []
+  const since = flowableDate(Date.now() - TOLD_DAYS * 86_400_000)
+  const [seen, did, ...ended] = await Promise.all([marked(svc, user), completed(svc, user, {}), ...telling.map(async ({ d, ends }) =>
+    (await collect<FlowableHistoricInstance>(svc, '/workflow/query/historic-process-instances', { processDefinitionKey: d.key, finished: true, finishedAfter: since, sort: 'endTime', order: 'desc' }))
+      .rows.filter((h) => ends.includes(h.endActivityId ?? '')))])
+  const news = ended.flat().filter((h) => !seen.has(h.id!)).sort((a, b) => Date.parse(b.endTime!) - Date.parse(a.endTime!)).slice(0, TOLD).map((h) => h.id!)
+  const cases = did.mark(await byId(svc, news)), versions = await definitionsOf(svc, cases.map((c) => c.definition))
+  const latestOf = new Map(telling.map((x) => [x.d.key, x.latest]))
+  const mine = cases.flatMap((c) => {
+    const def = versions.get(c.definition)
+    if (!def) return []
+    const access = accessTo(def, c, user, false, new Map(), latestOf.get(c.key!))
+    return access.grants.told && !works(access) ? [{ c, def, row: rowOf(c, access, {}) }] : []
+  })
+  const senders = await sendersOf(svc, mine)
+  return mine.map(({ c, def, row }) => ({ id: c.id, key: c.key!, title: row.title, process: def.flow.name || c.key!, sender: senders.get(c.id) ?? null,
+    outcome: row.outcome as ToldCase['outcome'], ending: row.ending!, endedAt: c.end! })).sort((a, b) => b.endedAt.localeCompare(a.endedAt))
+})
+// "Đã đọc". For a case this person is told of, and for no other: the answer must not say which cases exist.
+app.post('/api/told/:id/read', async (req): Promise<{ ok: true }> => {
+  const { user } = req, { id } = req.params as { id: string }
+  const svc = await bffToken()
+  const c = CASE.test(id) ? await single(svc, id) : null, d = c?.key ? await currentOf(svc, c.key) : null
+  const read = await definitionsOf(svc, [...(c ? [c.definition] : []), ...(d ? [d.id] : [])])
+  const def = c && read.get(c.definition)
+  if (!c || !d || !def || !accessTo(def, c, user, false, new Map(), d.lost ? null : read.get(d.id)).grants.told) throw await noCase()
+  await gw(svc, '/data/told_read', { method: 'POST', prefer: 'resolution=ignore-duplicates,return=minimal', body: { case_id: c.id, username: user.username } })
+  // Marks whose result is on nobody's page any more: a mark is made after its case ended.
+  await gw(svc, `/data/told_read?read_at=lt.${new Date(Date.now() - TOLD_DAYS * 86_400_000).toISOString()}`, { method: 'DELETE' })
+    .catch((err) => app.log.warn({ err }, 'old marks not swept'))
+  return { ok: true }
 })
 
 // The file of one field of a case, for who reads that field on that case (readable). The address names the field, never the key: a caller

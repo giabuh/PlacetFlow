@@ -79,6 +79,7 @@ export type DeviceInfo = {
   taskFields?: import('./task-fields.ts').TaskFields
   deviceFields: Record<string, DeviceKind>
   dateFields: string[]
+  countedFields: Record<string, import('./day.ts').DayCount>
   deadlines: string[]
   passkeySteps: string[]
 }
@@ -98,6 +99,7 @@ export type FormProperty = {
   enumValues?: FormEnumValue[]
   device?: DeviceKind
   notPast?: true // a day from today on
+  count?: import('./day.ts').DayCount // the days between two other fields: worked out, never typed
   value?: unknown
 }
 

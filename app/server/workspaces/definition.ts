@@ -3,7 +3,7 @@
 // access needs (managers, groups, read rules, personal fields). Throws when the declaration cannot be read (access fails closed).
 import { orderSteps, type AppFlow, type FlowField, type FlowStep } from '../studio/app.ts'
 import { workspaceOf, type Workspace } from '../studio/workspace.ts'
-import { byTag, dataObjects, fieldKindsOf, NS, processMeta } from '../workflow/bpmn.ts'
+import { byTag, dataObjects, fieldKindsOf, NS, processMeta, toldGroupsOf } from '../workflow/bpmn.ts'
 import { isPersonalMap } from '../workflow/cong-khai.ts'
 import { flowGraph } from '../workflow/progress.ts'
 import { RESERVED } from '../workflow/reserved.ts'
@@ -23,6 +23,7 @@ export type Definition = {
   choices: Map<string, FormEnumValue[]>
   offered: Map<string, string> // candidate groups by step as the process writes them, a value of the case included (requests/holders.ts)
   groups: Map<string, string[]> // fixed candidate groups by step; a group taken from data is only known on an open task
+  told: Map<string, string[]> // the groups that learn of each result, by the id of the end (D62)
   public: boolean // cases start with a ticket number (dich-vu), never through the create form
   internal: (id: string) => boolean // a variable the platform writes, whatever a form calls it
 }
@@ -86,6 +87,7 @@ export function readDefinition(doc: Document): Definition {
     flow: { key: process.getAttribute('id') ?? '', name: process.getAttribute('name') ?? '',
       start: { name: graph.start === null ? '' : graph.nodes.get(graph.start)!.name, fields: fieldsOf(graph.start) }, steps },
     workspace: workspaceOf(objects), managers: processMeta(objects).managers, policy, personal: new Set(Object.keys(personal)), choices, offered, groups,
+    told: new Map(Object.entries(toldGroupsOf(objects))),
     public: objects.congKhai !== undefined,
     internal: (id) => RESERVED.test(id) || REVIEW_FIELDS.has(id) || written.has(id) || Object.hasOwn(objects, id),
   }

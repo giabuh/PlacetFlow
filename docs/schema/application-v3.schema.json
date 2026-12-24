@@ -999,6 +999,24 @@
                       },
                       "personal": {
                         "type": "object"
+                      },
+                      "count": {
+                        "type": "object",
+                        "properties": {
+                          "from": {
+                            "type": "string",
+                            "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
+                          },
+                          "to": {
+                            "type": "string",
+                            "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
+                          }
+                        },
+                        "required": [
+                          "from",
+                          "to"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -2231,6 +2249,24 @@
                         "type": "string",
                         "maxLength": 200,
                         "minLength": 1
+                      },
+                      "count": {
+                        "type": "object",
+                        "properties": {
+                          "from": {
+                            "type": "string",
+                            "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
+                          },
+                          "to": {
+                            "type": "string",
+                            "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
+                          }
+                        },
+                        "required": [
+                          "from",
+                          "to"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -3073,6 +3109,15 @@
                     "approved",
                     "rejected"
                   ]
+                },
+                "tell": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9-]{1,64}$"
+                  },
+                  "maxItems": 20,
+                  "minItems": 1
                 }
               },
               "required": [

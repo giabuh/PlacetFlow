@@ -286,6 +286,11 @@ export function structureFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): Canv
     kindsOf.set(f.id, seen.add(f.type))
     if (seen.size > 1 && [...seen].some((t) => t === 'date' || DEVICE_KINDS.includes(t as DeviceKind))) err('device-field-kind', `Mục "${fieldName(f)}" của bước "${nameOf(n)}" trùng mã với một mục khác kiểu ở biểu mẫu khác: hãy xoá rồi thêm lại mục này`, { node: n.id, field: f.id })
   }
+  // A number counted from two dates needs both of them in the same form.
+  for (const f of startFields) if (f.count) {
+    const day = (id: string): boolean => startFields.some((x) => x.id === id && x.type === 'date')
+    if (f.type !== 'long' || !day(f.count.from) || !day(f.count.to) || f.count.from === f.count.to) err('count-dates', `Mục "${fieldName(f)}" tính từ hai ngày: hãy chọn đủ hai mục ngày khác nhau của biểu mẫu`, { node: nodes.find((x) => x.kind === 'start')!.id, field: f.id })
+  }
   const lookupNames = g.lookups.map((l) => l.name)
   const staffRevise = new Set(['decision', 'comment', 'exceptionNote'])
   for (const n of nodes.filter((x): x is StartNode | StaffNode | ReviseNode => x.kind === 'start' || x.kind === 'staff' || x.kind === 'revise')) for (const f of n.props.fields) {

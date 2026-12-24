@@ -166,6 +166,7 @@ function rebind(graph: CanvasGraph, to: Bind): CanvasGraph {
   if (p.starters) p.starters = unique(p.starters.map((c) => to.group(c, 'Người tạo hồ sơ', 'Tạo ' + (to.record ?? 'hồ sơ'))))
   for (const n of g.nodes) {
     if ('groups' in n.props && n.props.groups) n.props.groups = unique(n.props.groups.map((c) => to.group(c, n.name || 'Nhóm xử lý', doing(n))))
+    if (n.kind === 'end' && n.props.tell) n.props.tell = unique(n.props.tell.map((c) => to.group(c, 'Được báo kết quả', 'Được báo khi ' + said(n.name))))
     for (const f of fieldsOf(n)) if (f.values && variables.has(f.id))
       f.values = once(f.values.map((v) => ({ ...v, id: fromVariable(f.id, v.id), name: to.label?.(v.id) ?? v.name })), (v) => v.id)
     if (n.kind === 'branch') for (const r of n.props.rows) for (const c of r.when) if (typeof c.value === 'string') c.value = fromVariable(c.var, c.value)

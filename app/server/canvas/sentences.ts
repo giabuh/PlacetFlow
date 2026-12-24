@@ -4,7 +4,7 @@
 import { flowOf } from '../studio/app.ts'
 import { groupsNamedBy, valueOfCell, type OutputLike } from './output-values.ts'
 import { kindTitle, labelsOf, nodeLabel, roleLabel, sourceLabel, valueNamer } from './labels.ts'
-import type { ApprovalNode, ApprovalTaskNode, CanvasCondition, CanvasField, CanvasGraph, CanvasNode, CanvasOp, CanvasTable, NodeKind, StaffNode } from './types.ts'
+import type { ApprovalNode, ApprovalTaskNode, CanvasCondition, CanvasField, CanvasGraph, CanvasNode, CanvasOp, CanvasTable, EndNode, NodeKind, StaffNode } from './types.ts'
 
 // port: what the maintainer of an extension called one of its results.
 export type SentenceCtx = Parameters<typeof labelsOf>[1] & { template?: (code: string) => string | undefined; port?: (node: CanvasNode, port: string) => string | undefined }
@@ -70,6 +70,10 @@ export function whoOf(node: ApprovalNode | ApprovalTaskNode | StaffNode, graph: 
   const fromTable = named(groupsNamedBy(graph.tables, groupFrom))
   return fromTable && table ? `${fromTable} (theo quy tắc “${table.name}”)` : `Người theo “${labelsOf(graph, ctx)(groupFrom)}”`
 }
+// Who learns of a result (D62), and what they then read. Said to whoever sets it and again before the process is put into use.
+export const TOLD_READS = (ctx: SentenceCtx): string => `Người trong nhóm đọc được những gì ${ctx.words.t('nguoiGui')} đã điền và kết quả, trong 30 ngày. Họ không phải làm gì. Mục đã giới hạn người xem ở một bước thì họ không thấy.`
+const tellText = (n: EndNode, graph: CanvasGraph, ctx: SentenceCtx): string =>
+  `Khi kết quả là “${nodeLabel(graph, ctx, n.id)}”: ${n.props.tell?.length ? `báo cho ${listed(n.props.tell.map((g) => roleLabel(ctx, g)), 'và', 20)}` : 'không báo cho nhóm nào'}.`
 export const sendersOf = ({ process: { starters, congKhai } }: CanvasGraph, ctx: SentenceCtx): string => (congKhai ? 'Người dân (không cần tài khoản)'
   : starters === null ? 'Mọi người' : listed(starters.map((g) => roleLabel(ctx, g)), 'và'))
 
@@ -182,7 +186,7 @@ export function sentencesOf(graph: CanvasGraph, ctx: SentenceCtx): Sentence[] {
   const when = casesOf(graph, ctx), only = onlyWhen(graph, ctx)
   // Where nobody approves, nothing was approved.
   const good = graph.nodes.some((n) => n.kind === 'approval' || n.kind === 'approvalTask') ? 'kết thúc, được duyệt' : 'kết thúc, hoàn tất'
-  const fields = (list: CanvasField[]): string => (list.length ? `Điền: ${list.map((f) => (label(f.id)) + (f.required ? '' : ' (không bắt buộc)')).join(', ')}` : '')
+  const fields = (list: CanvasField[]): string => (list.length ? `Điền: ${list.map((f) => (label(f.id)) + (f.count ? ` (số ngày, tính từ ${label(f.count.from)} đến ${label(f.count.to)})` : f.required ? '' : ' (không bắt buộc)')).join(', ')}` : '')
   const then = (id: string | null): string => {
     const n = id === null ? undefined : byId.get(id)
     if (!n) return 'chưa chọn bước tiếp theo'
@@ -218,7 +222,8 @@ export function sentencesOf(graph: CanvasGraph, ctx: SentenceCtx): Sentence[] {
       case 'issue': case 'issueTask': { const code = graph.document?.template; return [`Hệ thống cấp ${t('vanBan')}${code ? ` theo mẫu “${ctx.template?.(code) ?? code}”` : ', chưa chọn mẫu'}.`, ''] }
       case 'write': return [n.props.view ? `Hệ thống ${n.props.op === 'sua' ? 'sửa một dòng trong' : 'thêm một dòng vào'} ${sourceLabel(ctx, n.props.view)}.` : 'Chưa chọn nơi ghi dữ liệu.', '']
       case 'plugin': return [`Hệ thống gọi tiện ích “${n.name.trim() || n.props.plugin}”.`, '']
-      case 'end': return [then(n.id).replace(/^k/, 'K') + '.', '']
+      case 'end': if (n.props.tell?.length) return [tellText(n, graph, ctx), TOLD_READS(ctx)]
+        return [then(n.id).replace(/^k/, 'K') + '.', '']
     }
   }
   return inOrder(graph).map((n) => {
@@ -241,7 +246,10 @@ export type SentenceChange = { id: string; name: string; before: string | null; 
 export function changedSentences(before: CanvasGraph, after: CanvasGraph, ctx: SentenceCtx): SentenceChange[] {
   // The one way out of a step counts too: two steps in another order read the same one by one.
   const whole = (s: Sentence) => [withOnly(s), s.detail && s.detail + '.', (waysText(s) || s.ways.map((w) => `Sau đó ${w.then}`).join('')) + (s.ways.length ? '.' : '')].filter(Boolean).join(' ')
-  const lines = (g: CanvasGraph) => new Map(sentencesOf(g, ctx).filter((s) => s.kind !== 'end').map((s) => [s.id, { name: s.name, text: whole(s) }]))
+  // An end is a line of its own once somebody is told of it, before or after.
+  const told = new Set([before, after].flatMap((g) => g.nodes).flatMap((n) => (n.kind === 'end' && n.props.tell?.length ? [n.id] : [])))
+  const lines = (g: CanvasGraph) => { const ends = new Map(g.nodes.flatMap((n) => (n.kind === 'end' ? [[n.id, n] as const] : [])))
+    return new Map(sentencesOf(g, ctx).filter((s) => s.kind !== 'end' || told.has(s.id)).map((s) => [s.id, { name: s.name, text: s.kind === 'end' ? tellText(ends.get(s.id)!, g, ctx) : whole(s) }])) }
   // A new name is a change of that step alone, not of every step that leads to it: the old version is read with the new names.
   const names = new Map(after.nodes.map((n) => [n.id, n.name])), was = new Map(before.nodes.map((n) => [n.id, n.name]))
   const old = lines({ ...before, nodes: before.nodes.map((n) => ({ ...n, name: names.get(n.id) ?? n.name })) }), now = lines(after)

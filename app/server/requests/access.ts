@@ -13,6 +13,7 @@ import { requireActive } from '../studio/generic-active.ts'
 import { isStudioKey, isSystemProcess, keyOf } from '../workflow/system.ts'
 import { HANG_CHO } from '../workflow/cong-khai.ts'
 import { toVariables } from '../workflow/forms.ts'
+import { daysCounted, wrongOrder } from '../workflow/day.ts'
 import { canStart } from './catalog.ts'
 import { validateDraft, revisionVariables, parseRevisions } from './assistance.ts'
 import { isReview, parseTrail } from './instances.ts'
@@ -243,6 +244,15 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
   // A file the request already holds stays attachable (a revision keeps earlier files, legacy ones included).
   await checkDeviceFiles(headFrom(getFile, (res) => ownedBy(res, user.username)), props, draft.values, instanceFiles(info.deviceFields, access.project(previous)))
   let variables: FlowableTaskVariable[] = toVariables(props, draft.values, { previous })
+  // A form that changes a date without holding the number counted from it.
+  const counted: FlowableTaskVariable[] = []
+  const now = new Map(variables.map((v) => [v.name, v.value]))
+  for (const [id, { from, to }] of Object.entries(info.countedFields ?? {})) if (!now.has(id) && (now.has(from) || now.has(to))) {
+    const [a, b] = [from, to].map((date) => (now.has(date) ? now.get(date) : previous[date]))
+    if (wrongOrder(a, b)) throw new HttpError(400, 'Ngày cuối phải từ ngày đầu trở đi')
+    const n = daysCounted(a, b)
+    counted.push(n === null ? { name: id, type: 'string', value: '' } : { name: id, type: 'long', value: n })
+  }
   const decidedAt = hopDenOutbox?.nowIso ? hopDenOutbox.nowIso() : new Date().toISOString()
   // Whoever signs is named by the staff list. Their own word for themself stays out of the trail and the seal.
   const signer = isReview(props) || passkey ? { ...user, name: await recordName(user.username) } : user
@@ -321,7 +331,7 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
       throw new HttpError(503, 'Chưa ghi được quyết định vào nhật ký nên chưa có gì thay đổi, vui lòng thử lại')
     }
   }
-  variables = [...variables, { name: `${task.taskDefinitionKey}_by`, type: 'string', value: user.username }]
+  variables = [...variables, ...counted, { name: `${task.taskDefinitionKey}_by`, type: 'string', value: user.username }]
   // Task-local as well: a step done again overwrites <step>_by, and only this keeps who did it before (workspaces reads it for their right
   // to the case). It is never shown.
   variables = [...variables, { name: COMPLETER_VAR, type: 'string', value: user.username, scope: 'local' }]

@@ -2,15 +2,22 @@
 // Turns user input into typed Flowable variables, using the BPMN form definition as the schema.
 import { HttpError } from '../errors.ts'
 import { deviceValue } from '../requests/device.ts'
-import { BAD_DAY, PAST_DAY, isDay, showDay, today } from './day.ts'
+import { BAD_DAY, PAST_DAY, daysCounted, isDay, showDay, today, wrongOrder } from './day.ts'
 import { readWhole } from './number.ts'
 import type { DescribedField, FlowableVariable, FormEnumValue, FormProperty, TypedFlowableVariable } from './types.ts'
 
 const MAX_TEXT = 2000
 
 export function toVariables(props: readonly FormProperty[], values: Record<string, unknown> = {}, { previous }: { previous?: Record<string, unknown> } = {}): TypedFlowableVariable[] {
+  // A date this form does not take stands as it was stored.
+  const dated = (id: string): unknown => { const v = props.some((p) => p.id === id && p.writable) ? values[id] : previous?.[id]; return typeof v === 'string' ? v.trim() : v }
   return props.filter((p) => p.writable).flatMap((p): TypedFlowableVariable[] => {
-    const raw = values[p.id]
+    // Counted here whatever was sent.
+    if (p.count && wrongOrder(dated(p.count.from), dated(p.count.to))) {
+      const name = (id: string) => props.find((x) => x.id === id)?.name ?? id
+      throw new HttpError(400, `"${name(p.count.to)}" phải từ "${name(p.count.from)}" trở đi`)
+    }
+    const raw = p.count ? daysCounted(dated(p.count.from), dated(p.count.to)) : values[p.id]
     if (raw === undefined || raw === null || raw === '') {
       if (p.required) throw new HttpError(400, `Thiếu "${p.name}"`)
       return []
