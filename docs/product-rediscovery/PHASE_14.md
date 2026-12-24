@@ -86,6 +86,18 @@ An office worker who has never seen PlacetFlow opens any screen, knows within fi
 
 **D71 · Nobody approves against the rules without knowing it.** Found on the running system on 2026-12-24. The server refuses an approval of a request that failed its rules until the approver says why, as the page already asked. A step that may read only a part of the request is told that the rules failed, never the reason. Before, that person approved unknowingly, no paper came out, and the request returned to them without a word.
 
+**D72 · Whoever keeps the budgets sees them together.** Nine more people tried the product on 2026-12-24 (D72 to D77 answer what still stopped them). The yearly budget by unit stands on the overview of everybody who may already read each of those budgets one by one, first of all the group that keeps the budget figures. Nobody reads a budget they could not read before. The sender is told that a request is above what is left of the unit's budget and therefore goes to the directors, never the amount.
+
+**D73 · A reminder can come before the day.** Whoever switches reminders on chooses how early: on the day, or 7, 14 or 30 days before. A row is due from then on, and late only after its date.
+
+**D74 · A register can be read by several groups.** The owner names as many groups as need it. Editing stays in the unit (D67).
+
+**D75 · The page says who corrects.** Where the product cannot write into the software of a department, agreeing to a value settles nothing by itself: the button, the answer and the task that follows say who has to correct it, and where.
+
+**D76 · Signing out ends at the front door.** The next person on the same computer starts at the first page, not at the last page of the one before. A link opened from outside still leads to its page after signing in.
+
+**D77 · The short code of a paper is on the paper.** The slip prints the same short code that the list shows, and every search finds a paper by either code.
+
 ## Words
 
 The organization can still rename its twelve terms; only the default of `hopViec` changes.
