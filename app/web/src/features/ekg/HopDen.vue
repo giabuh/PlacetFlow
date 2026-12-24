@@ -117,7 +117,7 @@ const columns = [
   { key: 'decision', label: 'Quyết định' },
   { key: 'by', label: 'Người quyết định' },
   { key: 'at', label: 'Lúc' },
-  { key: 'level', label: 'Tác động' },
+  { key: 'level', label: 'Mức ảnh hưởng' },
 ]
 const levelTone = (level: string | null | undefined) => (level ? toneOf('impact', level) : 'neutral')
 const levelText = (level: string | null | undefined) => (level ? IMPACT_LABEL[level] : 'Chưa đủ dữ liệu')
@@ -160,8 +160,8 @@ watch(inject(RELOAD)!, load)
 <template>
   <div class="flex flex-col gap-4 print:gap-2">
     <UiPanel v-if="!seq" flush>
-      <form role="search" class="grid grid-cols-2 items-start gap-3 border-b border-ash px-4.5 py-3.5 lg:grid-cols-6" @submit.prevent="set('q', filters.q)">
-        <label class="col-span-2 flex min-w-0 flex-col gap-1.5 text-small font-semibold">Tìm
+      <form role="search" class="grid items-start gap-3 border-b border-ash px-4.5 py-3.5 sm:grid-cols-2 lg:grid-cols-6" @submit.prevent="set('q', filters.q)">
+        <label class="flex min-w-0 flex-col gap-1.5 text-small font-semibold sm:col-span-2">Tìm
           <input id="hop-den-tim" type="search" :class="input" class="font-normal" :placeholder="`Nội dung, ${t('quyTrinh')} hoặc người quyết định`" maxlength="100" :value="filters.q" @input="onType(($event.target as HTMLInputElement).value)" />
         </label>
         <div class="flex min-w-0 flex-col gap-1.5"><label for="hop-den-quyet-dinh" class="text-small font-semibold">Quyết định</label>
@@ -187,11 +187,11 @@ watch(inject(RELOAD)!, load)
             <UiEmpty v-else-if="filtered" icon="search" title="Không có quyết định nào khớp" text="Thử từ khác hoặc bỏ bớt điều kiện lọc." />
             <UiEmpty v-else icon="shield-check" title="Chưa có quyết định nào" :text="`Mỗi lần một ${t('hoSo')} được duyệt, từ chối hoặc trả về để bổ sung, quyết định đó hiện ở đây.`" />
           </template>
-          <template #cell-title="{ row }"><a class="font-semibold text-charcoal wrap-anywhere hover:text-blue hover:underline" :href="routeOf('hopDenChiTiet', { seq: row.seq })">{{ row.title || row.process }}</a><span v-if="row.title" class="block text-small text-fog">{{ row.process }}</span></template>
+          <template #cell-title="{ row }"><a class="font-semibold text-charcoal wrap-anywhere hover:text-blue hover:underline" :href="routeOf('hopDenChiTiet', { seq: row.seq })">{{ row.title || row.process }}</a><span class="block text-small text-fog">{{ [row.title && row.process, row.amount && money(row.amount)].filter(Boolean).join(' · ') }}</span></template>
           <template #cell-decision="{ row }"><UiBadge :tone="decisionTone(row.decision)">{{ decisionLabel(row.decision) }}</UiBadge></template>
           <template #cell-by="{ row }">{{ row.by?.name || row.by?.username }}</template>
           <template #cell-at="{ row }">{{ dateTime(row.at) }}</template>
-          <template #cell-level="{ row }"><span class="text-small text-steel">{{ (!row.level && HIEN_THI_LIST[row.hienThi ?? '']) || levelText(row.level) }}</span></template>
+          <template #cell-level="{ row }"><span class="text-small text-steel">{{ (!row.level && HIEN_THI_LIST[row.hienThi ?? '']) || levelText(row.level) }}<span v-if="row.why" class="block text-micro text-fog">{{ row.why }}</span></span></template>
         </UiTable>
         <div v-if="next && items.length" class="flex justify-center border-t border-ash px-4.5 py-3"><UiButton id="hop-den-them" :loading="loading" @click="askMore(true)">Xem thêm</UiButton></div>
       </div>

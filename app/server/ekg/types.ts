@@ -2057,6 +2057,8 @@ export type HopDenListItem = {
   decision: string
   by: { username: string; name: string }
   level: string | null
+  amount: number | null // as the decider saw it
+  why: string | null // for a high level: what made it so, in a few words
   hienThi?: HienThi | null // absent on a record sealed before it was kept
 }
 

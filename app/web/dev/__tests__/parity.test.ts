@@ -156,7 +156,8 @@ function hopDenRows(path: string, q: URLSearchParams) {
   if (path.includes('muc:noi_dung->impact->goiY->>muc')) return rows.map((r) => ({ quyet_dinh: r.quyet_dinh, muc: r.noi_dung.impact?.goiY?.muc ?? null }))
   if (path.includes('select=nguoi,')) return rows.map((r) => ({ nguoi: r.nguoi, name: r.noi_dung.decider.name }))
   if (path.includes('title:')) {
-    const list = rows.map(({ noi_dung: n, ...r }) => ({ ...r, title: n.request.title, level: n.impact?.level ?? null, hienThi: (n as { hienThi?: string }).hienThi ?? null, name: n.decider.name }))
+    const list = rows.map(({ noi_dung: n, ...r }) => ({ ...r, title: n.request.title, level: n.impact?.level ?? null, amount: (n.impact as { budget?: { amount: number } } | null)?.budget?.amount ?? null, why: n.impact?.goiY?.chips?.[0]?.nhan ?? null, hienThi: (n as { hienThi?: string }).hienThi ?? null, name: n.decider.name }))
+    Object.assign(list[0]!, { level: 'cao', why: 'Ngân sách 88% sau khoản này' })
     // The first page is full (31 rows read: a next cursor); a page after a cursor is the short last one.
     return path.includes('seq=lt.') ? list : Array.from({ length: 31 }, (_, k) => ({ ...list[k % list.length], seq: 200 - k }))
   }

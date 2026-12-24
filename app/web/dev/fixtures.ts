@@ -814,7 +814,7 @@ export function taskDetail(id: string) {
 // api.document_list rows plus doc_type_label, can_revoke and can_reissue (set in api.mock.ts). doc_type is the docType variable, or the
 // process key for a process without one (server/documents/issuing.ts); the label is that docType's enum name, else the process name.
 export type MockDocument = {
-  id: string; holder_id: string; full_name: string; doc_type: string; process_key: string; template: string;
+  title: string; id: string; holder_id: string; full_name: string; doc_type: string; process_key: string; template: string;
   issued_at: string; expires_at: string; status: string; student_changed: boolean; issuer_group: string; doc_type_label: string;
   can_revoke?: boolean; can_reissue?: boolean; revoked_at: string | null; revoke_reason: string | null; revoked_by: string | null; revoked_by_name?: string; replaces: string | null; replaced_by: string | null; reissue_note: string | null;
 }
@@ -823,13 +823,14 @@ const TEMPLATE: Record<string, string> = { 'xac-nhan-sinh-vien': 'giay-xac-nhan'
 export function documents(username: string): MockDocument[] {
   const day = 864e5
   const rows = [
-    { status: 'hop-le', process_key: 'xac-nhan-sinh-vien', doc_type: 'vay-von', holder_id: '2280600001', full_name: 'Nguyễn Văn An', issuer_group: 'ctsv' },
-    { status: 'hop-le', process_key: 'xac-nhan-sinh-vien', doc_type: 'xe-buyt', holder_id: '2280600012', full_name: 'Phạm Thu Hà', issuer_group: 'ctsv', student_changed: true },
-    { status: 'het-han', process_key: 'xac-nhan-sinh-vien', doc_type: 'nvqs', holder_id: '2280600001', full_name: 'Nguyễn Văn An', issuer_group: 'ctsv' },
-    { status: 'da-thu-hoi', process_key: 'xac-nhan-sinh-vien', doc_type: 'vay-von', holder_id: '2280600013', full_name: 'Đỗ Quang Huy', issuer_group: 'ctsv' },
-    { status: 'hop-le', process_key: 'duyet-de-cuong', doc_type: 'duyet-de-cuong', holder_id: 'gv.lan', full_name: 'Võ Thị Lan', issuer_group: 'phong-dao-tao' },
+    { status: 'hop-le', process_key: 'xac-nhan-sinh-vien', doc_type: 'vay-von', holder_id: '2280600001', full_name: 'Nguyễn Văn An', issuer_group: 'ctsv', title: 'Giấy xác nhận để vay vốn học kỳ này' },
+    { status: 'hop-le', process_key: 'xac-nhan-sinh-vien', doc_type: 'xe-buyt', holder_id: '2280600012', full_name: 'Phạm Thu Hà', issuer_group: 'ctsv', title: 'Làm thẻ xe buýt tháng', student_changed: true },
+    { status: 'het-han', process_key: 'xac-nhan-sinh-vien', doc_type: 'nvqs', holder_id: '2280600001', full_name: 'Nguyễn Văn An', issuer_group: 'ctsv', title: 'Giấy xác nhận để hoãn nghĩa vụ quân sự' },
+    { status: 'da-thu-hoi', process_key: 'xac-nhan-sinh-vien', doc_type: 'vay-von', holder_id: '2280600013', full_name: 'Đỗ Quang Huy', issuer_group: 'ctsv', title: 'Giấy xác nhận để vay vốn ngân hàng' },
+    { status: 'hop-le', process_key: 'duyet-de-cuong', doc_type: 'duyet-de-cuong', holder_id: 'gv.lan', full_name: 'Võ Thị Lan', issuer_group: 'phong-dao-tao', title: 'Đề cương học phần Phát triển ứng dụng web (INT3306)' },
   ]
-  return rows.map(({ student_changed = false, ...r }, i) => ({
+  return rows.map(({ student_changed = false, title, ...r }, i) => ({
+    title,
     id: `0000000${i}-0000-4000-8000-000000000000`, holder_id: r.holder_id, full_name: r.full_name, doc_type: r.doc_type, process_key: r.process_key,
     template: TEMPLATE[r.process_key], issued_at: new Date(Date.now() - (i * 9 + 1) * day).toISOString(),
     expires_at: new Date(Date.now() + (r.status === 'het-han' ? -2 : 28) * day).toISOString(), status: r.status, student_changed,
@@ -1378,7 +1379,7 @@ const BLACK_BOX: MockBlackBox[] = [
 const boxWho = (w: string) => ({ username: USERS[w].preferred_username, name: USERS[w].name })
 // The figures went to `impact` when the decider saw them (or nobody asked yet), else to `tinhToan`.
 const shownIn = (b: MockBlackBox): boolean => !b.hienThi || b.hienThi === 'da-hien'
-const boxRow = (b: MockBlackBox) => ({ seq: b.seq, at: ago(b.ago), processInstanceId: `pi-${b.seq}`, process: 'Duyệt tờ trình', title: b.title, decision: b.decision, by: boxWho(b.who), level: shownIn(b) ? b.level : null, hienThi: b.hienThi ?? null })
+const boxRow = (b: MockBlackBox) => ({ seq: b.seq, at: ago(b.ago), processInstanceId: `pi-${b.seq}`, process: 'Duyệt tờ trình', title: b.title, decision: b.decision, by: boxWho(b.who), level: shownIn(b) ? b.level : null, amount: shownIn(b) ? b.amount : null, why: shownIn(b) && (b.level === 'cao' || b.level === 'nghiem-trong') ? b.goiY!.chips[0]!.nhan : null, hienThi: b.hienThi ?? null })
 
 // Who reads a record: its decider, the leadership and the process admins; the requester gets an empty list and a 404.
 const boxReads = (who: string): boolean => ['tp', 'lead', 'admin'].includes(who)
@@ -1415,7 +1416,7 @@ export const hopDenRecord = (who: string, seq: string | number) => {
   const b = BLACK_BOX.find((x) => x.seq === Number(seq))
   if (!b || !boxReads(who) || (who === 'tp' && b.who !== 'tp')) return null
   const limit = 50_000_000
-  const { level, hienThi, ...row } = boxRow(b) // the record has neither at the top: they live in the sealed body
+  const { level, hienThi, amount, why, ...row } = boxRow(b) // the record has none of them at the top: they live in the sealed body
   return {
     ...row, href: b.seq === 128 ? null : `#/ung-dung/duyet-to-trinh/ho-so/${row.processInstanceId}`, decidedAt: row.at, step: 'Trưởng phòng duyệt', xacThuc: null, thietBi: null, qr: QR_PNG,
     body: {
