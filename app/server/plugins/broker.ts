@@ -26,7 +26,7 @@ export const inputsFor = (decl: { inputs: Record<string, string> }, variables: R
 export function checkResult(manifest: { ports: Array<{ id: string }>; writes: Array<{ id: string; type: PluginValueType }> }, body: unknown): PluginCompletion {
   if (!isObj(body) || Object.keys(body).some((k) => k !== 'port' && k !== 'writes') || !('port' in body) || !('writes' in body)) reject('Kết quả cần đúng hai mục port và writes')
   const { port, writes } = body
-  if (typeof port !== 'string' || !manifest.ports.some((p) => p.id === port)) reject('port không nằm trong danh sách ports của plugin')
+  if (typeof port !== 'string' || !manifest.ports.some((p) => p.id === port)) reject('port không nằm trong danh sách ports của tiện ích')
   if (!isObj(writes)) reject('writes phải là một đối tượng')
   const declared = new Map(manifest.writes.map((w) => [w.id, w.type]))
   for (const k of Object.keys(writes)) if (!declared.has(k)) reject(`writes có khóa không khai báo: ${k}`)
@@ -95,7 +95,7 @@ export function pluginBroker(app: FastifyInstance, { gw, bffToken, deps = {} }: 
   const enabled = async (req: FastifyRequest): Promise<PluginRow> => {
     const pluginId = req.plugin?.pluginId
     const plugin = pluginId ? await getPlugin(db, pluginId) : null
-    if (!plugin?.enabled) throw new HttpError(403, 'Plugin chưa được cài hoặc đang tắt')
+    if (!plugin?.enabled) throw new HttpError(403, 'Tiện ích chưa được cài hoặc đang tắt')
     return plugin
   }
   const workerOf = (plugin: PluginRow): string => `plugin-${plugin.id}`
@@ -115,11 +115,11 @@ export function pluginBroker(app: FastifyInstance, { gw, bffToken, deps = {} }: 
   const own = async (plugin: PluginRow, jobId: string): Promise<JobEntry & { op: PluginContract }> => {
     const svc = await bffToken()
     const job = await gw<BrokerJob | null>(svc, `/workflow-jobs/jobs/${enc(jobId)}`)
-    if (job?.lockOwner !== workerOf(plugin)) throw new HttpError(403, 'Việc này không thuộc plugin')
+    if (job?.lockOwner !== workerOf(plugin)) throw new HttpError(403, 'Việc này không thuộc tiện ích')
     const decl = await declOf(svc, job.processDefinitionId, job.elementId)
-    if (!decl || decl.plugin !== plugin.id || decl.major !== majorOf(plugin.manifest.version)) throw new HttpError(403, 'Việc này không thuộc plugin')
+    if (!decl || decl.plugin !== plugin.id || decl.major !== majorOf(plugin.manifest.version)) throw new HttpError(403, 'Việc này không thuộc tiện ích')
     const op = resolveOperation(plugin.manifest, decl)
-    if (!op) throw new HttpError(403, 'Thao tác hoặc phiên bản plugin không khớp')
+    if (!op) throw new HttpError(403, 'Thao tác hoặc phiên bản tiện ích không khớp')
     // For the run log only, so a failed read never blocks the job ({} since plugin_run.inputs is NOT NULL).
     // shortcut: recomputed now, so a parallel branch that changed a bound field since acquire shows its new value; store inputs at acquire if that matters.
     const inputs = await variablesOf(svc, job.processInstanceId).then((v) => sentInputs(op, decl, v), () => ({}))
@@ -140,9 +140,9 @@ export function pluginBroker(app: FastifyInstance, { gw, bffToken, deps = {} }: 
     const entry: JobEntry & { pluginId: string; topic: string } = { pluginId: plugin.id, topic, processInstanceId: job.processInstanceId, elementId: job.elementId, retries: job.retries, inputs: {} }
     try {
       const decl = await declOf(svc, job.processDefinitionId, job.elementId)
-      if (!decl || decl.plugin !== plugin.id || decl.major !== majorOf(plugin.manifest.version)) throw new Error('Khai báo khối plugin không khớp với plugin đã cài')
+      if (!decl || decl.plugin !== plugin.id || decl.major !== majorOf(plugin.manifest.version)) throw new Error('Khai báo bước tiện ích không khớp với tiện ích đã cài')
       const op = resolveOperation(plugin.manifest, decl)
-      if (!op) throw new Error('Thao tác hoặc phiên bản plugin không khớp')
+      if (!op) throw new Error('Thao tác hoặc phiên bản tiện ích không khớp')
       entry.inputs = sentInputs(op, decl, await variablesOf(svc, job.processInstanceId))
       // Only what the manifest declares: a config id it does not list is never sent.
       const keys = new Set(op.config.map((c) => c.id))
@@ -151,8 +151,8 @@ export function pluginBroker(app: FastifyInstance, { gw, bffToken, deps = {} }: 
     } catch (err) {
       // Never leave the job locked for five minutes because the BFF could not prepare it.
       app.log.error({ err, detail: (err as { detail?: unknown }).detail, job: job.id, plugin: plugin.id }, 'plugin job not prepared')
-      await failJob(plugin, job.id, entry, 'Không chuẩn bị được dữ liệu cho plugin').catch((e) => app.log.error({ err: e, job: job.id }, 'plugin job fail report'))
-      await record(plugin, job.id, entry, { outcome: 'failed', message: 'Không chuẩn bị được dữ liệu cho plugin' })
+      await failJob(plugin, job.id, entry, 'Không chuẩn bị được dữ liệu cho tiện ích').catch((e) => app.log.error({ err: e, job: job.id }, 'plugin job fail report'))
+      await record(plugin, job.id, entry, { outcome: 'failed', message: 'Không chuẩn bị được dữ liệu cho tiện ích' })
       return { jobs: [] }
     }
   })

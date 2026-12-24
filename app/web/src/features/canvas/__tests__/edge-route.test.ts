@@ -206,7 +206,7 @@ test('mua-sam: copies leave the Duyệt line, lanes take their port side with ow
   }
   // point 5: the edges into Cần Trưởng phòng duyệt? and Ban Giám đốc duyệt end in a shared run into the input
   for (const id of ['screenDone', 'screenLate', 'escalateTp']) assert.match(r(id).path, new RegExp(`C[^CLQ]+L${edges[id].data!.geo!.tx} ${edges[id].data!.geo!.ty}$`), id)
-  // the two branches, Sàng lọc's two ports, and each ✕ drop against its neighbours do not cross
+  // the two branches, Nhận xét trước khi duyệt's two ports, and each ✕ drop against its neighbours do not cross
   for (const [a, b] of [['enterTp', 'skipTp'], ['escalateTp', 'issueAfterTp'], ['screenDone', 'screenLate'], ['rejectedTp', 'moreTp'], ['rejectedTp', 'approvedTp'],
     ['rejectedBgd', 'moreBgd'], ['rejectedBgd', 'approvedBgd'], ['notIssued', 'skipTp'], ['notIssued', 'escalateTp']]) assert.equal(crosses(r(a).path, r(b).path), false, `${a} × ${b}`)
   // no edge through a block or its label area, or through a copy and its name

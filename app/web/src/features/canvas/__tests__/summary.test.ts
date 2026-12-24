@@ -163,7 +163,7 @@ test('write: no source yet, then the operation, the key and each column with whe
   const blank = { view: '', op: 'them', key: { column: '', from: '' }, fields: [] }
   assert.deepEqual(summaryOf(node('write', blank), g, catalog).lines, [{ icon: '', text: 'Chưa chọn nguồn', muted: true }])
   const set = { view: 'ncc', op: 'them', key: { column: 'mst', from: 'so_thue' }, fields: [{ column: 'ten', from: 'title', value: null }] }
-  assert.deepEqual(summaryOf(node('write', set), g, catalog).lines.map((l) => l.text), ['Thêm dòng vào Nhà cung cấp', 'Khóa: Mã số thuế = Mã số thuế', 'Tên nhà cung cấp ← Tiêu đề'])
+  assert.deepEqual(summaryOf(node('write', set), g, catalog).lines.map((l) => l.text), ['Thêm dòng vào Nhà cung cấp', 'Nhận ra dòng: Mã số thuế = Mã số thuế', 'Tên nhà cung cấp ← Tiêu đề'])
   const change = { ...set, op: 'sua', key: { column: 'mst', from: '' }, fields: [{ column: 'tt', from: null, value: 'Đang giao dịch' }] }
-  assert.deepEqual(summaryOf(node('write', change), g, catalog).lines.map((l) => l.text), ['Sửa dòng trong Nhà cung cấp', 'Khóa: Mã số thuế = …', 'Trạng thái ← "Đang giao dịch"'])
+  assert.deepEqual(summaryOf(node('write', change), g, catalog).lines.map((l) => l.text), ['Sửa dòng trong Nhà cung cấp', 'Nhận ra dòng: Mã số thuế = …', 'Trạng thái ← "Đang giao dịch"'])
 })

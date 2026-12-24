@@ -16,7 +16,7 @@ Khi đề nghị mua sắm đi qua giấy, email hoặc tin nhắn, lúc ký ng�
 | **60,1%** | Rào cản lớn nhất là **chi phí ứng dụng công nghệ số** | Báo cáo CĐS doanh nghiệp 2021 (Cục PTDN – USAID LinkSME, 1.300 DN) / Mekong ASEAN [8] |
 | **52,3% & 23,4%** | Khó đổi thói quen (52,3%), thiếu nhân lực ứng dụng công nghệ (52,3%), lo rò rỉ dữ liệu cá nhân (23,4%) | Báo cáo CĐS doanh nghiệp 2021 [8] |
 
-Từ đó PlacetFlow đặt đúng **4 yêu cầu**: tự chủ trên máy chủ doanh nghiệp bằng phần mềm nguồn mở · thêm thủ tục không cần đội lập trình · giữ thói quen quen thuộc (hộp việc, duyệt, in giấy) · và để lại bằng chứng niêm phong.
+Từ đó PlacetFlow đặt đúng **4 yêu cầu**: tự chủ trên máy chủ doanh nghiệp bằng phần mềm nguồn mở · thêm thủ tục không cần đội lập trình · giữ thói quen quen thuộc (việc cần làm, duyệt, in giấy) · và để lại bằng chứng niêm phong.
 
 ---
 
@@ -32,13 +32,13 @@ flowchart LR
 
 | Tờ căn cứ NIÊM PHONG những gì? | 3 điều Tờ căn cứ KHÔNG khẳng định |
 |---|---|
-| **Người quyết định:** ai duyệt/từ chối/bổ sung, vào lúc nào | Không chỉ ra dòng luật cụ thể nào đã khớp với riêng đề nghị đó *(chỉ liệt kê các Điều quy trình thực thi)* |
+| **Người quyết định:** ai duyệt/từ chối/bổ sung, vào lúc nào | Không chỉ ra dòng quy tắc cụ thể nào đã khớp với riêng đề nghị đó *(chỉ liệt kê các Điều quy trình thực thi)* |
 | **Số liệu lúc ký:** mức tác động, ngân sách đã dùng & đang chờ, các yếu tố cần lưu ý, phiên bản đồ thị EKG | Sổ ghi chứng minh hồ sơ **không bị sửa** sau khi niêm phong — không khẳng định quyết định đó đúng hay sai |
 | **Căn cứ quy chế:** tên quy chế, phiên bản, nguyên văn Điều khoản gắn với bước duyệt | Không thay ý kiến pháp lý của luật sư hay kế toán về tính hợp lệ của khoản chi |
 
 > Trang hồ sơ in được thành **Tờ căn cứ quyết định** có mã QR mở lại hồ sơ trong hệ thống *(cần đăng nhập; bản ghi niêm phong trước khi có mục căn cứ quy chế vẫn mở kiểm tra bình thường)*.
 
-![Hộp đen quyết định niêm phong Căn cứ quy chế và 3 dòng kiểm tra SHA-256](design/anh-hop-den-sha256.png)
+![Một bản ghi của Nhật ký quyết định: ai quyết định, đã thấy gì và theo quy chế nào](design/anh-hop-den-sha256.png)
 
 ---
 
@@ -46,13 +46,13 @@ flowchart LR
 
 | # | Trụ cột | Cơ chế vận hành thật trong PlacetFlow | Bằng chứng & Tài liệu |
 |---|---|---|---|
-| **1** | **Quy chế nối luật chạy được** | Tách quy chế thành từng Điều nối thẳng dòng luật DMN / bước duyệt; sửa quy chế → liên kết đổi nhãn **Cần xem lại** & **Mô phỏng thay đổi** trước khi triển khai | Bản mẫu có sẵn 6 Điều & 8 liên kết đã xác nhận |
-| **2** | **Quy trình mới không viết mã** | Kéo thả trên Khung vẽ hoặc nhờ AI vẽ từ tiếng Việt, bấm **▶ Chạy thử** trước khi triển khai; biểu mẫu & quyền gửi tự sinh từ quy trình | Đã kiểm thử thực tế quy trình *Đề nghị tạm ứng* không sửa mã ([ADD_A_PROCESS.md](guides/ADD_A_PROCESS.md), [LIMITATIONS.md](LIMITATIONS.md)) |
-| **3** | **Giấy tờ kiểm chứng qua QR** | PDF gắn mã QR kiểm tra công khai (*Hợp lệ / Hết hạn / Đã thu hồi*, ẩn danh họ tên & 4 ký tự cuối); sổ chỉ thêm **SHA-256** kèm **mốc sổ ghi** phát hiện viết lại DB | [ADR 0008](adr/0008-moc-so-ghi.md) *(chưa có chữ ký số PAdES — xem [LIMITATIONS.md](LIMITATIONS.md))* |
+| **1** | **Quy chế nối luật chạy được** | Tách quy chế thành từng Điều nối thẳng dòng quy tắc DMN / bước duyệt; sửa quy chế → liên kết đổi nhãn **Cần xem lại** & **Mô phỏng thay đổi** trước khi triển khai | Bản mẫu có sẵn 6 Điều & 8 liên kết đã xác nhận |
+| **2** | **Quy trình mới không viết mã** | Thêm từng bước trong trình soạn quy trình hoặc nhờ AI vẽ từ tiếng Việt, bấm **Chạy thử** trước khi đưa vào sử dụng; biểu mẫu & quyền gửi tự sinh từ quy trình | Đã kiểm thử thực tế quy trình *Đề nghị tạm ứng* không sửa mã ([ADD_A_PROCESS.md](guides/ADD_A_PROCESS.md), [LIMITATIONS.md](LIMITATIONS.md)) |
+| **3** | **Giấy tờ kiểm chứng qua QR** | PDF gắn mã QR kiểm tra công khai (*Còn hiệu lực / Hết hạn / Đã thu hồi*, ẩn danh họ tên & 4 ký tự cuối); sổ chỉ thêm **SHA-256** kèm **mốc sổ ghi** phát hiện viết lại DB | [ADR 0008](adr/0008-moc-so-ghi.md) *(chưa có chữ ký số PAdES — xem [LIMITATIONS.md](LIMITATIONS.md))* |
 | **4** | **Đồ thị tri thức liên phòng** | Nối dữ liệu rời rạc các phòng bằng khóa chính xác (không bỏ phần mềm cũ); người duyệt thấy ngân sách, tiền lệ & cảnh báo kèm nguồn gốc | Dữ liệu ở lại máy chủ tổ chức |
 | **5** | **AI chịu quản trị** | Luật cứng DMN định cấp duyệt; AI chỉ diễn đạt & nâng cảnh báo, **không tự duyệt**; mặc định chạy **Ollama tại chỗ** *(bật Claude/OpenAI là tùy chọn)* | [AI_EVALUATION.md](AI_EVALUATION.md#tóm-tắt-tác-động-đồ-thị-tri-thức) |
 
-![Đồ thị tổ chức EKG nối dữ liệu liên phòng theo quyền RLS](design/anh-ekg-do-thi.png)
+![Dữ liệu tổ chức EKG nối dữ liệu liên phòng theo quyền RLS](design/anh-ekg-do-thi.png)
 
 > Bốn nguyên lý kỹ thuật của đề và ánh xạ trong repository: [ARCHITECTURE.md](ARCHITECTURE.md#bốn-nguyên-lý-kỹ-thuật-của-đề).
 

@@ -42,7 +42,7 @@ test('today: a tile per application, the four counts, the latest events', async 
   ;(globalThis as unknown as { __api: unknown }).__api = async () => banSaoHomNay('lead')
   const page = await mountSfc('features/ban-sao/TrinhDien.vue', {})
   await page.settle()
-  for (const s of ['đang chạy', 'xong hôm nay', 'Gửi mới', 'Yêu cầu bổ sung', 'Vừa xảy ra']) assert.ok(page.text.includes(s), s)
+  for (const s of ['đang xử lý', 'xong hôm nay', 'Gửi mới', 'Yêu cầu bổ sung', 'Vừa xảy ra']) assert.ok(page.text.includes(s), s)
   assert.ok(page.find((p) => p.role === 'log'))
   page.unmount()
 })

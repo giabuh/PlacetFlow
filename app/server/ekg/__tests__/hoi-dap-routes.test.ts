@@ -67,7 +67,7 @@ test('the node card gets the decoded key; a long key is 404, a gateway failure 5
   state.nodeDown = true
   const down = await call('GET', '/api/hoi-dap/nut/Unit:mkt')
   assert.equal(down.statusCode, 502)
-  assert.equal(down.json().message, 'Chưa tra cứu được đồ thị, hãy thử lại sau')
+  assert.equal(down.json().message, 'Chưa tra cứu được dữ liệu, hãy thử lại sau')
 })
 
 test('similar requests follow the impact panel\'s checks and ask for the task\'s request', async (t) => {

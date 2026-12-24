@@ -252,7 +252,7 @@ test('deployChecked: ownership first, then the base version, then the deploy', a
   assert.deepEqual(await deployChecked({ ...base, baseVersion: 9, ownershipRefusal: async () => null }),
     { conflict: { message: 'Không có phiên bản 9 của quy trình này; phiên bản mới nhất là 2', version: 2 } })
   assert.deepEqual(await deployChecked({ ...base, current: null, baseVersion: 2, ownershipRefusal: async () => null }),
-    { conflict: { message: 'Quy trình đã bị xóa khỏi nền tảng', version: null } })
+    { conflict: { message: 'Quy trình đã bị xóa khỏi hệ thống', version: null } })
   assert.deepEqual(calls, [])
 })
 
@@ -293,8 +293,8 @@ test('keyStatus: new, yours, other', async () => {
 const bundled = () => ['xac-nhan-sinh-vien.bpmn20.xml', 'xac-nhan-sinh-vien.dieu-kien.dmn']
   .map((name) => ({ name, content: readFileSync(new URL(`../../../processes/${name}`, import.meta.url), 'utf8') }))
 const WARNINGS = [
-  'Chưa xử lý trường hợp không tìm thấy dữ liệu "Giấy xác nhận còn hiệu lực trong học kỳ" trước bước "Kiểm tra lại điều kiện"',
-  'Chưa xử lý trường hợp không tìm thấy dữ liệu "Giấy xác nhận còn hiệu lực trong học kỳ" trước bước "Luật điều kiện"',
+  'Khi không tìm thấy dữ liệu "Giấy xác nhận còn hiệu lực trong học kỳ", hồ sơ vẫn đi tiếp qua bước "Kiểm tra lại điều kiện" mà không ai được báo: hãy thêm một quy tắc cho trường hợp này',
+  'Khi không tìm thấy dữ liệu "Giấy xác nhận còn hiệu lực trong học kỳ", hồ sơ vẫn đi tiếp qua bước "Kiểm tra điều kiện" mà không ai được báo: hãy thêm một quy tắc cho trường hợp này',
 ]
 const CTSV = { ...ADMIN, roles: [...ADMIN.roles, 'ctsv'] }
 

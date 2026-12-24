@@ -79,7 +79,7 @@ async function confirm() {
     <p class="text-small text-steel">Kiểm tra trước khi áp dụng. Bạn có thể hoàn tác toàn bộ lần sửa này trên sơ đồ.</p>
     <UiAlert v-if="problem" tone="error" role="alert" class="wrap-anywhere">{{ problem }}</UiAlert>
     <div class="grid min-h-0 gap-4" :class="candidate && 'lg:grid-cols-2'">
-      <textarea id="graph-json" v-model="source" aria-label="JSON khung vẽ" spellcheck="false" autocomplete="off" :disabled="busy"
+      <textarea id="graph-json" v-model="source" aria-label="JSON của bản nháp" spellcheck="false" autocomplete="off" :disabled="busy"
         :class="textarea" class="h-80 w-full resize-none whitespace-pre font-mono! text-small! tabular-nums" @input="reset" />
       <section v-if="candidate" aria-live="polite" class="max-h-80 min-w-0 overflow-auto text-small">
         <h4 class="sticky top-0 border-b border-ash bg-canvas pb-2 font-semibold">{{ changes.length ? changes.length + ' thay đổi' : 'Không có thay đổi' }}</h4>

@@ -12,7 +12,7 @@
     "key": "kham-thu",
     "keySource": "imported",
     "name": "Khám thử",
-    "description": "Mẫu thử: nhiều bước gọi số, có rẽ nhánh và nhóm theo bảng luật.",
+    "description": "Mẫu thử: nhiều bước gọi số, có bước chia trường hợp và nhóm theo bảng luật.",
     "department": "",
     "managers": [
       "ban-giam-doc"

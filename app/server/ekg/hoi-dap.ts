@@ -48,7 +48,7 @@ import type {
   TongHopSummary,
 } from './types.ts'
 
-export const GRAPH_DOWN = 'Chưa tra cứu được đồ thị, hãy thử lại sau'
+export const GRAPH_DOWN = 'Chưa tra cứu được dữ liệu, hãy thử lại sau'
 export const NOT_FOUND = 'Không có dữ liệu này hoặc bạn không được xem'
 const KIND_LABEL: Record<string, string> = { Request: 'Đề nghị', Budget: 'Ngân sách', Vendor: 'Nhà cung cấp', Unit: 'Đơn vị', Category: 'Loại chi', Process: 'Quy trình',
   TongHop: 'Tổng hợp', LyDo: 'Lý do', Decision: 'Quyết định', Document: 'Phiếu', Step: 'Bước', Organization: 'Tổ chức' }

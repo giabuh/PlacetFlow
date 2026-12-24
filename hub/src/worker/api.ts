@@ -41,7 +41,7 @@ const pluginsOf = (live: EntryListRow[]) => new Map(latestApproved(live.filter((
 // Shared by check and upload: every rule, plus the row to store.
 async function analyse(env: HubEnv, user: SessionUser, body: UploadBody | null | undefined): Promise<{ problems: string[]; warnings: string[]; title: string; entry: InsertEntryInput | null }> {
   const kind = body?.kind as EntryKind
-  if (!KINDS.includes(kind)) throw new HubError(400, 'Loại chỉ là plugin hoặc pack')
+  if (!KINDS.includes(kind)) throw new HubError(400, 'Hãy chọn tiện ích hoặc gói mẫu')
   let problems: string[] = [], warnings: string[] = [], slug: string | undefined, version: string | undefined, title = '', description = '', content: string | undefined, needs: PackNeed[] | null = null, graphs: PackGraph[] | null = null
   if (kind === 'plugin') {
     if (typeof body!.manifest !== 'string') throw new HubError(400, 'Thiếu nội dung plugin.json')

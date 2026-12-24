@@ -230,11 +230,11 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
   const props = access.editable(form)
   const permitted = new Set(props.filter((p) => p.writable).map((p) => p.id))
   if (values && typeof values === 'object' && Object.keys(values).some((key) => !permitted.has(key))) {
-    throw new HttpError(400, 'Có trường không được phép sửa ở bước này')
+    throw new HttpError(400, 'Có mục không được sửa ở bước này, hãy tải lại trang rồi thử lại')
   }
   if (reply && (isReview(props) || !task.assignee || task.category === HANG_CHO)) throw new HttpError(400, 'Chỉ bước bổ sung nhận lời nhắn cho người duyệt')
   const passkey = info.passkeySteps.includes(task.taskDefinitionKey)
-  if (passkey && troLy) throw new HttpError(403, 'Bước này cần xác nhận bằng passkey, trợ lý không duyệt thay được.')
+  if (passkey && troLy) throw new HttpError(403, 'Bước này cần xác nhận bằng vân tay hoặc khuôn mặt, trợ lý không duyệt thay được.')
   const vars = await gw<FlowableVariable[]>(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}/variables`)
   const previous = Object.fromEntries(vars.map((v) => [v.name, v.value]))
   if (page) requireIndependent(page, user.username, previous)
@@ -318,7 +318,7 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
       stageId = await hopDenOutbox.stage(sealPayload, { capturedAt: decidedAt })
     } catch (err) {
       log.error({ err, task: task.id }, 'decision black box staging failed')
-      throw new HttpError(503, 'Chưa lưu được hàng chờ niêm phong hộp đen, vui lòng thử lại')
+      throw new HttpError(503, 'Chưa ghi được quyết định vào nhật ký nên chưa có gì thay đổi, vui lòng thử lại')
     }
   }
   variables = [...variables, { name: `${task.taskDefinitionKey}_by`, type: 'string', value: user.username }]

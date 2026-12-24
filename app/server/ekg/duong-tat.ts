@@ -388,13 +388,13 @@ const TRANG = {
 }
 const HUONG_DAN: Array<{ khi: (t: string) => boolean; trang: Array<keyof typeof TRANG>; text: string }> = [
   { khi: (t) => [' bo sung ', ' tra lai '].some((w) => t.includes(w)), trang: ['tasks', 'mine'],
-    text: `Khi đề nghị bị trả lại để bổ sung:${dong(['Mở Việc cần làm, chọn việc “Bổ sung”', 'Sửa hoặc thêm đúng mục người duyệt ghi trong lý do, rồi bấm Gửi lại', 'Theo dõi lại ở Đề nghị của tôi'], '')}` },
+    text: `Khi đề nghị bị trả lại để bổ sung:${dong(['Mở Việc cần làm hoặc Đề nghị của tôi, chọn đề nghị ghi “Cần bạn bổ sung”', 'Sửa đúng mục người duyệt yêu cầu, rồi bấm Gửi bổ sung', 'Theo dõi lại ở Đề nghị của tôi'], '')}` },
   { khi: (t) => t.includes(' duyet '), trang: ['tasks'],
-    text: `Để duyệt:${dong(['Mở Việc cần làm, chọn hồ sơ đang chờ', 'Xem tác động nếu duyệt (ngân sách, định mức, hồ sơ gần giống)', 'Bấm Duyệt, Trả lại để bổ sung, hoặc Từ chối kèm lý do'], '')}` },
+    text: `Để duyệt:${dong(['Mở Việc cần làm, chọn hồ sơ đang chờ', 'Đọc phần Cần xem trước khi quyết định (ngân sách, giá, hồ sơ tương tự)', 'Bấm Duyệt, Yêu cầu bổ sung hoặc Từ chối; hai việc sau cần ghi lý do'], '')}` },
   { khi: (t) => [' xem ', ' theo doi ', ' kiem tra ', ' buoc nao ', ' trang thai ', ' den dau '].some((w) => t.includes(w)), trang: ['mine'],
     text: `Để xem đề nghị đang ở bước nào:${dong(['Mở Đề nghị của tôi', 'Bấm vào đề nghị: trang đó cho thấy bước đang chờ, người đang giữ và lịch sử duyệt'], '')}` },
   { khi: (t) => [' tao ', ' gui ', ' lap ', ' nop ', ' viet ', ' tao sao '].some((w) => t.includes(w)), trang: ['catalog', 'mine'],
-    text: `Để tạo đề nghị:${dong(['Bấm Tạo đề nghị, chọn quy trình đúng việc (ví dụ mua sắm, tạm ứng)', 'Điền các mục, đính kèm tệp nếu cần, rồi bấm Gửi', 'Theo dõi ở Đề nghị của tôi'], '')}\nCó thể nhắn ngay cho trợ lý việc cần chi, ví dụ “Tôi muốn mua 2 màn hình 8 triệu”, trợ lý kiểm tra ngân sách và soạn sẵn đề nghị.` },
+    text: `Để tạo đề nghị:${dong(['Bấm Tạo đề nghị, chọn quy trình đúng việc (ví dụ mua sắm, tạm ứng)', 'Điền các mục, đính kèm tệp nếu cần, rồi bấm Gửi đề nghị', 'Theo dõi ở Đề nghị của tôi'], '')}\nCó thể nhắn ngay cho trợ lý việc cần chi, ví dụ “Tôi muốn mua 2 màn hình 8 triệu”, trợ lý kiểm tra ngân sách và soạn sẵn đề nghị.` },
 ]
 // The rest of the app: each guide names the role its page needs (layout/nav.ts shown()), so one without it is told who
 // does it instead of getting a link it cannot open. Checked before the request guides; a request word skips the
@@ -413,9 +413,9 @@ const TRANG_KHAC = {
 const HUONG_DAN_KHAC: Array<{ khi: (t: string) => boolean; quyen?: string[]; ai?: string; trang: Array<keyof typeof TRANG_KHAC>; text: string }> = [
   { khi: (t) => co(t, 'quy trinh', 'luong duyet') && co(t, 'them', 'tao', 'moi', 'khung ve', 'ban ve', 'sua', 'thiet ke', 'doi', 'trien khai', 'dua vao su dung') && !HO_SO.some((w) => t.includes(w)),
     quyen: [QT], ai: 'Quản trị quy trình', trang: ['admin'],
-    text: `Để thêm hoặc sửa quy trình:${dong(['Mở Quản lý quy trình', 'Bấm Tạo quy trình để mở khung vẽ, hoặc bấm tên một quy trình có sẵn để sửa', 'Kéo các khối biểu mẫu, bước duyệt, luật; khung vẽ báo ngay chỗ còn thiếu', 'Hết lỗi thì bấm Đưa vào sử dụng, đọc lại các thay đổi rồi xác nhận'], '')}` },
+    text: `Để thêm hoặc sửa quy trình:${dong(['Mở Quản lý quy trình', 'Bấm Tạo quy trình rồi chọn mẫu, hoặc bấm tên một quy trình có sẵn để sửa', 'Ở mục Các bước, bấm Thêm bước để thêm, bấm Sửa để đổi; chỗ còn thiếu được hỏi ngay trên bước đó', 'Hết lỗi thì bấm Đưa vào sử dụng, đọc lại các thay đổi rồi xác nhận'], '')}` },
   { khi: (t) => co(t, 'huy', 'rut', 'rut lai', 'thu hoi') && HO_SO.some((w) => t.includes(w)), trang: ['mine'],
-    text: 'Mở đề nghị ở Đề nghị của tôi, bấm Theo dõi rồi bấm Rút lại đề nghị. Nút này có khi chưa ai xử lý đề nghị. Đã có người xử lý thì nhờ người đang giữ trả lại hoặc từ chối.' },
+    text: 'Mở đề nghị ở Đề nghị của tôi rồi bấm Rút lại đề nghị. Nút này có khi chưa ai xử lý đề nghị. Đã có người xử lý thì nhờ người đang giữ trả lại hoặc từ chối.' },
   { khi: (t) => co(t, 'nguoi dung', 'tai khoan', 'phan quyen', 'cap quyen', 'vai tro', 'nhan vien moi'),
     quyen: [HT], ai: 'Quản trị hệ thống', trang: ['users'],
     text: `Để thêm người dùng hoặc đổi quyền:${dong(['Mở Người và đơn vị, bấm Thêm người, nhập họ tên, email rồi chọn đơn vị và vai trò', 'Tạo xong, sao chép tên đăng nhập và mật khẩu tạm để gửi cho người đó', 'Đổi quyền: bấm vào tên người trong danh sách. Vai trò quyết định trang được thấy và hồ sơ được duyệt'], '')}` },
@@ -423,20 +423,20 @@ const HUONG_DAN_KHAC: Array<{ khi: (t: string) => boolean; quyen?: string[]; ai?
     quyen: [HT], ai: 'Quản trị hệ thống', trang: ['users'],
     text: `Để thêm hoặc sửa đơn vị:${dong(['Mở Người và đơn vị, bấm Thêm đơn vị, nhập tên và chọn người duyệt', 'Đơn vị có sẵn: chọn đơn vị trong danh sách rồi bấm Đổi người duyệt hoặc Đổi tên'], '')}` },
   { khi: (t) => co(t, 'van ban', 'giay xac nhan', 'pdf', 'ma qr', 'qr'), trang: ['mine'],
-    text: `Về văn bản đã cấp:${dong(['Tải PDF: mở đề nghị đã duyệt ở Đề nghị của tôi', 'Thu hồi: đơn vị đã cấp mở trang Văn bản, bấm Thu hồi và ghi lý do', 'Kiểm tra thật giả: quét mã QR trên văn bản, trang kiểm chứng mở ra không cần đăng nhập'], '')}` },
+    text: `Về văn bản đã cấp:${dong(['Tải PDF: mở đề nghị đã duyệt ở Đề nghị của tôi', 'Thu hồi: đơn vị đã cấp mở trang Văn bản đã cấp, bấm ⋯ rồi Thu hồi và ghi lý do', 'Kiểm tra thật giả: quét mã QR trên văn bản, trang kiểm tra mở ra không cần đăng nhập'], '')}` },
   { khi: (t) => co(t, 'lien thong', 'ket noi', 'nguon du lieu', 'csv', 'excel') || (co(t, 'du lieu') && co(t, 'tai len', 'nhap', 'noi', 'dua vao')), trang: ['lienThong'],
     text: `Để nối dữ liệu của một phòng vào hệ thống:${dong(['Mở Dữ liệu tổ chức › Dữ liệu của phòng (trưởng đơn vị và quản trị)', 'Bấm Tải tệp lên và chọn tệp Excel hoặc CSV', 'Xem lại điều hệ thống hiểu về từng cột, rồi bấm Đúng rồi, dùng dữ liệu này'], '')}` },
   { khi: (t) => co(t, 'ten cong ty', 'ten to chuc', 'doi ten', 'tu ngu', 'goi nganh', 'cai dat', 'cai goi'),
     quyen: [BGD], ai: 'Ban Giám đốc', trang: ['settings'],
     text: `Trong trang Tổ chức:${dong(['Đổi tên tổ chức, số điện thoại và cách gọi, rồi bấm Lưu', 'Thiết lập từ tệp: tạo đơn vị và nhân viên cùng lúc từ bảng Excel, làm theo 4 bước'], '')}` },
   { khi: (t) => co(t, 'quy che'), quyen: [BGD, QT], ai: 'Ban Giám đốc hoặc Quản trị quy trình', trang: ['quyChe'],
-    text: `Để đưa quy chế lên:${dong(['Mở Quản lý quy trình › Quy chế, bấm Đăng quy chế', 'Hệ thống tách quy chế thành các Điều và cho thấy điều nào đã có luật thực thi, bản mới chạm quy trình nào'], '')}` },
+    text: `Để đưa quy chế lên:${dong(['Mở Quản lý quy trình › Quy chế, bấm Đăng quy chế', 'Hệ thống tách quy chế thành các Điều và cho thấy điều nào đã có quy tắc trong quy trình, bản mới ảnh hưởng quy trình nào'], '')}` },
   { khi: (t) => co(t, 'do thi', 'ban sao so'), quyen: [BGD, QT], ai: 'Ban Giám đốc hoặc Quản trị quy trình', trang: ['banSao'],
     text: 'Mở Dữ liệu tổ chức › Tra cứu tổ chức: tìm một mục, bấm vào để thấy nó nối với đơn vị, ngân sách, nhà cung cấp nào; có thể xem như tại một ngày trước đây.' },
   { khi: (t) => co(t, 'chat', 'mattermost', 'nhan tin', 'phong chat'), trang: ['apps'],
-    text: `Trong phòng chat của đơn vị (mở từ trang Ứng dụng):${dong(['Gõ @placetflow kèm câu hỏi: cả phòng thấy câu trả lời', 'Gõ /hoi kèm câu hỏi: chỉ mình bạn thấy', 'Gõ /tro-giup để xem các lệnh'], '')}` },
+    text: `Trong phòng chat của đơn vị (mở từ menu có tên bạn):${dong(['Gõ @placetflow kèm câu hỏi: cả phòng thấy câu trả lời', 'Gõ /hoi kèm câu hỏi: chỉ mình bạn thấy', 'Gõ /tro-giup để xem các lệnh'], '')}` },
   { khi: (t) => co(t, 'dinh kem', 'bao gia', 'tep', 'file', 'hoa don'), trang: ['catalog', 'tasks'],
-    text: `Để đính kèm tệp (báo giá, hóa đơn):${dong(['Khi tạo đề nghị: ở mục đính kèm của biểu mẫu, chọn tệp hoặc kéo thả vào', 'Khi bị trả lại để bổ sung: mở việc “Bổ sung” ở Việc cần làm, thêm tệp rồi Gửi lại'], '')}` },
+    text: `Để đính kèm tệp (báo giá, hóa đơn):${dong(['Khi tạo đề nghị: ở mục đính kèm của biểu mẫu, chọn tệp hoặc kéo thả vào', 'Khi bị trả lại để bổ sung: mở đề nghị đó, thêm tệp rồi bấm Gửi bổ sung'], '')}` },
 ]
 
 export function huongDan(question: string, roles: string[] = []): { text: string; trang: TrangLink[] } | null {
@@ -447,7 +447,7 @@ export function huongDan(question: string, roles: string[] = []): { text: string
   }
   // A group approval asked away from the inbox: the inbox's assistant prepares it (tro-ly/dan-duong.ts), here nothing runs.
   if (/^ duyet (het|cac|tat ca|nhung|loat) /.test(t)) {
-    return { text: 'Việc duyệt theo nhóm làm ở Việc cần làm: mở trang đó rồi nhắn lại câu này, trợ lý lọc các hồ sơ hợp lệ và chuẩn bị sẵn, bạn xem rồi bấm mới duyệt.', trang: [TRANG.tasks] }
+    return { text: 'Việc duyệt theo nhóm làm ở Việc cần làm: mở trang đó rồi nhắn lại câu này, trợ lý lọc các hồ sơ không có vấn đề và chuẩn bị sẵn, bạn xem rồi bấm mới duyệt.', trang: [TRANG.tasks] }
   }
   const khac = CACH_RONG.some((w) => t.includes(w)) && HUONG_DAN_KHAC.find((x) => x.khi(t))
   if (khac) {
@@ -465,8 +465,8 @@ export function huongDan(question: string, roles: string[] = []): { text: string
 const HOI_CACH = [' lam sao ', ' lam the nao ', ' the nao de ', ' huong dan ', ' o dau ']
 const SO_LIEU = ['bao nhieu', 'ngan sach', 'chi', 'tien', 'han muc', 'dinh muc', 'vuot', 'giam', 'tiet kiem', 'mua', 'tam ung', 'thanh toan', 'tr', 'trieu', 'k', 'nghin']
 const CHUA_CO_HUONG_DAN = `Trợ lý chưa có hướng dẫn cho việc này. Trợ lý hướng dẫn được:${dong(['tạo, theo dõi, bổ sung, duyệt đề nghị; đính kèm tệp',
-  'thêm hoặc sửa quy trình, quy chế', 'thêm người dùng, vai trò, đơn vị', 'văn bản đã cấp: tải, thu hồi, kiểm tra mã QR',
-  'nối dữ liệu của phòng (liên thông), đổi tên tổ chức, cài gói ngành', 'hỏi trợ lý trong phòng chat'])}`
+  'thêm hoặc sửa quy trình, quy chế', 'thêm người, vai trò, đơn vị', 'văn bản đã cấp: tải, thu hồi, kiểm tra mã QR',
+  'đưa dữ liệu của phòng vào, đổi tên tổ chức, thiết lập từ tệp', 'hỏi trợ lý trong phòng chat'])}`
 
 // Small talk: a greeting, who the assistant is, what it does, thanks. The whole message must be one of these, a few words.
 const XA_GIAO = new Set('ban em anh chi a oi nhe nha nhieu lam tro ly placetflow minh toi voi day la co the gi'.split(' '))

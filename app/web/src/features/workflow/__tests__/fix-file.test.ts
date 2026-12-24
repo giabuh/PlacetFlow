@@ -31,7 +31,7 @@ test('a corrected file is checked, says what it replaces, and is then sent', asy
   assert.match(s.page.text, /tệp BPMN/)
   assert.equal(s.locked(), true, 'nothing to send yet')
   await s.pick()
-  assert.match(s.page.text, /thay bản 3\. 2 hồ sơ đang chạy tiếp tục theo bản cũ/)
+  assert.match(s.page.text, /thay bản 3\. 2 hồ sơ đang xử lý tiếp tục theo bản cũ/)
   assert.match(s.page.text, /Có mục sửa được/)
   assert.deepEqual([s.locked(), s.sent], [false, ['/admin/processes/preview']])
   await s.submit()

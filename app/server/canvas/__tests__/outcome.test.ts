@@ -173,7 +173,7 @@ test('a block dropped on a blank board: each fix names where it leads, and press
   g = applyOps(g, newBlockOps(g, 'approval', { x: 280, y: 0 }).ops) as CanvasGraph
   assert.deepEqual(labels(g), {
     'start.out': 'Nối tới "Duyệt"', 'approval1.duyet': 'Nối tới "Được duyệt"', 'approval1.tu-choi': 'Nối tới "Bị từ chối"', approval1: 'Xoá bước này',
-    'end-approved': 'Nối từ cổng "Duyệt" của bước "Duyệt" tới "Được duyệt"', 'end-rejected': 'Nối từ cổng "Từ chối" của bước "Duyệt" tới "Bị từ chối"',
+    'end-approved': 'Nối từ đường "Duyệt" của bước "Duyệt" tới "Được duyệt"', 'end-rejected': 'Nối từ đường "Từ chối" của bước "Duyệt" tới "Bị từ chối"',
   })
   const after = fixAll(g)
   assert.deepEqual([to(after, 'start', 'out'), to(after, 'approval1', 'duyet'), to(after, 'approval1', 'tu-choi')], ['approval1', 'end-approved', 'end-rejected'])

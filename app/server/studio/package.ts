@@ -263,7 +263,7 @@ function columnsOf(g: CanvasGraph, source: string): string[] {
 
 export function pack(graph: CanvasGraph, options: { id: string; version: string; registers?: PackageRegister[]; plugins?: { id: string; version: string }[]; groups?: string[] }): Package | Problems {
   const { id, version, registers = [], plugins = [], groups: local = [] } = options
-  if (graph.viewOnly) return { problems: ['Quy trình này chỉ xem được trên khung vẽ nên chưa chia sẻ được.'] }
+  if (graph.viewOnly) return { problems: ['Quy trình này chỉ xem được trên web nên chưa chia sẻ được.'] }
   if (graph.imports?.unresolved.length) return { problems: ['Quy trình còn mục chưa chọn trong hệ thống này. Hãy chọn đủ trước khi chia sẻ.'] }
   if (!ID.test(id)) return { problems: ['Mã gói chỉ gồm chữ thường không dấu, số và gạch ngang.'] }
   const taken = JSON.stringify([graph, local])

@@ -122,7 +122,7 @@ test('mua-sam: every scenario is predicted exactly as the server walks it', asyn
 test('names are unique and Vietnamese, chips at most 3 formatted like the rule cards', async () => {
   const names = result.scenarios.map((s) => s.name)
   assert.equal(new Set(names).size, names.length)
-  assert.ok(names.some((n) => n.includes('sàng lọc hết giờ')))
+  assert.ok(names.some((n) => n.includes('quá hạn ở ')))
   assert.ok(names.some((n) => n.startsWith('Trưởng phòng từ chối')))
   assert.ok(names.some((n) => n.includes('yêu cầu bổ sung → gửi lại → duyệt')))
   assert.ok(names.includes('Số tiền trên còn lại 100 triệu'))

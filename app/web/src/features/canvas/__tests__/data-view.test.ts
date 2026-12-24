@@ -46,8 +46,8 @@ test('labelOf: field name, source · column, never the raw name', () => {
 test('labelOf: system variables read as plain Vietnamese', () => {
   assert.equal(labelOf(graph, catalog, 'decision'), 'Kết quả duyệt')
   assert.equal(labelOf(graph, catalog, 'initiator'), 'Người gửi')
-  assert.equal(labelOf(graph, catalog, 'ruleOk'), 'Đạt quy tắc sàng lọc')
-  assert.equal(labelOf(graph, catalog, 'screeningCriteria'), 'Cấu hình sàng lọc AI: tiêu chí')
+  assert.equal(labelOf(graph, catalog, 'ruleOk'), 'Đạt quy tắc')
+  assert.equal(labelOf(graph, catalog, 'screeningCriteria'), 'Cách nhận xét: tiêu chí')
 })
 
 test('labelOf: <node>_by, <lookup>_found and lookup_N_<name> patterns', () => {

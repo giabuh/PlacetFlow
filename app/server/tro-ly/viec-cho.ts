@@ -16,7 +16,7 @@ const HIGH = new Set(['cao', 'nghiem-trong'])
 // Mirrors POST /api/tasks/batch (review step, non-system, verdict 'hop-le', impact not failed and below Cao) plus budget remaining after this one >= 0 when known.
 export function danhGiaDuyetNhanh(t: Partial<TaskSummary> | null | undefined, { review, budget }: { review?: boolean | null; budget?: { remaining?: number | null } | null } = {}): DuyetNhanhDanhGia {
   if (isSystemProcess(t?.processKey)) {
-    return { ok: false, lyDo: `Việc "${t!.name}" là xác nhận liên thông, hãy mở hồ sơ để xử lý`, nhomLyDo: 'là xác nhận liên thông, hãy mở hồ sơ để xử lý' }
+    return { ok: false, lyDo: `Việc "${t!.name}" là xác nhận dữ liệu của phòng, hãy mở hồ sơ để xử lý`, nhomLyDo: 'là xác nhận dữ liệu của phòng, hãy mở hồ sơ để xử lý' }
   }
   if (review === false) {
     return { ok: false, lyDo: `Bước "${t!.name}" không phải bước duyệt, hãy mở hồ sơ để xử lý`, nhomLyDo: 'không phải bước duyệt, hãy mở hồ sơ để xử lý' }

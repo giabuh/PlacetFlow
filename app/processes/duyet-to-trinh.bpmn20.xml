@@ -75,7 +75,7 @@ Số tiền lớn nhưng đúng hạng mục: cấp duyệt do luật quyết đ
     <sequenceFlow id="toLookup" sourceRef="start" targetRef="lookup"/>
     <serviceTask id="lookup" name="Tra dữ liệu" flowable:type="external-worker" flowable:topic="lookup"/>
     <sequenceFlow id="toRule" sourceRef="lookup" targetRef="rule"/>
-    <serviceTask id="rule" name="Luật điều kiện" flowable:type="dmn">
+    <serviceTask id="rule" name="Kiểm tra điều kiện" flowable:type="dmn">
       <extensionElements><flowable:field name="decisionTableReferenceKey"><flowable:string>duyetToTrinh_dieuKien</flowable:string></flowable:field></extensionElements>
     </serviceTask>
     <sequenceFlow id="toRoute" sourceRef="rule" targetRef="route"/>
@@ -83,7 +83,7 @@ Số tiền lớn nhưng đúng hạng mục: cấp duyệt do luật quyết đ
       <extensionElements><flowable:field name="decisionTableReferenceKey"><flowable:string>duyetToTrinh_capDuyet</flowable:string></flowable:field></extensionElements>
     </serviceTask>
     <sequenceFlow id="toScreen" sourceRef="route" targetRef="screen"/>
-    <serviceTask id="screen" name="Sàng lọc" flowable:type="external-worker" flowable:topic="ai-screen"/>
+    <serviceTask id="screen" name="Nhận xét trước khi duyệt" flowable:type="external-worker" flowable:topic="ai-screen"/>
     <boundaryEvent id="screenTimeout" attachedToRef="screen" cancelActivity="true">
       <timerEventDefinition><timeDuration>PT2M</timeDuration></timerEventDefinition>
     </boundaryEvent>

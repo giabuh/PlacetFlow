@@ -176,13 +176,13 @@ const h = 'text-title font-semibold outline-none'
     <UiAlert v-if="reused.length">Đã tạo sổ: {{ reused.join(', ') }}. Chọn “Dùng sổ vừa tạo” ở bước Dữ liệu để dùng tiếp, không tạo thêm sổ.</UiAlert>
 
     <section v-if="step === 'file'" class="flex min-w-0 flex-col gap-4">
-      <p ref="heading" tabindex="-1" data-autofocus class="text-body text-slate outline-none">Chọn ứng dụng tải từ Hub hoặc do đồng nghiệp gửi. Bạn xem nội dung và chọn nhóm trước khi tạo bản nháp.</p>
+      <p ref="heading" tabindex="-1" data-autofocus class="text-body text-slate outline-none">Chọn ứng dụng tải từ Kho mẫu hoặc do đồng nghiệp gửi. Bạn xem nội dung và chọn nhóm trước khi tạo bản nháp.</p>
       <input id="install-file" ref="picker" type="file" accept=".zip,.json" tabindex="-1" aria-hidden="true" class="sr-only" @change="pick" />
       <div class="flex flex-col items-center gap-2 rounded-button border border-dashed p-4 text-center text-small text-fog" :class="dragging ? 'border-blue bg-paper' : 'border-field'"
         @dragover.prevent="dragging = true" @dragleave="dragging = false" @drop.prevent="drop">
         <UiButton id="install-pick" :disabled="busy" @click="picker?.click()">{{ pkg ? 'Chọn tệp khác' : 'Chọn tệp' }}</UiButton>
         <span v-if="busy" role="status">Đang đọc tệp…</span>
-        <span v-else>Tệp ZIP từ Hub hoặc application.json. Có thể kéo tệp vào đây.</span>
+        <span v-else>Tệp ZIP từ Kho mẫu hoặc application.json. Có thể kéo tệp vào đây.</span>
       </div>
       <div v-if="pkg" class="flex min-w-0 flex-col gap-3">
         <div>
@@ -250,7 +250,7 @@ const h = 'text-title font-semibold outline-none'
           <UiSelect :id="`install-source-${need.id}`" :options="[{ value: '', label: 'Để sau' }, ...sources.map((s) => ({ value: s.view, label: s.nhan || s.view }))]"
             :model-value="choices.sources[need.id]" @update:model-value="choices.sources[need.id] = String($event)" />
         </UiField>
-        <UiAlert v-if="lacks.length" tone="wait">Nguồn này thiếu cột {{ lacks.join(', ') }}. Khung vẽ sẽ báo để bạn chọn cột khác.</UiAlert>
+        <UiAlert v-if="lacks.length" tone="wait">Nguồn này thiếu cột {{ lacks.join(', ') }}. Bản nháp sẽ báo để bạn chọn cột khác.</UiAlert>
       </div>
       <UiField v-for="n in needs('workflow')" :id="`install-flow-${n.id}`" :key="n.id" :label="`Nút “${n.name}” mở ${t('quyTrinh')} nào?`" hint="Thử nút sau khi tạo bản nháp để kiểm tra các mục được chuyển sang.">
         <UiSelect :id="`install-flow-${n.id}`" :options="[{ value: '', label: 'Để sau' }, ...workflows.map((w) => ({ value: w.key, label: w.name }))]"
@@ -276,10 +276,10 @@ const h = 'text-title font-semibold outline-none'
         <ul class="list-disc pl-5 text-body"><li v-for="e in does" :key="e.key" class="wrap-anywhere">{{ e.text }}</li></ul>
       </div>
       <div v-if="later.length" class="flex flex-col gap-1.5">
-        <h5 class="text-body font-medium">Làm tiếp trên khung vẽ</h5>
+        <h5 class="text-body font-medium">Làm tiếp trong bản nháp</h5>
         <ul class="list-disc pl-5 text-body"><li v-for="x in later" :key="x.what + x.why" class="wrap-anywhere">{{ x.what }}: {{ x.why }}</li></ul>
       </div>
-      <UiAlert>{{ toCreate.length ? 'Bấm nút bên dưới sẽ tạo sổ ở trên rồi mở bản nháp.' : 'Bấm nút bên dưới sẽ mở bản nháp trên khung vẽ.' }} Chưa có ai được cấp quyền và chưa có gì chạy cho tới khi bạn đưa vào sử dụng.</UiAlert>
+      <UiAlert>{{ toCreate.length ? 'Bấm nút bên dưới sẽ tạo sổ ở trên rồi mở bản nháp.' : 'Bấm nút bên dưới sẽ mở bản nháp.' }} Chưa có ai được cấp quyền và chưa có gì chạy cho tới khi bạn đưa vào sử dụng.</UiAlert>
     </section>
 
     <div v-if="at > 0"><UiButton id="install-back" variant="quiet" :disabled="busy" @click="go(steps[at - 1].id)">Quay lại</UiButton></div>

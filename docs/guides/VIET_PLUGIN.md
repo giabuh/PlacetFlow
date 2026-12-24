@@ -4,7 +4,7 @@
 
 # Viết một plugin
 
-Một plugin có thể cung cấp nhiều khối trên khung vẽ quy trình. Tác giả khai báo các thao tác trong `plugin.json` và chạy một dịch vụ riêng bằng ngôn ngữ tùy chọn. Lõi đọc bản kê khai để hiện từng khối. Khi quy trình chạy tới khối, dịch vụ của bạn lấy việc từ BFF, xử lý rồi trả kết quả. Lý do thiết kế ở [ADR 0012](../adr/0012-plugin-ngoai-loi.md). Ví dụ đầy đủ: [`plugins/mst-check`](../../plugins/mst-check/README.md) (Python, chỉ dùng thư viện chuẩn). Mẫu để bắt đầu: [`plugins/mau-node`](../../plugins/mau-node/README.md) (Node.js 22.18+, TypeScript chạy trực tiếp, chỉ dùng thư viện chuẩn).
+Một plugin có thể cung cấp nhiều khối trong trình soạn quy trình quy trình. Tác giả khai báo các thao tác trong `plugin.json` và chạy một dịch vụ riêng bằng ngôn ngữ tùy chọn. Lõi đọc bản kê khai để hiện từng khối. Khi quy trình chạy tới khối, dịch vụ của bạn lấy việc từ BFF, xử lý rồi trả kết quả. Lý do thiết kế ở [ADR 0012](../adr/0012-plugin-ngoai-loi.md). Ví dụ đầy đủ: [`plugins/mst-check`](../../plugins/mst-check/README.md) (Python, chỉ dùng thư viện chuẩn). Mẫu để bắt đầu: [`plugins/mau-node`](../../plugins/mau-node/README.md) (Node.js 22.18+, TypeScript chạy trực tiếp, chỉ dùng thư viện chuẩn).
 
 ## Các bước làm một plugin
 
@@ -68,14 +68,14 @@ Bản kê khai lấy từ `plugins/mst-check/plugin.json`. Khóa viết bằng t
 | `reads` | Dữ liệu khối nhận. Người vẽ gắn mỗi mục với một trường của quy trình. Kiểu `string` hoặc `long`. Tối đa 20 mục. |
 | `writes` | Dữ liệu khối trả lại, để các bước sau dùng. Kiểu `string` hoặc `long`. Tối đa 20 mục; `id` không được là `port`. |
 | `ports` | Các cổng ra của khối (1 đến 5), mỗi cổng `id` và `label` (tối đa 40 ký tự). Quy trình rẽ nhánh theo cổng. |
-| `tryResult` | Kết quả giả khi chạy thử trên khung vẽ: một cổng có trong `ports` và đúng các `writes` đã khai, đúng kiểu. Chạy thử không bao giờ gọi plugin. |
+| `tryResult` | Kết quả giả khi chạy thử trong trình soạn quy trình: một cổng có trong `ports` và đúng các `writes` đã khai, đúng kiểu. Chạy thử không bao giờ gọi plugin. |
 | `egress` | Tối đa 20 tên máy chủ (không có `http://`, không có đường dẫn) mà dịch vụ sẽ gửi dữ liệu tới. Lõi hiện cho quản trị viên đọc nhưng không ép được. Hãy khai thật. |
 
 `id` của mục trong `config`, `reads`, `writes` bắt đầu bằng chữ cái, chỉ gồm chữ và số, tối đa 40 ký tự, không trùng nhau trong cùng danh sách. Cả tệp tối đa 64 KB và không được có khóa lạ ở bất cứ đâu. Xem trước trên trang quản trị (mục 5) cho biết mọi lỗi bằng tiếng Việt.
 
 ### Một plugin có nhiều thao tác
 
-Với [schema 2](../schema/plugin-v2.schema.json), khai báo từ 1 đến 20 phần tử trong `operations`. Mỗi phần tử có `id` riêng trong gói, `kind` là `action` và một `title` để người dùng tìm trên khung vẽ. Đặt `config`, `reads`, `writes`, `ports` và `tryResult` trong từng thao tác. Các thông tin chung như phiên bản, giấy phép và đích gửi dữ liệu thuộc về gói.
+Với [schema 2](../schema/plugin-v2.schema.json), khai báo từ 1 đến 20 phần tử trong `operations`. Mỗi phần tử có `id` riêng trong gói, `kind` là `action` và một `title` để người dùng tìm trong trình soạn quy trình. Đặt `config`, `reads`, `writes`, `ports` và `tryResult` trong từng thao tác. Các thông tin chung như phiên bản, giấy phép và đích gửi dữ liệu thuộc về gói.
 
 Ví dụ [Đào tạo](../../app/server/plugins/__tests__/fixtures/training-tools.json) tạo hai khối. **Kiểm tra mã học viên** nhận mã, đọc định dạng và trả một trong hai nhánh. **Tính học phí** nhận số buổi và đơn giá. Xem [hàm xử lý](../product-rediscovery/proof/canvas/logic.mts) và chạy lệnh sau từ thư mục gốc để thử cả hai bằng dịch vụ mẫu và máy chủ cục bộ.
 
@@ -126,9 +126,9 @@ và việc bị báo lỗi (thử lại sau 1 phút), BFF ghi một lần chạy
 
 Khi dịch vụ ngoại tuyến, việc nằm chờ ở Flowable và hồ sơ hiện đang chờ ở bước đó. Nhật ký chạy của plugin (xem trang quản trị) ghi mỗi lần hoàn thành (`done`), bị từ chối (`rejected`) và báo lỗi (`failed`, kể cả khi BFF không chuẩn bị được dữ liệu); lần nhận việc thành công không ghi dòng nào. Mã `mst-check/main.py` (Python) và `mau-node/main.mts` (Node) là vòng lặp mẫu: nhận việc, kiểm, hoàn thành; gặp lỗi mạng thì chờ 6, 12, 24 rồi 30 giây.
 
-## 3. Thử trên khung vẽ
+## 3. Thử trong trình soạn quy trình
 
-Plugin đã cài và bật sẽ hiện ở nhóm **Plugin** trong bảng khối, kèm nhãn `id@version`. Kéo khối vào sơ đồ, điền `config`, gắn mỗi mục `reads` với một trường của biểu mẫu. Chạy thử trên khung vẽ không gọi dịch vụ của bạn: bước plugin ghi `tryResult.writes` và đi theo cổng `tryResult.port`, và người chạy thử có thể chọn cổng khác để thử nhánh còn lại. Vì vậy hãy đặt `tryResult` có nghĩa với người xem. Triển khai bị chặn khi plugin chưa cài hoặc đang tắt (`plugin-missing`), phiên bản lớn khác với khối (`plugin-major`), một mục `reads` chưa gắn hoặc sai kiểu (`plugin-input`), hay thiếu `config` bắt buộc (`plugin-config`).
+Plugin đã cài và bật sẽ hiện ở nhóm **Plugin** trong bảng khối, kèm nhãn `id@version`. Kéo khối vào sơ đồ, điền `config`, gắn mỗi mục `reads` với một trường của biểu mẫu. Chạy thử trong trình soạn quy trình không gọi dịch vụ của bạn: bước plugin ghi `tryResult.writes` và đi theo cổng `tryResult.port`, và người chạy thử có thể chọn cổng khác để thử nhánh còn lại. Vì vậy hãy đặt `tryResult` có nghĩa với người xem. Triển khai bị chặn khi plugin chưa cài hoặc đang tắt (`plugin-missing`), phiên bản lớn khác với khối (`plugin-major`), một mục `reads` chưa gắn hoặc sai kiểu (`plugin-input`), hay thiếu `config` bắt buộc (`plugin-config`).
 
 Khi quy trình thật chạy, kết quả nằm ở biến `pl_<mãBước>_port` và `pl_<mãBước>_<writeId>`. Các tên bắt đầu bằng `pl_` và `plugin_` là của hệ thống; trường biểu mẫu không được dùng.
 

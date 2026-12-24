@@ -190,7 +190,7 @@ const stripLabels = (c: OverviewCard, view: OverviewView | undefined): { shortLa
     if (c.id === 'finished') return { shortLabel: 'Kết thúc trong kỳ', mobileLabel: 'Kết thúc' }
     return {}
   }
-  if (c.id === 'running') return { mobileLabel: 'Đang chạy' }
+  if (c.id === 'running') return { mobileLabel: 'Đang xử lý' }
   if (c.id === 'stale') return { shortLabel: 'Chờ quá 3 ngày', mobileLabel: 'Quá 3 ngày' }
   if (c.id === 'finished') return { shortLabel: 'Kết thúc trong kỳ', mobileLabel: 'Kết thúc' }
   if (c.id === 'waiting') return { shortLabel: 'Đang chờ tôi' }
@@ -280,7 +280,7 @@ const openTrack = (id: string) => { if (id) navigate('track', { id }) }
 // By application: what is late first; those nothing happened in are only named.
 const processColumns = [
   { key: 'name', label: 'Ứng dụng', primary: true },
-  { key: 'running', label: 'Đang chạy' },
+  { key: 'running', label: 'Đang xử lý' },
   { key: 'overdue', label: 'Quá 3 ngày' },
   { key: 'completed', label: 'Hoàn thành' },
   { key: 'rejected', label: 'Từ chối' },
@@ -346,9 +346,9 @@ function onBulletinOpen(l: BulletinLink) {
         <UiQuotaList :quotas="quotas" :on-source="(q) => openSource({ so: 'quota.used', donVi: q.code }, `Đã dùng của ${q.unit}`)" />
       </UiPanel>
 
-      <UiPanel v-if="data.progress" :title="`${T('deNghi')} đang chạy`" flush>
+      <UiPanel v-if="data.progress" :title="`${T('deNghi')} đang xử lý`" flush>
     <UiTable :columns="progressColumns" :rows="data.progress" row-key="processInstanceId" :page-size="5"
-      :empty="`Không có ${t('deNghi')} nào đang chạy.`">
+      :empty="`Không có ${t('deNghi')} nào đang xử lý.`">
       <template #cell-title="{ row }">
         <UiButton v-if="row.processInstanceId" variant="quiet" @click="openTrack(row.processInstanceId)">{{ row.title || row.process }}</UiButton>
         <span v-else>{{ row.title || row.process }}</span>
@@ -366,7 +366,7 @@ function onBulletinOpen(l: BulletinLink) {
         <template v-else>
           <UiTable :columns="processColumns" :rows="active" row-key="key" :page-size="50" :empty="`Chưa có ${t('hoSo')} nào trong ${data.days} ngày.`">
             <template #cell-name="{ row }"><component :is="appOf(apps, row.key) ? 'a' : 'span'" :id="`quy-trinh-${row.key}`" :href="appHref(row.key)" class="font-semibold" :class="appOf(apps, row.key) && 'hover:text-blue hover:underline'">{{ row.name }}</component></template>
-            <template #cell-running="{ row }"><ProcessFigure :value="row.running" :text="number(row.running)" :label="`Đang chạy, ${row.name}`" :href="listBehind(appOf(apps, row.key), OPEN, row.running)" @open="openSource({ so: 'process.running', quyTrinh: row.key }, `Đang chạy · ${row.name}`)" /></template>
+            <template #cell-running="{ row }"><ProcessFigure :value="row.running" :text="number(row.running)" :label="`Đang xử lý, ${row.name}`" :href="listBehind(appOf(apps, row.key), OPEN, row.running)" @open="openSource({ so: 'process.running', quyTrinh: row.key }, `Đang xử lý · ${row.name}`)" /></template>
             <template #cell-overdue="{ row }"><ProcessFigure bad :value="row.overdue" :text="number(row.overdue)" :label="`Chờ quá 3 ngày, ${row.name}`" @open="openSource({ so: 'process.overdue', quyTrinh: row.key }, `Chờ quá 3 ngày · ${row.name}`)" /></template>
             <template #cell-completed="{ row }"><ProcessFigure :value="row.completed" :text="number(row.completed)" :label="`Hoàn thành, ${row.name}`" @open="openSource({ so: 'process.completed', quyTrinh: row.key }, `Hoàn thành · ${row.name}`)" /></template>
             <template #cell-rejected="{ row }"><ProcessFigure :value="row.rejected" :text="number(row.rejected)" :label="`Từ chối, ${row.name}`" @open="openSource({ so: 'process.rejected', quyTrinh: row.key }, `Từ chối · ${row.name}`)" /></template>

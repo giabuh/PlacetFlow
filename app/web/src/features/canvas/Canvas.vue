@@ -464,7 +464,7 @@ const convertError = ref('')
 async function convertOld() {
   if (!wide || viewOnly.value !== null) return
   const done = await convertOldDraft({ storage, username: props.username, key: props.processKey, canvasKey: slots.base, ask: (body) => api<CanvasFromSpecResponse>('/admin/canvas/from-spec', { method: 'POST', body }) })
-  convertError.value = (done as { failed?: string })?.failed ? `Chưa chuyển được bản nháp cũ sang khung vẽ: ${(done as { failed?: string }).failed}` : ''
+  convertError.value = (done as { failed?: string })?.failed ? `Chưa mở được bản nháp cũ: ${(done as { failed?: string }).failed}` : ''
 }
 const reloadCatalog = () => api<LiveCatalog>('/admin/builder/catalog').then((c) => { catalog.value = c; readOrg() }, () => {})
 // Who lacks a unit or a head is said where an approver is chosen; without it that is only left out.
@@ -646,7 +646,7 @@ function later() {
 // A link from the pack's AI suggestions: the description runs once, so a reload does not draw it again.
 let describedDone = false
 // Opened from the pack's suggestions: back and a deploy lead there, to draw the next one.
-const back = described || handed ? { to: 'settings', name: 'Cài đặt', label: 'Về Cài đặt' } : { to: 'admin', name: `Quản lý ${t('quyTrinh')}`, label: `Về danh sách ${t('quyTrinh')}` }
+const back = described || handed ? { to: 'setup', name: 'Thiết lập từ tệp', label: 'Về Thiết lập từ tệp' } : { to: 'admin', name: `Quản lý ${t('quyTrinh')}`, label: `Về danh sách ${t('quyTrinh')}` }
 // Only what this page drew from that description is told back; the pack screen may be closed, so a failure is nothing.
 function tellPack(state: string, process: CanvasProcessMeta, todo?: string[]) {
   if (!describedDone) return

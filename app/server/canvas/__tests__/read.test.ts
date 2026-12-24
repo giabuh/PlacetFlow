@@ -143,7 +143,7 @@ test('an unregistered lookup view gives one grouped source entry, not view-only'
 test('a view-only package keeps its unresolved entries without node references', () => {
   const bpmn = CHUNG.bpmn.replace('can_bo:ma_cb', 'can_bo_x:ma_cb').replace('targetRef="end-rejected"', 'targetRef="nope"')
   const g = packageToGraph({ ...CHUNG, bpmn }, ctx).graph
-  assert.deepEqual(g.viewOnly, { reasons: ['Một luồng nối tới phần tử không có'] })
+  assert.deepEqual(g.viewOnly, { reasons: ['Một đường nối tới phần tử không có'] })
   assert.ok(g.imports!.unresolved[0].uses.every((u) => u.node === null))
 })
 
@@ -166,33 +166,33 @@ test('an unreadable file throws a 400 naming it', () => {
 })
 
 const CONSTRUCTS = [
-  ['a flow to a missing element', `${START}${flow('f1', 'start', 'nope')}`, 'Một luồng nối tới phần tử không có'],
+  ['a flow to a missing element', `${START}${flow('f1', 'start', 'nope')}`, 'Một đường nối tới phần tử không có'],
   ['a condition off a non-gateway', `${START}${END}${flow('f1', 'start', 'end-approved', '${a == 1}')}`,
-    'Một luồng nối có điều kiện nhưng không đi ra từ một rẽ nhánh'],
+    'Một đường nối có điều kiện nhưng không đi ra từ một bước chia trường hợp'],
   ['an unreadable condition', `${START}<exclusiveGateway id="gw" default="f3"/>${END}${flow('f1', 'start', 'gw')}${flow('f2', 'gw', 'end-approved', 'true')}${flow('f3', 'gw', 'end-approved')}`,
-    'Một luồng nối có điều kiện khung vẽ chưa đọc được'],
+    'Một đường nối có điều kiện chưa đọc được ở đây'],
   ['an implicit fork', `${START}${END}<endEvent id="end-rejected"/>${flow('f1', 'start', 'end-approved')}${flow('f2', 'start', 'end-rejected')}`,
-    'Một bước có nhiều luồng ra không điều kiện'],
+    'Một bước có nhiều đường ra không điều kiện'],
   ['a gateway with two plain flows', `${START}<exclusiveGateway id="gw"/>${END}<endEvent id="end-rejected"/>${flow('f1', 'start', 'gw')}${flow('f2', 'gw', 'end-approved')}${flow('f3', 'gw', 'end-rejected')}`,
-    'Một rẽ nhánh có nhiều luồng ra không điều kiện'],
+    'Một bước chia trường hợp có nhiều đường ra không điều kiện'],
   ['a non-interrupting timer', `${START}${STAFF('s1')}${TIMER('t1', 's1', 'false')}${END}${flow('f1', 'start', 's1')}${flow('f2', 's1', 'end-approved')}${flow('f3', 't1', 'end-approved')}`,
     'Một sự kiện kèm theo bước không phải hẹn giờ ngắt được hỗ trợ'],
   ['two timers on a task', `${START}${STAFF('s1')}${TIMER('t1', 's1')}${TIMER('t2', 's1')}${END}${flow('f1', 'start', 's1')}${flow('f2', 's1', 'end-approved')}${flow('f3', 't1', 'end-approved')}${flow('f4', 't2', 'end-approved')}`,
     'Bước "Làm" có hai hẹn giờ'],
   ['a default the gateway does not own', `${START}<exclusiveGateway id="gw" default="f1"/>${END}${flow('f1', 'start', 'gw')}${flow('f2', 'gw', 'end-approved')}`,
-    'Một rẽ nhánh có luồng mặc định không thuộc về nó'],
+    'Một bước chia trường hợp có đường mặc định không thuộc về nó'],
   ['an approval form with an extra field', `${START}<userTask id="u1" name="Duyệt" flowable:candidateGroups="phong-a">${approvalForm().replace('</extensionElements>', '<flowable:formProperty id="x" name="X" type="string"/></extensionElements>')}</userTask>${END}${flow('f1', 'start', 'u1')}${flow('f2', 'u1', 'end-approved')}`,
-    'Bước "Duyệt" có biểu mẫu khung vẽ chưa biểu diễn được'],
+    'Bước "Duyệt" có biểu mẫu chưa hiện được ở đây'],
   ['a plain flow ahead of a conditional one', `${START}<exclusiveGateway id="gw"/>${END}<endEvent id="end-rejected"/>${flow('f1', 'start', 'gw')}${flow('f2', 'gw', 'end-approved')}${flow('f3', 'gw', 'end-rejected', '${a == 1}')}`,
-    'Một rẽ nhánh có luồng không điều kiện đứng trước luồng có điều kiện'],
+    'Một bước chia trường hợp có đường không điều kiện đứng trước đường có điều kiện'],
   ['a locked form field', `${START}<userTask id="s1" flowable:candidateGroups="phong-a"><extensionElements><flowable:formProperty id="x" name="X" type="string" writable="false"/></extensionElements></userTask>${END}${flow('f1', 'start', 's1')}${flow('f2', 's1', 'end-approved')}`,
-    'Một bước có biểu mẫu khung vẽ chưa biểu diễn được'],
+    'Một bước có biểu mẫu chưa hiện được ở đây'],
   ['a requester step with candidate groups', `${START}<userTask id="u1" flowable:assignee="\${initiator}" flowable:candidateGroups="phong-a"/>${END}${flow('f1', 'start', 'u1')}${flow('f2', 'u1', 'end-approved')}`,
     'Một bước chưa có loại khối tương ứng'],
   ['a revise field missing from the start form', `${START}<userTask id="u1" flowable:assignee="\${initiator}"><extensionElements><flowable:formProperty id="x" name="X" type="string"/></extensionElements></userTask>${END}${flow('f1', 'start', 'u1')}${flow('f2', 'u1', 'end-approved')}`,
-    'Một bước có biểu mẫu khung vẽ chưa biểu diễn được'],
+    'Một bước có biểu mẫu chưa hiện được ở đây'],
   ['a staff form with an attachment', `${START}<userTask id="s1" flowable:candidateGroups="phong-a"><extensionElements><flowable:formProperty id="attachment" name="Tệp" type="string"/></extensionElements></userTask>${END}${flow('f1', 'start', 's1')}${flow('f2', 's1', 'end-approved')}`,
-    'Một bước có biểu mẫu khung vẽ chưa biểu diễn được'],
+    'Một bước có biểu mẫu chưa hiện được ở đây'],
   ['a user task of no kind', `${START}<userTask id="u1" name="Ai đó"/>${END}${flow('f1', 'start', 'u1')}${flow('f2', 'u1', 'end-approved')}`,
     'Bước "Ai đó" chưa có loại khối tương ứng'],
 ]
@@ -349,7 +349,7 @@ test('an issue-document task without the issued gateway is an issueTask', () => 
 
 test('a view-only package leaves a hidden table its value role', () => {
   const g = graphOf(`${HIDDEN}${flow('fx', 'nope', 'end-approved')}`, '', [{ name: 'mau-thu.t1.dmn', xml: HIDDEN_DMN }])
-  assert.deepEqual(g.viewOnly, { reasons: ['Một luồng nối tới phần tử không có'] })
+  assert.deepEqual(g.viewOnly, { reasons: ['Một đường nối tới phần tử không có'] })
   assert.equal(g.tables[0].role, 'value')
 })
 

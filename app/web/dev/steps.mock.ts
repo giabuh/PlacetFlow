@@ -17,7 +17,7 @@ function sample(id: string, row: Partial<MockTask>, detail: Record<string, unkno
 }
 // A confirmation has no sender, no rules and no opinion.
 const confirm = (id: string, key: string, name: string, title: string, form: Field[], proposal: Record<string, unknown>): Sample => ({
-  ...sample(id, { taskDefinitionKey: key, name, title, processKey: 'xac-nhan-lien-thong', process: 'Xác nhận liên thông dữ liệu', initiator: undefined as unknown as string, initiatorName: null, aiVerdict: '', review: true },
+  ...sample(id, { taskDefinitionKey: key, name, title, processKey: 'xac-nhan-lien-thong', process: 'Xác nhận dữ liệu của phòng', initiator: undefined as unknown as string, initiatorName: null, aiVerdict: '', review: true },
     { form, details: [], ai: null, rule: null, ruleReasons: null, linked: [], lastComment: null, changes: [], revisions: [] }), proposal })
 const TICKET = { id: 44, ma: 'PH-0044', view: 'ngoai_van_phong_pham', nguon: 'Văn phòng phẩm', phongBan: 'Phòng Hành chính - Tổng hợp', donVi: 'hcth', thaoTac: 'sua', khoa: { cot: 'ma_ncc', nhan: 'Mã nhà cung cấp', giaTri: 'NCC-07' },
   truong: [{ cot: 'so_tk', nhan: 'Số tài khoản', cu: '190355550770', moi: '190355550777', khaiNiem: 'bankAccount' }], lyDo: { loai: 'ho-so', tieuDe: 'Đổi tài khoản Công ty In Mẫu', nguoiDuyet: 'tp.hcth' },

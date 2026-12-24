@@ -97,14 +97,14 @@ test('approvals: who, decisions and when, breadth-first', () => {
   const a = generic().steps.approvals
   const review = a.find((x) => x.id === 'review')!; const leader = a.find((x) => x.id === 'reviewLeader')!; const more = a.find((x) => x.id === 'supplement')!
   assert.deepEqual(review.who, { column: can(BASE_SOURCES).cot.nhom_truong_don_vi.nhan, source: can(BASE_SOURCES).nhan })
-  assert.deepEqual(review.when, ['các trường hợp còn lại sau bước Sàng lọc'])
+  assert.deepEqual(review.when, ['các trường hợp còn lại sau bước Nhận xét trước khi duyệt'])
   assert.deepEqual(leader.who, { groups: ['Ban Giám đốc'] })
   assert.deepEqual(leader.when, [`Không tìm thấy trong ${can(BASE_SOURCES).nhan}`])
   assert.deepEqual(review.decisions, ['Duyệt', 'Từ chối', 'Yêu cầu bổ sung'])
   assert.equal(more.kind, 'supplement'); assert.equal(more.who, null); assert.deepEqual(more.when, ['Người duyệt chọn Yêu cầu bổ sung'])
   assert.ok(a.indexOf(review) < a.indexOf(more))
   const bgd = spending().steps.approvals.find((x) => x.id === 'bgdReview')!
-  assert.deepEqual(bgd.when, ['các trường hợp còn lại sau bước Sàng lọc', 'Cấp duyệt bằng ban-giam-doc', 'các trường hợp còn lại sau bước Cấp phiếu phê duyệt'])
+  assert.deepEqual(bgd.when, ['các trường hợp còn lại sau bước Nhận xét trước khi duyệt', 'Cấp duyệt bằng ban-giam-doc', 'các trường hợp còn lại sau bước Cấp phiếu phê duyệt'])
 })
 
 test('a default branch names the step before its gateway, not the gateway', () => {
@@ -112,11 +112,11 @@ test('a default branch names the step before its gateway, not the gateway', () =
   const bpmn = p.bpmn.replace('<exclusiveGateway id="gwApprover" default="toReview"/>', '<exclusiveGateway id="gwApprover" name="Cổng tên riêng" default="toReview"/>')
   assert.notEqual(bpmn, p.bpmn)
   const review = previewPackage({ ...p, bpmn }, { sources: BASE_SOURCES, roles: ROLES }).steps.approvals.find((x) => x.id === 'review')!
-  assert.deepEqual(review.when, ['các trường hợp còn lại sau bước Sàng lọc'])
+  assert.deepEqual(review.when, ['các trường hợp còn lại sau bước Nhận xét trước khi duyệt'])
 })
 
 test('timers', () => {
-  assert.deepEqual(generic().steps.timers, ['Bước Sàng lọc chưa xong sau 2 phút thì đi tiếp'])
+  assert.deepEqual(generic().steps.timers, ['Bước Nhận xét trước khi duyệt chưa xong sau 2 phút thì đi tiếp'])
 })
 
 test('every bundled process previews without throwing', () => {

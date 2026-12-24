@@ -185,7 +185,7 @@ const cauHinh: McpTool<{ tenToChuc?: string; tu?: Record<string, string>; lyDo?:
     if (!c.user?.roles?.includes(AUD.BGD)) return no(refused(403), 'không có quyền', cau)
     if (!tenToChuc && !Object.keys(tu ?? {}).length) return no('Chưa có gì để đổi: cho tên tổ chức (tenToChuc) hoặc từ ngữ (tu).', 'trống', cau)
     const r = await c.get<ConfigResponse>('/api/config')
-    if (r.status !== 200 || !r.body) return fail(r, 'cài đặt của tổ chức')
+    if (r.status !== 200 || !r.body) return fail(r, 'thông tin của tổ chức')
     const cur = r.body
     // A word given as '' falls back to its default, as the server does.
     const given = Object.fromEntries(Object.entries(tu ?? {}).map(([k, v]) => [k, String(v).trim() || DEFAULT_TERMS[k as TermKey] || v]))

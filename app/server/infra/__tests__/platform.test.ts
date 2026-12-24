@@ -46,18 +46,19 @@ test('storage: a missing file is a 404, the gateway rate limit a 429 with its ow
   answer = () => new Response('', { status: 429 })
   await assert.rejects(getFile('u/a'), (e: HttpError) => e.status === 429 && /quá nhiều yêu cầu/.test(e.message) && e.detail === 'GET storage u/a -> 429')
   answer = () => new Response('', { status: 503 })
-  await assert.rejects(putFile('u/a', 'x', 'text/plain'), (e: HttpError) => e.status === 502 && /tạm thời không sẵn sàng/.test(e.message))
+  await assert.rejects(putFile('u/a', 'x', 'text/plain'), (e: HttpError) => e.status === 502 && /tạm thời chưa sẵn sàng/.test(e.message))
 })
 
-test('gw: 429 is a 429 the user can act on, 503 a 502 that says the platform is down, the rest unchanged', async () => {
+test('gw: 429 is a 429 the user can act on, 503 a 502 that says the platform is down, the rest a sentence with a next step', async () => {
   const status = async (code: number) => {
     answer = () => new Response('{}', { status: code })
     return gw('t', '/data/x').then(() => null, (e: HttpError) => [e.status, e.message, e.detail])
   }
   assert.deepEqual(await status(429), [429, 'Hệ thống đang nhận quá nhiều yêu cầu, vui lòng đợi một lát rồi thử lại', 'GET /data/x -> 429 {}'])
-  assert.deepEqual(await status(503), [502, 'Nền tảng tạm thời không sẵn sàng, vui lòng thử lại sau ít phút', 'GET /data/x -> 503 {}'])
-  assert.deepEqual(await status(500), [502, 'Nền tảng từ chối yêu cầu', 'GET /data/x -> 500 {}'])
-  assert.deepEqual(await status(404), [404, 'Nền tảng từ chối yêu cầu', 'GET /data/x -> 404 {}'])
+  assert.deepEqual(await status(503), [502, 'Hệ thống tạm thời chưa sẵn sàng, vui lòng thử lại sau ít phút', 'GET /data/x -> 503 {}'])
+  assert.deepEqual(await status(500), [502, 'Hệ thống chưa làm được việc này, hãy thử lại; nếu vẫn lỗi, hãy báo người quản trị hệ thống', 'GET /data/x -> 500 {}'])
+  assert.deepEqual(await status(404), [404, 'Không tìm thấy mục này, có thể mục vừa bị xóa hoặc thay đổi; hãy tải lại trang', 'GET /data/x -> 404 {}'])
+  assert.deepEqual(await status(403), [403, 'Hệ thống không cho phép việc này; nếu bạn cần làm, hãy báo người quản trị hệ thống', 'GET /data/x -> 403 {}'])
   assert.equal(auth(0), 'Bearer t')
 })
 

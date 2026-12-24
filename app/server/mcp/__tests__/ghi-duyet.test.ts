@@ -72,7 +72,7 @@ test('xac_nhan approves only the tasks still eligible', async () => {
   c.routes.list = c.routes.list.filter((t) => t.id !== 't3') // left the inbox
   const r = await by.xac_nhan.run({ ma }, c)
   assert.deepEqual(c.posts.map(([p, b]) => [p, b.ids]), [['/api/tasks/batch', ['t1']]])
-  assert.ok(r.text.includes('Vượt ngân sách') && r.text.includes('t2') && r.text.includes('t3') && r.text.includes('không còn chờ anh/chị duyệt'))
+  assert.ok(r.text.includes('Vượt ngân sách') && r.text.includes('t2') && r.text.includes('t3') && r.text.includes('không còn chờ bạn duyệt'))
 })
 
 test('xac_nhan names a task that left the inbox between the card and the confirmation', async () => {
@@ -81,7 +81,7 @@ test('xac_nhan names a task that left the inbox between the card and the confirm
   c.routes.list = [row('t1')]
   const r = await by.xac_nhan.run({ ma }, c)
   assert.deepEqual(c.posts[0][1].ids, ['t1'])
-  assert.ok(r.text.includes('t2') && r.text.includes('không còn chờ anh/chị duyệt'))
+  assert.ok(r.text.includes('t2') && r.text.includes('không còn chờ bạn duyệt'))
 })
 
 test('xac_nhan with no task left eligible posts nothing and says why', async () => {
@@ -217,7 +217,7 @@ test('F1 chuan_bi_duyet with nothing eligible still names each left-out task wit
   const c = ctx({ list: [row('t2', { impactLevel: 'nghiem-trong' }), row('t3', { impactFailed: true, impactLevel: null })], impact: { t2: budget(250e6, 9e6), t3: budget(1e6, 9e6) } })
   const r = await by.chuan_bi_duyet.run({ viec: ['t2', 't3', 'zz'] }, c)
   none(r)
-  for (const s of ['Chưa có hồ sơ nào', 'http://x/#/viec/t2', 'http://x/#/viec/t3', '«zz»: không còn chờ anh/chị duyệt']) assert.ok(r.text.includes(s), s)
+  for (const s of ['Chưa có hồ sơ nào', 'http://x/#/viec/t2', 'http://x/#/viec/t3', '«zz»: không còn chờ bạn duyệt']) assert.ok(r.text.includes(s), s)
 })
 
 test('F4 chuan_bi_duyet ignores a viec that is not an array', async () => {
@@ -233,7 +233,7 @@ test('F4 chuan_bi_tra_lai encodes a viec argument in the web link', async () => 
 test('R1 asked tasks the quick approval skipped are named: system process, out of range, list unreadable', async () => {
   const c = ctx({ list: [row('s1', { processKey: 'xac-nhan-lien-thong' }), row('o1'), row('t1')], impact: { s1: budget(1e6, 9e6), o1: budget(9e6, 9e6), t1: budget(1e6, 9e6) } })
   const r = await by.chuan_bi_duyet.run({ viec: ['s1', 'o1', 't1'], duoi: 2e6 }, c)
-  for (const s of ['«s1»: là xác nhận liên thông. http://x/#/viec/s1', '«o1»: ngoài khoảng tiền đã nêu. http://x/#/viec/o1']) assert.ok(r.text.includes(s), s)
+  for (const s of ['«s1»: là xác nhận dữ liệu của phòng. http://x/#/viec/s1', '«o1»: ngoài khoảng tiền đã nêu. http://x/#/viec/o1']) assert.ok(r.text.includes(s), s)
   assert.doesNotMatch(r.text, /«t1»/)
   let n = 0
   const c2 = ctx({ list: [row('s1', { processKey: 'xac-nhan-lien-thong' })] })
@@ -275,14 +275,14 @@ test('chuan_bi_duyet leaves a passkey task for the web and stores no card', asyn
   const c = ctx(pk)
   const r = await by.chuan_bi_duyet.run({}, c)
   none(r)
-  assert.ok(r.text.includes(web) && r.text.includes('passkey') && r.text.includes('trên web'))
+  assert.ok(r.text.includes(web) && r.text.includes('vân tay hoặc khuôn mặt') && r.text.includes('trên web'))
   assert.equal((await by.xac_nhan.run({ ma: 'deadbeef' }, c)).text, 'Mã không hợp lệ, đã dùng hoặc đã hết hạn. Hãy chuẩn bị lại.')
 })
 
 test('chuan_bi_tra_lai on a passkey task gives the link and stores no card', async () => {
   const r = await by.chuan_bi_tra_lai.run({ viec: 't1', quyetDinh: 'tu-choi', yKien: 'không hợp lý' }, ctx(pk))
   none(r)
-  assert.ok(r.text.includes(web) && r.text.includes('passkey') && r.text.includes('trên web'))
+  assert.ok(r.text.includes(web) && r.text.includes('vân tay hoặc khuôn mặt') && r.text.includes('trên web'))
 })
 
 test('xac_nhan tra-lai re-reads the task: a passkey step sends nothing, a 403 or 404 is refused', async () => {
@@ -291,7 +291,7 @@ test('xac_nhan tra-lai re-reads the task: a passkey step sends nothing, a 403 or
   assert.ok(ma)
   c.routes.detail.t1 = detail({ needsPasskey: true })
   const r = await by.xac_nhan.run({ ma }, c)
-  assert.ok(r.text.includes(web) && r.text.includes('passkey'))
+  assert.ok(r.text.includes(web) && r.text.includes('vân tay hoặc khuôn mặt'))
   for (const [s, text] of [[403, 'Bạn không có quyền với việc này.'], [404, 'Không tìm thấy, hoặc việc này đã được xử lý.']] as Array<[number, string]>) {
     const c2 = ctx({ list: [rv('t1')] })
     const m2 = code(await by.chuan_bi_tra_lai.run({ viec: 't1', quyetDinh: 'tu-choi', yKien: 'x' }, c2))
@@ -308,7 +308,7 @@ test('xac_nhan duyet drops a task that gained a passkey step or is gone, and pos
   c.routes.detail.t1 = detail({ needsPasskey: true })
   const r = await by.xac_nhan.run({ ma }, c)
   assert.deepEqual(c.posts.map(([p, b]) => b.ids), [['t2']])
-  assert.ok(r.text.includes('t1') && r.text.includes('passkey') && r.text.includes(web))
+  assert.ok(r.text.includes('t1') && r.text.includes('vân tay hoặc khuôn mặt') && r.text.includes(web))
   const c2 = ctx({ list: [rv('t1')] })
   const m2 = code(await by.chuan_bi_duyet.run({}, c2))
   c2.routes.detail.t1 = null
@@ -325,7 +325,7 @@ test('xac_nhan names the batch tasks it could not confirm', async () => {
 
 // A liên thông task: the list row and the task detail both carry the process key (neither carries a definition id).
 const lt = (id: string) => rv(id, { processKey: 'xac-nhan-lien-thong' })
-const goWeb = (r: ToolResult, id: string, hint = true) => assert.ok(r.text.includes(`http://x/#/viec/${id}`) && r.text.includes('xác nhận liên thông') && (!hint || r.text.includes('chuan_bi_lien_thong')))
+const goWeb = (r: ToolResult, id: string, hint = true) => assert.ok(r.text.includes(`http://x/#/viec/${id}`) && r.text.includes('xác nhận dữ liệu') && (!hint || r.text.includes('chuan_bi_lien_thong')))
 
 test('system process: chuan_bi_duyet and chuan_bi_tra_lai refuse with the web link and store no card', async () => {
   const c = ctx({ list: [lt('s1')], detail: { s1: detail({ id: 's1', processKey: 'xac-nhan-lien-thong' }) } })
@@ -365,7 +365,7 @@ test('chuan_bi_duyet with a passkey task and a normal one counts only the normal
   const c = ctx({ list: [rv('t1'), rv('t2')], impact: { t1: budget(1e6, 9e6), t2: budget(2e6, 9e6) }, detail: { t1: detail({ needsPasskey: true }) } })
   const r = await by.chuan_bi_duyet.run({}, c)
   assert.ok(r.text.startsWith('Duyệt nhanh 1 hồ sơ hợp lệ'), r.text)
-  assert.ok(r.text.includes('Tổng: 2.000.000 đ') && r.text.includes('passkey') && r.text.includes('http://x/#/viec/t1'), r.text)
+  assert.ok(r.text.includes('Tổng: 2.000.000 đ') && r.text.includes('vân tay hoặc khuôn mặt') && r.text.includes('http://x/#/viec/t1'), r.text)
   assert.deepEqual((c.the.lay('u1', code(r)!) as DuyetCard).ids, ['t2'])
 })
 

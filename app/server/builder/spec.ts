@@ -224,7 +224,7 @@ function checkLines(lines: unknown, path: string, max: number, add: AddError): v
 function checkAi(spec: Record<string, unknown>, add: AddError): void {
   const { ai } = spec
   if (ai === undefined) return
-  if (!isObject(ai)) { add(6, 'ai.criteria', 'Cấu hình sàng lọc không hợp lệ'); return }
+  if (!isObject(ai)) { add(6, 'ai.criteria', 'Thiết lập bước nhận xét không hợp lệ'); return }
   for (const k of Object.keys(ai)) if (!['criteria', 'normal', 'fields', 'context', 'attachment'].includes(k)) add(6, `ai.${k}`, `Thuộc tính "${k}" không được hỗ trợ`)
   checkLines(ai.criteria, 'ai.criteria', 2000, add)
   if (ai.normal !== undefined) checkLines(ai.normal, 'ai.normal', 1000, add)
@@ -280,11 +280,11 @@ function checkLookups(spec: Record<string, unknown>, sources: SourceRegistry, ad
 }
 
 function checkRules(spec: Record<string, unknown>, vars: Map<string, VarInfo>, add: AddError): void {
-  if (!Array.isArray(spec.rules)) { add(4, 'rules', 'Danh sách luật không hợp lệ'); return }
+  if (!Array.isArray(spec.rules)) { add(4, 'rules', 'Danh sách quy tắc không hợp lệ'); return }
   const reads = new Set<string>()
   spec.rules.forEach((r, i) => {
     const at = `rules[${i}]`
-    if (!isObject(r)) { add(4, at, 'Luật không hợp lệ'); return }
+    if (!isObject(r)) { add(4, at, 'Quy tắc không hợp lệ'); return }
     for (const k of Object.keys(r)) if (!['when', 'reason'].includes(k)) add(4, `${at}.${k}`, `Thuộc tính "${k}" không được hỗ trợ`)
     for (const l of checkConditions(r.when, `${at}.when`, 4, vars, add)) reads.add(l)
     checkReason(r.reason, `${at}.reason`, 4, add)
@@ -463,9 +463,9 @@ export function validateSpec(spec: unknown, { sources, templates = availableTemp
   if (spec.specVersion !== SPEC_VERSION) add(1, 'specVersion', `Phiên bản bản thiết kế không được hỗ trợ: ${shown(spec.specVersion)}`)
   checkName(spec.name, 'name', 1, add)
   // The form shows no key: its errors belong to the name it comes from (§6.2).
-  if (typeof spec.key === 'string' && KEY.test(spec.key) && spec.key.length > MAX_PROCESS_KEY) add(1, 'name', `Khóa quy trình dài quá ${MAX_PROCESS_KEY} ký tự (dài hơn thì Flowable mất khóa trong mã định nghĩa)`)
+  if (typeof spec.key === 'string' && KEY.test(spec.key) && spec.key.length > MAX_PROCESS_KEY) add(1, 'name', `Mã quy trình dài quá ${MAX_PROCESS_KEY} ký tự`)
   else if (typeof spec.key !== 'string' || !KEY.test(spec.key) || camel(spec.key).length > 55 || camel(spec.key).toLowerCase() === 'nhap') {
-    if (!blank(spec.name)) add(1, 'name', 'Tên này không tạo được khóa quy trình hợp lệ')
+    if (!blank(spec.name)) add(1, 'name', 'Tên này không tạo được mã quy trình, hãy đặt tên có chữ cái')
   }
   for (const [name, value, max] of [['description', spec.description, 300], ['department', spec.department, 80]] as const) {
     if (value !== undefined && (typeof value !== 'string' || chars(value) > max)) add(1, name, `Tối đa ${max} ký tự`)

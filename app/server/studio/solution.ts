@@ -47,7 +47,7 @@ export function isSolution(v: unknown): v is Solution {
 }
 
 export function instantiate(value: unknown, manager: string, starter: string, assignees: string[]): CanvasGraph {
-  if (!isSolution(value)) throw new Error('Kiểm tra cấu trúc gói ứng dụng và các trường dữ liệu.')
+  if (!isSolution(value)) throw new Error('Kiểm tra cấu trúc gói ứng dụng và các mục dữ liệu.')
   if (assignees.length !== value.steps.length || ![manager, starter, ...assignees].every(g => /^[a-z0-9-]+$/.test(g)))
     throw new Error('Chọn nhóm quản lý, nhóm tạo hồ sơ và nhóm xử lý từng bước.')
   const m = structuredClone(value)
@@ -72,7 +72,7 @@ export function instantiate(value: unknown, manager: string, starter: string, as
 
 // Refuse lossy conversions. The Canvas BPMN export handles richer workflows.
 export function solutionFromGraph(g: CanvasGraph, id: string, version: string): Solution {
-  const unsupported = () => new Error('Gói mẫu hỗ trợ luồng tuần tự với các bước nhập chữ và số. Dùng Xuất gói BPMN để giữ các tính năng khác.')
+  const unsupported = () => new Error('Gói mẫu chỉ nhận các bước nối tiếp nhau, điền chữ và số. Dùng Xuất gói BPMN để giữ các tính năng khác.')
   const start = g.nodes.find(n => n.kind === 'start')
   if (!start || g.viewOnly || g.tables.length || g.lookups.length || g.document || g.screening ||
       g.process.congKhai || g.process.luuTru || g.edges.length !== g.nodes.length-1) throw unsupported()

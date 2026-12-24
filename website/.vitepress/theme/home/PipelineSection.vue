@@ -151,7 +151,7 @@ onBeforeUnmount(() => {
           <h2 id="pf-pipe-h2" class="pf-h2">Bốn bước trước khi hồ sơ tới tay người duyệt</h2>
           <p class="pf-lede">
             Số liệu đọc theo quyền của người duyệt, Điều quy chế đối chiếu bằng DMN, AI chỉ tóm tắt,
-            hộp đen niêm phong lúc ký.
+            nhật ký quyết định ghi lại lúc ký.
           </p>
         </div>
 
@@ -318,7 +318,7 @@ onBeforeUnmount(() => {
               <span class="pf-chip">SHA-256</span>
             </div>
 
-            <h3 class="pf-step-title">Người ký, hộp đen ghi</h3>
+            <h3 class="pf-step-title">Người ký, nhật ký ghi</h3>
             <p class="pf-step-desc">Niêm phong nguyên văn Điều quy chế và con số lúc bấm duyệt vào chuỗi sổ ghi.</p>
 
             <div class="pf-mini pf-mini-checks" data-visual aria-hidden="true">

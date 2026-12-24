@@ -229,7 +229,7 @@
     {
       "id": "screen1",
       "kind": "screening",
-      "name": "Sàng lọc",
+      "name": "Nhận xét trước khi duyệt",
       "position": {
         "x": 1960,
         "y": 0

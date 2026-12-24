@@ -93,7 +93,7 @@ test('skipping routing leaves out the route steps and table, with one note', () 
   assert.ok(!ids.includes('route') && !ids.includes('recheckRoute'))
   assert.equal(g.tables.some((t) => t.key === 'duyetToTrinh_capDuyet'), false)
   assert.equal(g.edges.find((e) => e.target === 'screen')!.source, 'rule')
-  assert.deepEqual(g.notes.map((n) => [n.text, n.position]), [['Chưa vẽ được phần "Xác định cấp duyệt" của bản đặc tả: hãy bổ sung trên khung vẽ.', { x: 0, y: -160 }]])
+  assert.deepEqual(g.notes.map((n) => [n.text, n.position]), [['Chưa vẽ được phần "Xác định cấp duyệt" của bản đặc tả: hãy tự thêm phần này.', { x: 0, y: -160 }]])
 })
 
 test('approvals that cannot be drawn are left out with their flows', () => {
@@ -136,7 +136,7 @@ test('duplicate approval ids leave the approvals out with a note', () => {
   spec.approvals[1].id = spec.approvals[0].id
   const g = lenient(spec)
   assert.equal(g.nodes.some((n) => n.kind === 'approval'), false)
-  assert.deepEqual(g.notes.map((n) => n.text), ['Chưa vẽ được phần "Các bước duyệt" của bản đặc tả: hãy bổ sung trên khung vẽ.'])
+  assert.deepEqual(g.notes.map((n) => n.text), ['Chưa vẽ được phần "Các bước duyệt" của bản đặc tả: hãy tự thêm phần này.'])
 })
 
 test('notes for several left-out parts sit side by side', () => {

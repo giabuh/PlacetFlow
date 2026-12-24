@@ -36,7 +36,7 @@ function pageProblems(title:string, blocks:unknown):string[] {
     if (b.type === 'form') problems.push(at + 'là biểu mẫu của một bước nên không chia sẻ riêng được.')
     if (b.register !== undefined) problems.push(at + 'đang trỏ tới một sổ dữ liệu. Bỏ sổ, người dùng mẫu sẽ chọn lại.')
     if (b.stages) problems.push(at + 'đang lọc theo bước của một quy trình. Bỏ bộ lọc bước.')
-    if (b.action?.kind === 'start') problems.push(at + 'đang mở một quy trình khác. Đổi thao tác hoặc bỏ nút.')
+    if (b.action?.kind === 'start') problems.push(at + 'đang mở một quy trình khác. Đổi việc của nút đó hoặc bỏ nút.')
     if (b.action?.kind === 'page' && !sharedPages.some(id => id === (b.action as {page:string}).page)) problems.push(at + 'mở một trang riêng của ứng dụng gốc. Chọn trang home, create hoặc record.')
   }
   return [...problems,...privateText([title,blocks])]
@@ -74,6 +74,6 @@ export function resource(value:unknown):Resource {
 export type RegisterTemplate = Extract<Resource,{kind:'automation'|'register'}>
 export function registerTemplate(value:unknown):RegisterTemplate {
   const template = resource(value)
-  if (template.kind !== 'register' && template.kind !== 'automation') throw new Error('Chọn mẫu sổ hoặc tự động hóa từ Hub.')
+  if (template.kind !== 'register' && template.kind !== 'automation') throw new Error('Chọn mẫu sổ hoặc tự động hóa từ Kho mẫu.')
   return template
 }

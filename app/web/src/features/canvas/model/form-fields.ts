@@ -33,7 +33,7 @@ export type FormPreviewField = {
 // Device kinds (spec B §1): the BPMN keeps type="string"; the server tells them apart by the process data object deviceFields.
 export const DEVICE_KINDS: DeviceKindOption[] = [
   { value: 'photo', label: 'Ảnh chụp', hint: 'Người điền chụp tối đa 5 ảnh bằng camera hoặc chọn từ máy.', icon: '📷' },
-  { value: 'signature', label: 'Chữ ký tay', hint: 'Người điền ký bằng ngón tay hoặc chuột trên khung vẽ.', icon: '✍' },
+  { value: 'signature', label: 'Chữ ký tay', hint: 'Người điền ký bằng ngón tay hoặc chuột trên màn hình.', icon: '✍' },
   { value: 'location', label: 'Vị trí', hint: 'Lấy vị trí hiện tại của thiết bị, không nhập tay.', icon: '📍' },
   { value: 'scan', label: 'Quét mã', hint: 'Quét mã QR hoặc mã vạch bằng camera, hoặc nhập mã.', icon: '▦' },
 ]

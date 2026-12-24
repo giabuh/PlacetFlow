@@ -55,7 +55,7 @@ const status = computed(() => props.answer.trace.paused ? 'Đã chạy riêng b�
 </script>
 
 <template>
-  <UiDialog open wide info :busy="busy" title="Xem từng bước" close-label="Về khung vẽ" @close="emit('close')">
+  <UiDialog open wide info :busy="busy" title="Xem từng bước" close-label="Về bản nháp" @close="emit('close')">
     <p class="text-body text-steel" role="status">{{ status }} · Mô phỏng bằng dữ liệu mẫu</p>
     <UiAlert v-if="failure" tone="error" role="alert">{{ failure }}</UiAlert>
     <fieldset :disabled="busy" class="grid min-w-0 gap-5 border-t border-ash pt-4 md:grid-cols-3">

@@ -129,7 +129,7 @@ export function switchProblems(i: SwitchInput): SwitchProblem[] {
 
   if (i.luuTru !== undefined) {
     if (!int(i.luuTru, 1, 3650)) err('luu-tru-doc', 'Số ngày lưu phải từ 1 đến 3650')
-    if (KEEPS_OUTSIDE.some(has)) err('luu-tru-khoi', 'Quy trình có hạn lưu chỉ dùng được các bước: bắt đầu, tra cứu, bảng luật, rẽ nhánh, nhân viên xử lý, plugin, kết thúc')
+    if (KEEPS_OUTSIDE.some(has)) err('luu-tru-khoi', 'Quy trình có hạn lưu chỉ dùng được các bước: bắt đầu, tra dữ liệu, quy tắc, chia trường hợp, điền thêm thông tin, tiện ích, kết thúc')
   }
   return out
 }

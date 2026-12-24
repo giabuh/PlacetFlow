@@ -233,7 +233,7 @@ onBeforeUnmount(() => {
         <p class="pf-kicker">Triển khai nhanh</p>
         <h2 id="pf-install-h2" class="pf-h2">Chạy trọn bộ trong một lệnh</h2>
         <p class="pf-lede">
-          Đủ lõi mở, dữ liệu mẫu và Hộp đen SHA-256 tại cổng :9080.
+          Đủ lõi mở, dữ liệu mẫu và Nhật ký quyết định SHA-256 tại cổng :9080.
         </p>
       </div>
 

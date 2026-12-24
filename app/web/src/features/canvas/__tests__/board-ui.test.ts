@@ -97,7 +97,7 @@ test('the board runs its setup and renders (a read before its declaration would 
   const g = newGraph({ managers: [] })
   g.notes.push({ id: 'note1', text: 'x', position: { x: 0, y: 200 }, size: { w: 200, h: 90 }, attachedTo: null, linkId: null })
   const html = await renderSfc('features/canvas/components/CanvasBoard.vue', { graph: g })
-  assert.match(html, /Khung vẽ/)
+  assert.match(html, /Sơ đồ/)
 })
 
 const card = { kind: 'approval', name: 'A', title: 'Duyệt', icon: 'check', hasInput: true, errors: 0, warnings: 0, personal: false, unresolvedIds: [], assistant: 0, chip: null, role: null, tried: null, current: false,
@@ -109,15 +109,15 @@ test('a card shows free ports, short port labels and the unconnected marker; the
   const rows = [{ port: 'duyet', label: 'Duyệt', short: 'Duyệt', y: 33, tone: 'ok', free: false, error: false }, { port: 'tu-choi', label: 'Từ chối câu dài', short: 'Từ chối', y: 63, tone: 'bad', free: true, error: false }]
   const html = await render({ summary: { lines: [{ icon: 'Aa', text: 'Tiêu đề *', muted: false }], more: 2 }, rows, h: 96 })
   assert.doesNotMatch(html, /Tiêu đề \*|mục nữa/)
-  assert.match(html, /aria-label="Thêm bước sau cổng Từ chối câu dài"/)
-  assert.doesNotMatch(html, /aria-label="Thêm bước sau cổng Duyệt"/)
+  assert.match(html, /aria-label="Thêm bước sau đường Từ chối câu dài"/)
+  assert.doesNotMatch(html, /aria-label="Thêm bước sau đường Duyệt"/)
   assert.match(html, /text-green[^>]*top:33px[^>]*>Duyệt</)
   assert.match(html, /top:63px[^>]*>Từ chối</)
   assert.match(html, /data-handleid="duyet"[^>]*title="Duyệt"|title="Duyệt"[^>]*data-handleid="duyet"/)
-  assert.doesNotMatch(html, /bg-canvas border-dashed|Chưa nối vào luồng/)
+  assert.doesNotMatch(html, /bg-canvas border-dashed|Chưa nối với bước nào/)
   const loose = await render({ unconnected: true })
   assert.match(loose, /bg-canvas border-dashed/)
-  assert.match(loose, /aria-label="Chưa nối vào luồng"/)
+  assert.match(loose, /aria-label="Chưa nối với bước nào"/)
 })
 
 test('milestones are shaped and steps are rounded squares with a family tint', async () => {
@@ -165,7 +165,7 @@ test('no repeated subtitle for a default name; unconnected ends are dashed witho
   assert.match(await render({ name: 'Duyệt 1', title: 'Duyệt' }), /text-fog[^>]*>Duyệt</)
   const end = await render({ kind: 'end', milestone: 'end', outcome: 'approved', unconnected: true, rows: [], summary: { lines: [], more: 0 } })
   assert.match(end, /border-dashed/)
-  assert.doesNotMatch(end, /Chưa nối vào luồng/)
+  assert.doesNotMatch(end, /Chưa nối với bước nào/)
   const start = await render({ kind: 'start', milestone: 'start', hasInput: false, rows: [] })
   assert.match(start, /blk-start/)
   assert.doesNotMatch(start, /rounded-pill/)
@@ -236,7 +236,7 @@ async function mountBoard(graph: CanvasGraph) {
   const events: ['ops', GraphOp[]][] = []
   let api: BoardUiApi = null!
   const page = await mountSfc('features/canvas/components/CanvasBoard.vue', { graph, ref: (r: BoardUiApi) => { api = r }, onOps: (ops: GraphOp[]) => events.push(['ops', ops]), onSelect: () => {} });
-  (page.find((p) => p['aria-label'] === 'Khung vẽ') as MountedElement & { getBoundingClientRect?: () => unknown }).getBoundingClientRect = () => ({ left: 0, top: 0, right: 2400, bottom: 2400, width: 2400, height: 2400 })
+  (page.find((p) => p['aria-label'] === 'Sơ đồ') as MountedElement & { getBoundingClientRect?: () => unknown }).getBoundingClientRect = () => ({ left: 0, top: 0, right: 2400, bottom: 2400, width: 2400, height: 2400 })
   const done = () => { page.unmount(); delete (globalThis as unknown as { window?: unknown }).window }
   return { win, events, api, page, flow: () => page.need('flow').props as unknown as BoardUiFlow, done }
 }
@@ -283,7 +283,7 @@ test('a release over the minimap or the zoom controls cancels like one off the b
   const { win, events, api, page, done } = await mountBoard(g)
   const prev = globalThis.document
   try {
-    page.find((p) => p['aria-label'] === 'Khung vẽ')!.contains = () => true;
+    page.find((p) => p['aria-label'] === 'Sơ đồ')!.contains = () => true;
     (globalThis as unknown as { document: unknown }).document = { elementFromPoint: () => ({ closest: (q: string) => (q.includes('.vue-flow__minimap') ? {} : null) }) }
     api.drag({ kind: 'lookup', event: at(10, 10), card: paletteCard })
     win.fire('pointerup', at(600, 30))

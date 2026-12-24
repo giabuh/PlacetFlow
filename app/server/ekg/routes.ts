@@ -65,7 +65,7 @@ app.post('/api/admin/ekg/sync', async (req): Promise<EkgSyncResponse> => {
     return await ekgSync.run()
   } catch (e) {
     req.log.error({ err: e, detail: (e as ErrorWithDetail).detail }, 'ekg sync failed')
-    throw new HttpError(502, 'Chưa đồng bộ được đồ thị tri thức, hãy xem nhật ký máy chủ')
+    throw new HttpError(502, 'Chưa cập nhật được dữ liệu tổ chức, hãy thử lại; nếu vẫn lỗi, xem nhật ký máy chủ')
   }
 })
 }

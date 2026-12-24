@@ -68,7 +68,7 @@
       "props": { "table": "mauThu_dieuKien" }, "parts": {}, "timer": null
     },
     {
-      "id": "screen1", "kind": "screening", "name": "Sàng lọc", "position": { "x": 1960, "y": 0 }, "size": { "w": 240, "h": 96 }, "doc": "",
+      "id": "screen1", "kind": "screening", "name": "Nhận xét trước khi duyệt", "position": { "x": 1960, "y": 0 }, "size": { "w": 240, "h": 96 }, "doc": "",
       "props": {}, "parts": {}, "timer": { "id": "screen1Timer", "duration": "PT2M", "edge": "f4" }
     }
   ],

@@ -32,8 +32,8 @@ async function fixture(t: TestContext) {
   const calls: string[] = []
   const kindOf = (h: string | undefined) => (h === 'Bearer plugin' ? 'plugin' : h === 'Bearer user' ? 'user' : null)
   const app = await buildApp({ logger: false, bffToken: async () => 'svc',
-    verifyUser: async (h) => { calls.push('user'); const k = kindOf(h); if (!k) throw new HttpError(401, 'Chưa đăng nhập'); if (k === 'plugin') throw new HttpError(403, 'Tài khoản plugin không được gọi API này'); return { username: 'u', roles: [], token: 'x' } as unknown as AuthUser },
-    verifyPlugin: async (h) => { calls.push('plugin'); const k = kindOf(h); if (!k) throw new HttpError(401, 'Chưa đăng nhập'); if (k === 'user') throw new HttpError(403, 'Chỉ plugin mới được gọi API này'); return { pluginId: 'p', clientId: 'plugin-p', token: 'x' } } })
+    verifyUser: async (h) => { calls.push('user'); const k = kindOf(h); if (!k) throw new HttpError(401, 'Chưa đăng nhập'); if (k === 'plugin') throw new HttpError(403, 'Tài khoản của tiện ích không được gọi API này'); return { username: 'u', roles: [], token: 'x' } as unknown as AuthUser },
+    verifyPlugin: async (h) => { calls.push('plugin'); const k = kindOf(h); if (!k) throw new HttpError(401, 'Chưa đăng nhập'); if (k === 'user') throw new HttpError(403, 'Chỉ tiện ích mới được gọi API này'); return { pluginId: 'p', clientId: 'plugin-p', token: 'x' } } })
   t.after(() => app.close())
   return { app, calls }
 }
@@ -43,14 +43,14 @@ test('a plugin token on a user route is 403 with the Vietnamese message', async 
   const { app } = await fixture(t)
   const res = await get(app, '/api/me', 'plugin')
   assert.equal(res.statusCode, 403)
-  assert.equal(res.json().message, 'Tài khoản plugin không được gọi API này')
+  assert.equal(res.json().message, 'Tài khoản của tiện ích không được gọi API này')
 })
 
 test('a user token on /api/plugin/ is 403, no token is 401', async (t) => {
   const { app, calls } = await fixture(t)
   const res = await get(app, '/api/plugin/jobs/acquire', 'user')
   assert.equal(res.statusCode, 403)
-  assert.equal(res.json().message, 'Chỉ plugin mới được gọi API này')
+  assert.equal(res.json().message, 'Chỉ tiện ích mới được gọi API này')
   assert.equal((await get(app, '/api/plugin/jobs/acquire')).statusCode, 401)
   assert.equal((await get(app, '/api/me')).statusCode, 401)
   assert.deepEqual([...new Set(calls)].sort(), ['plugin', 'user'])

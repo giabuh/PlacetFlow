@@ -39,7 +39,7 @@ import type {
 
 const BODY = { bodyLimit: 128 * 1024 }
 const BUNDLE_BODY = { bodyLimit: MAX_BUNDLE + 64 * 1024 }
-const UNSIGNED = 'Tiện ích này không có chữ ký: chỉ thêm khi bạn tin nơi phát hành'
+const UNSIGNED = 'Tiện ích này không có chữ ký: chỉ thêm khi bạn tin người làm ra nó'
 const enc = encodeURIComponent
 
 type DeployedUsingFn = (topic: string) => Promise<PluginUsedProcess[]>
@@ -242,7 +242,7 @@ export function pluginRoutes(app: FastifyInstance, { gw, bffToken, idp, log, dep
     if (usedBy.length) return reply.code(409).send({ message: 'Còn quy trình đang dùng tiện ích này', usedBy })
     try { await clients.remove(row.id) } catch (err) {
       req.log.error({ err, plugin: row.id }, 'plugin client not deleted')
-      return reply.code(502).send({ message: `Không xóa được client Keycloak plugin-${row.id}; tiện ích vẫn còn trong danh sách, hãy thử lại.` })
+      return reply.code(502).send({ message: 'Chưa hủy được khóa kết nối của tiện ích nên tiện ích vẫn còn trong danh sách, hãy thử lại.' })
     }
     if (!(await markRemoved(db, row.id))) throw new HttpError(404, 'Không tìm thấy tiện ích')
     return { id: row.id, removed: true }

@@ -192,7 +192,7 @@ const galleryUser = { name: 'Nguyễn Văn An', username: 'an.nguyen' }
       </UiPanel>
       <div class="grid gap-3 md:grid-cols-2">
         <UiPanel><UiEmpty icon="inbox" title="Không có việc nào đang chờ bạn" text="Khi có người gửi đề nghị cần bạn duyệt, việc đó hiện ở đây."><template #action><UiButton icon="plus">Tạo đề nghị</UiButton></template></UiEmpty></UiPanel>
-        <UiPanel tone="sunken" title="Phần phụ (tone=sunken)" :level="3"><UiDisclosure summary="Chi tiết kỹ thuật">Mã tiến trình pi-2, khóa quy trình mua-sam.</UiDisclosure></UiPanel>
+        <UiPanel tone="sunken" title="Phần phụ (tone=sunken)" :level="3"><UiDisclosure summary="Chi tiết kỹ thuật">Mã tiến trình pi-2, mã quy trình mua-sam.</UiDisclosure></UiPanel>
       </div>
       <UiDisclosure framed open summary="Lịch sử xử lý · 4">Đang mở sẵn, có khung.</UiDisclosure>
     </section>
@@ -217,7 +217,7 @@ const galleryUser = { name: 'Nguyễn Văn An', username: 'an.nguyen' }
       <h2 class="font-display text-heading font-bold">Số liệu (UiStatStrip)</h2>
       <UiStatStrip :items="[{ label: 'Đơn vị', value: 12, hint: '3 thêm mới, 9 cập nhật' }, { label: 'Nhân sự', value: 1480, hint: '20 thêm mới' }, { label: 'Định mức', value: 12, note: '2 đơn vị vượt mức' }, { label: 'Quy trình', value: 8 }, { label: 'Sẽ cài', value: 3 }]" />
       <UiStatStrip :items="[
-        { id: 'g-run', label: 'Hồ sơ đang chạy', mobileLabel: 'Đang chạy', value: 4 },
+        { id: 'g-run', label: 'Đang xử lý', mobileLabel: 'Đang xử lý', value: 4 },
         { id: 'g-stale', label: 'Hồ sơ chờ quá 3 ngày', shortLabel: 'Chờ quá 3 ngày', mobileLabel: 'Quá 3 ngày', value: 0 },
         { id: 'g-fin', label: 'Hồ sơ kết thúc trong kỳ', shortLabel: 'Kết thúc trong kỳ', mobileLabel: 'Kết thúc', value: 7, trend: { prev: 0, pct: null } as { prev: number } },
         { id: 'g-doc', label: 'Văn bản đã cấp trong kỳ', shortLabel: 'Văn bản đã cấp', mobileLabel: 'Văn bản', value: 6, trend: { prev: 8, pct: -25 } as { prev: number } },
@@ -254,7 +254,7 @@ const galleryUser = { name: 'Nguyễn Văn An', username: 'an.nguyen' }
     </section>
 
     <section class="flex flex-col gap-3">
-      <h2 class="font-display text-heading font-bold">Khung vẽ: thẻ bắt đầu, trợ lý vẽ giúp và ghi chú (StartCard, CanvasAssistant, AssistantNotes)</h2>
+      <h2 class="font-display text-heading font-bold">Soạn quy trình: thẻ bắt đầu, trợ lý vẽ giúp và ghi chú (StartCard, CanvasAssistant, AssistantNotes)</h2>
       <StartCard />
       <CanvasAssistant :send="noSend" />
       <AssistantNotes :notes="assistantNotes" />

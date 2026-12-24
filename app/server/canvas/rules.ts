@@ -102,7 +102,7 @@ export function ruleFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): CanvasFin
       const p = n.props
       const at = { node: n.id }
       if (!p.view || !p.key.column || !p.key.from || !p.fields.length || p.fields.some((f) => !f.column || (!f.from && f.value === null))) {
-        add('write-setup', `Bước "${nameOf(n)}" chưa chọn đủ nguồn, cột khóa cùng mục giữ giá trị khóa, và các cột cần ghi`, at)
+        add('write-setup', `Bước "${nameOf(n)}" chưa chọn đủ: ghi vào sổ nào, nhận ra dòng theo cột nào, lấy giá trị từ đâu và ghi những cột nào`, at)
         continue
       }
       const from = [p.key.from, ...p.fields.filter((f) => f.from).map((f) => f.from!)].find((v) => !formOrLookup(v))
@@ -112,7 +112,7 @@ export function ruleFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): CanvasFin
       const columns = [p.key.column, ...p.fields.map((f) => f.column)]
       const missing = columns.find((c) => !Object.hasOwn(cot, c))
       if (missing) add('write-setup', `Nguồn "${sourceLabel(lc, p.view)}" không có cột "${missing}" mà bước "${nameOf(n)}" ghi vào`, at)
-      else if (new Set(columns).size !== columns.length) add('write-setup', `Bước "${nameOf(n)}" ghi một cột hai lần`, at)
+      else if (new Set(columns).size !== columns.length) add('write-setup', `Bước "${nameOf(n)}" ghi một cột hai lần: hãy bỏ bớt một lần`, at)
     }
   })
   rule(() => { for (const l of lookups) if (!sourceOf(l.view) && !isUnresolved('source', l.view)) add('lookup-source', `Một nguồn dữ liệu của bước tra cứu không còn trong hệ thống: hãy chọn lại nguồn`, { var: l.name }) })
@@ -166,7 +166,7 @@ export function ruleFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): CanvasFin
       const col = l && n.props.groupFrom.slice(l.name.length + 1)
       if (l && (sourceOf(l.view)!.cot_nhom_duyet ?? []).includes(col!)) continue
       const [t, o] = valueOuts.find(([, x]) => x.name === n.props.groupFrom) ?? []
-      if (!o) { add('group-column', `Cột "${label(n.props.groupFrom)}" không được đánh dấu là nhóm duyệt`, { node: n.id }); continue }
+      if (!o) { add('group-column', `Cột "${label(n.props.groupFrom)}" không được đánh dấu là nhóm duyệt: hãy chọn cột khác`, { node: n.id }); continue }
       if (approverEligible(t!, o)) continue
       const bad = o.values.find((v) => v.from !== 'group' && v.from !== 'data')
       add('approver-result-invalid', bad ? `Khối "${nameOf(n)}" lấy người duyệt từ "${outName(o)}", nhưng giá trị "${valueLabel(bad, lc.roles)}" không phải nhóm.`
@@ -233,7 +233,7 @@ export function ruleFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): CanvasFin
     if (ledger && !fields.some((f) => f.id === ledger.amount && f.required && f.type === 'long')) {
       const hasField = fields.some((f) => f.id === ledger.amount)
       const loc = hasField && startNode ? { node: startNode.id, field: ledger.amount } : { ...at, ...(ledger.amount ? { var: ledger.amount } : {}) }
-      add('ledger-amount', 'Số tiền phải là một mục kiểu số và bắt buộc', loc)
+      add('ledger-amount', 'Số tiền phải là một mục kiểu số và bắt buộc: hãy sửa mục này trong biểu mẫu', loc)
     }
   })
   rule(() => { if (ledger && !isLedgerUnit(ledger.unit, lookups, sources as BuilderSourceRegistry)) add('ledger-unit', 'Đơn vị phải là cột mà nguồn định mức dùng để tra', { ...at, ...(ledger.unit ? { var: ledger.unit } : {}) }) })
@@ -259,13 +259,13 @@ export function ruleFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): CanvasFin
   rule(() => {
     const seen = new Set<string>()
     for (const f of meant) {
-      if (seen.has(f.meaning!)) add('field-meaning-duplicate', `Ý nghĩa "${(MEANING_LABEL as Record<string, string>)[f.meaning!]}" đã gắn cho một mục khác`, { ...atStart, field: f.id })
+      if (seen.has(f.meaning!)) add('field-meaning-duplicate', `Ý nghĩa "${(MEANING_LABEL as Record<string, string>)[f.meaning!]}" đã gắn cho một mục khác: hãy bỏ ở một trong hai mục`, { ...atStart, field: f.id })
       seen.add(f.meaning!)
     }
   })
   rule(() => {
     for (const f of meant) {
-      if (f.meaning === 'amount' && !(f.type === 'long' && f.required)) add('field-meaning-amount', 'Số tiền phải là một mục kiểu số và bắt buộc', { ...atStart, field: f.id })
+      if (f.meaning === 'amount' && !(f.type === 'long' && f.required)) add('field-meaning-amount', 'Số tiền phải là một mục kiểu số và bắt buộc: hãy sửa mục này trong biểu mẫu', { ...atStart, field: f.id })
     }
   })
   rule(() => {
@@ -302,13 +302,13 @@ export function ruleFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): CanvasFin
   rule(() => { for (const t of edited) if (!t.rows.length) add('table-empty', `Bảng "${tableLabel(t)}" chưa có quy tắc nào: hãy thêm ít nhất một quy tắc hoặc bỏ bảng`, tableAt(t)) })
   rule(() => {
     for (const t of edited) t.rows.forEach((r, i) => {
-      if (r.cells.length !== t.inputs.length || r.out.length !== t.outputs.length) add('table-row-size', `${rowWord(i)} của bảng "${tableLabel(t)}" có số ô không khớp số cột`, { ...tableAt(t), row: r.id })
+      if (r.cells.length !== t.inputs.length || r.out.length !== t.outputs.length) add('table-row-size', `${rowWord(i)} của bảng "${tableLabel(t)}" có số ô không khớp số cột: hãy xoá dòng này rồi thêm lại`, { ...tableAt(t), row: r.id })
     })
   })
   rule(() => {
     for (const t of edited) t.rows.forEach((r, i) => {
-      r.cells.forEach((c, ci) => { if (c !== '-' && !ENTRY.test(c)) add('table-cell', `Ô "${c}" ở ${rowWord(i).toLowerCase()} của bảng "${tableLabel(t)}" không đúng cú pháp`, { ...tableAt(t), row: r.id, ...(t.inputs[ci]?.var ? { var: t.inputs[ci].var } : {}) }) })
-      r.out.forEach((o, oi) => { if (!OUTPUT.test(o)) add('table-cell', `Ô "${o}" ở ${rowWord(i).toLowerCase()} của bảng "${tableLabel(t)}" không đúng cú pháp`, { ...tableAt(t), row: r.id, ...(t.outputs[oi]?.name ? { var: t.outputs[oi].name } : {}) }) })
+      r.cells.forEach((c, ci) => { if (c !== '-' && !ENTRY.test(c)) add('table-cell', `Ô "${c}" ở ${rowWord(i).toLowerCase()} của bảng "${tableLabel(t)}" viết chưa đúng: hãy chọn lại`, { ...tableAt(t), row: r.id, ...(t.inputs[ci]?.var ? { var: t.inputs[ci].var } : {}) }) })
+      r.out.forEach((o, oi) => { if (!OUTPUT.test(o)) add('table-cell', `Ô "${o}" ở ${rowWord(i).toLowerCase()} của bảng "${tableLabel(t)}" viết chưa đúng: hãy chọn lại`, { ...tableAt(t), row: r.id, ...(t.outputs[oi]?.name ? { var: t.outputs[oi].name } : {}) }) })
     })
   })
   rule(() => {
@@ -316,10 +316,10 @@ export function ruleFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): CanvasFin
     if (!s) return
     const screenNode = nodes.find((n) => n.kind === 'screening')
     const atScreen = screenNode ? { node: screenNode.id } : {}
-    for (const id of s.fields) if (!fields.some((f) => f.id === id)) add('screening-config', `Thiết lập sàng lọc dùng một mục của biểu mẫu nộp ${word('hoSo')} đã bị xoá`, { ...atScreen, field: id })
+    for (const id of s.fields) if (!fields.some((f) => f.id === id)) add('screening-config', `Bước nhận xét đang đọc một mục đã bị xoá khỏi biểu mẫu nộp ${word('hoSo')}: hãy bỏ chọn mục đó`, { ...atScreen, field: id })
     // Device values never go to an AI (device spec 5.1).
-    for (const id of s.fields) if (DEVICE_KINDS.includes(fields.find((f) => f.id === id)?.type as DeviceKind)) add('screening-device', `Thiết lập sàng lọc không được gửi mục ảnh, chữ ký, vị trí hay mã quét cho AI`, { ...atScreen, field: id })
-    for (const name of s.context) if (!lookups.some((l) => l.name === name)) add('screening-config', 'Thiết lập sàng lọc dùng một bước tra cứu dữ liệu đã bị xoá', { ...atScreen, var: name })
+    for (const id of s.fields) if (DEVICE_KINDS.includes(fields.find((f) => f.id === id)?.type as DeviceKind)) add('screening-device', 'Không gửi được ảnh, chữ ký, vị trí hay mã quét cho AI: hãy bỏ chọn mục này ở bước nhận xét', { ...atScreen, field: id })
+    for (const name of s.context) if (!lookups.some((l) => l.name === name)) add('screening-config', 'Bước nhận xét đang đọc một nguồn dữ liệu đã bị xoá: hãy bỏ chọn nguồn đó', { ...atScreen, var: name })
   })
 
   for (const r of rules) r()

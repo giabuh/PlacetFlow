@@ -42,7 +42,7 @@ const showPaths = () => run('Đang tải…', async () => { paths.value = await 
 
 <template>
   <div class="flex flex-col gap-4">
-    <UiPanel v-if="paths" title="Đường đi thực tế" :description="`So lối thiết kế của phiên bản đang chạy với lối các ${noun} đã đi.`">
+    <UiPanel v-if="paths" title="Đường đi thực tế" :description="`So lối thiết kế của bản đang dùng với lối các ${noun} đã đi.`">
       <template #actions><UiButton variant="quiet" @click="paths = null">Đóng</UiButton></template>
       <DuongDi :paths="paths" />
     </UiPanel>

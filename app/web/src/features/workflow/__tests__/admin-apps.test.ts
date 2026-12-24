@@ -135,6 +135,8 @@ test('a list that failed says so with a way to try again, never that there is no
   assert.doesNotMatch(page.text, /Mất kết nối/)
 })
 
-test('with nothing deployed the page says how to begin', async () => {
-  assert.match((await mount({})).page.text, /Chưa có quy trình nào/)
+test('with nothing deployed the page says how to begin, with one button', async () => {
+  const { text } = (await mount({})).page
+  assert.match(text, /Chưa có quy trình nào/)
+  assert.equal(text.match(/Tạo quy trình(?! đầu)/g)?.length, 1)
 })

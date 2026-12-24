@@ -20,6 +20,15 @@ export function sideCurve(a: Point2D, b: Point2D, out = 60): string {
   return `M${at(a)} C${at({ x: a.x + out, y: a.y })} ${at({ x: b.x + out, y: b.y })} ${at(b)}`
 }
 
+// The longest start of a text that fits `room`, with an ellipsis when something is left out. measure: the drawn width of a text.
+export function cutToWidth(text: string, room: number, measure: (s: string) => number): string {
+  if (measure(text) <= room) return text
+  const letters = [...text]
+  let n = letters.length
+  while (n > 1 && measure(`${letters.slice(0, n).join('').trimEnd()}…`) > room) n--
+  return `${letters.slice(0, n).join('').trimEnd()}…`
+}
+
 // The node in focus and its direct neighbours, or null with nothing in focus. edges: [{ src, dst }].
 export function focusSet(edges: FocusEdge[], key: string | null | undefined): Set<string> | null {
   if (!key) return null

@@ -314,7 +314,7 @@ test('other Keycloak errors are 502', async (t) => {
   const h = await harness(t, { users: [{ id: 'aaaaaaaa-0000-4000-8000-000000000001', username: 'a' }], fail: (m, p) => (m === 'PUT' ? 500 : null) })
   const res = await h.call('POST', '/api/users/aaaaaaaa-0000-4000-8000-000000000001/enabled', { enabled: false })
   assert.equal(res.statusCode, 502)
-  assert.equal(res.json().message, 'Nền tảng từ chối yêu cầu')
+  assert.equal(res.json().message, 'Hệ thống chưa làm được việc này, hãy thử lại; nếu vẫn lỗi, hãy báo người quản trị hệ thống')
 })
 
 test('mapRoles reads the role list once per request', async (t) => {

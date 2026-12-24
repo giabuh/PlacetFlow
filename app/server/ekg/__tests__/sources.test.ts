@@ -14,7 +14,7 @@ import type { GwFn, IdpFn, QuyCheLienKetRow } from '../types.ts'
 const XML = (stem: string): string => readFileSync(new URL(`../../../processes/${stem}.bpmn20.xml`, import.meta.url), 'utf8')
 const DEFS = [{ id: 'duyet-to-trinh:3:9', key: 'duyet-to-trinh', name: 'Duyệt tờ trình', version: 3 },
   { id: 'xac-nhan-sinh-vien:2:1', key: 'xac-nhan-sinh-vien', name: 'Giấy xác nhận sinh viên', version: 2 },
-  { id: 'xac-nhan-lien-thong:1:5', key: 'xac-nhan-lien-thong', name: 'Xác nhận liên thông dữ liệu', version: 1 }]
+  { id: 'xac-nhan-lien-thong:1:5', key: 'xac-nhan-lien-thong', name: 'Xác nhận dữ liệu của phòng', version: 1 }]
 
 type FakesOver = {
   decisions?: string[]

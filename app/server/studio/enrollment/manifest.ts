@@ -80,7 +80,7 @@ export function pageProblem(v: unknown): string | null {
   if (mobile && !validOrder(v.mobileOrder))
     return 'Chọn đủ hai mục cho điện thoại, mỗi mục một lần.'
   if (!validOrder(v.order))
-    return 'Trang phải có đủ hai trường xếp lớp, mỗi trường một lần.'
+    return 'Trang phải có đủ hai mục xếp lớp, mỗi mục một lần.'
   return null
 }
 
@@ -93,8 +93,8 @@ export function manifestProblem(v: unknown): string | null {
   if (!exact(w, 'id label register page step labelStep') || w.id !== WORKFLOW || !isLabel(w.label) || !isLabel(w.labelStep) ||
       w.page !== 'placementPage' || w.step !== STEP || w.register !== REGISTER ||
       !exact(v.register, 'id type') || v.register.id !== REGISTER || v.register.type !== 'student-enrollment/1')
-    return 'Liên kết giữa luồng, sổ và trang không hợp lệ.'
-  if (!exact(v.labels, 'title phone fee lop soBuoi') || !Object.values(v.labels).every(isLabel)) return 'Kiểm tra nhãn trường và xóa thông tin riêng.'
+    return 'Liên kết giữa các bước, sổ và trang không hợp lệ.'
+  if (!exact(v.labels, 'title phone fee lop soBuoi') || !Object.values(v.labels).every(isLabel)) return 'Kiểm tra tên các mục và xóa thông tin riêng.'
   const problem = pageProblem(v.page)
   if (problem) return problem
   const needs = requirementsFor(v.page as StepPage,v.payment as PaymentPage | undefined)

@@ -48,7 +48,7 @@ const refusals = (sent: string, quyTrinh: string, hoSo: string): Record<string, 
 export async function startedAs(gw: Ctx['gw'], svc: string, id: string): Promise<Instance | undefined> {
   const { data } = await gw<{ data: Instance[] }>(svc, '/workflow/query/historic-process-instances',
     { method: 'POST', body: { processBusinessKey: id, includeProcessVariables: true, size: 10 } })
-  if (!Array.isArray(data) || data.some((h) => !h.id || h.businessKey !== id)) throw new HttpError(502, 'Nền tảng trả lời không đúng yêu cầu')
+  if (!Array.isArray(data) || data.some((h) => !h.id || h.businessKey !== id)) throw new HttpError(502, 'Chưa đọc được hồ sơ của dòng này, hãy thử lại')
   return data[0]
 }
 

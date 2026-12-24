@@ -47,8 +47,8 @@ const history = ref<History>()
 const scope = ref<Scope | 'auto'>('auto')
 const scopeNames = { all: 'Toàn bộ ứng dụng', page: 'Trang xếp lớp', mobile: 'Thứ tự trên điện thoại' }
 const scopeHelp = {
-  all: 'Áp dụng cả luồng, trang và phân quyền trong bản nháp.',
-  page: 'Giữ luồng, nhãn dữ liệu và phân quyền đang dùng. Chỉ cập nhật trang xếp lớp.',
+  all: 'Áp dụng cả các bước, trang và phân quyền trong bản nháp.',
+  page: 'Giữ các bước, nhãn dữ liệu và phân quyền đang dùng. Chỉ cập nhật trang xếp lớp.',
   mobile: 'Chỉ đổi thứ tự hai mục trên điện thoại. Mọi chỉnh sửa khác vẫn ở bản nháp.',
 }
 let reviewed = ''
@@ -125,7 +125,7 @@ function togglePayment() {
   if (!current.value) return
   const graph = JSON.parse(JSON.stringify(props.graph)) as CanvasGraph
   if (!(hasPayment.value ? removePayment(graph) : insertPayment(graph))) {
-    error.value = 'Kiểm tra đường nối từ Ghi danh đến Xếp lớp trong khung vẽ trước khi đổi bước thu học phí.'
+    error.value = 'Kiểm tra đường nối từ Ghi danh đến Xếp lớp trong Sơ đồ trước khi đổi bước thu học phí.'
     return
   }
   if (cashier(graph)) current.value.source.payment ??= paymentPage()
@@ -177,7 +177,7 @@ const audiences = computed(() => ({
   intake: groupName(report.value?.groups.intake ?? ''), placement: groupName(report.value?.groups.placement ?? ''),
   management: groupName(report.value?.groups.management ?? ''),
 }))
-const tabs = [{ id: 'page', label: 'Trang xếp lớp' }, { id: 'fields', label: 'Nhãn dữ liệu' }, { id: 'roles', label: 'Phân quyền' }, { id: 'guest', label: 'Trang cho khách' }, { id: 'hub', label: 'Gói Hub' }] as const
+const tabs = [{ id: 'page', label: 'Trang xếp lớp' }, { id: 'fields', label: 'Nhãn dữ liệu' }, { id: 'roles', label: 'Phân quyền' }, { id: 'guest', label: 'Trang cho khách' }, { id: 'hub', label: 'Gói từ Kho mẫu' }] as const
 
 async function attempt(fn: () => Promise<void>) {
   if (pending.value) return
@@ -250,7 +250,7 @@ async function pickFile(event: Event) {
     if (file.size > 1024 * 1024) throw new Error('Chọn gói dưới 1 MB.')
     const text = file.name.endsWith('.zip') ? (await readZip(new Uint8Array(await file.arrayBuffer()), true))[0]?.content : await file.text()
     let manifest: unknown
-    try { manifest = JSON.parse(text) } catch { throw new Error('Không đọc được gói. Chọn application.json hoặc tệp ZIP từ Hub.') }
+    try { manifest = JSON.parse(text) } catch { throw new Error('Không đọc được gói. Chọn application.json hoặc tệp ZIP từ Kho mẫu.') }
     incoming.value = await api(root + '/preview', { method: 'POST', body: { manifest } })
   })
 }
@@ -258,7 +258,7 @@ function candidate(): Draft {
   const graph = JSON.parse(JSON.stringify(props.graph)) as CanvasGraph
   const node = staff(graph)
   if ([graph.process.managers, graph.process.starters, node?.props.groups, cashier(graph)?.props.groups].some((roles) => roles && roles.length > 1)) {
-    throw new Error('Mẫu này hỗ trợ một nhóm cho mỗi vai trò. Chọn lại nhóm trong khung vẽ.')
+    throw new Error('Mẫu này hỗ trợ một nhóm cho mỗi vai trò. Chọn lại nhóm ở mục Các bước.')
   }
   graph.process.managers = manager.value ? [manager.value] : []
   graph.process.starters = starter.value ? [starter.value] : null
@@ -354,7 +354,7 @@ function download() {
 <template>
   <UiButton id="studio-open" :variant="current ? 'primary' : 'secondary'" @click="open">{{ current ? 'Trang và đưa vào sử dụng' : 'Ứng dụng bản trước' }}</UiButton>
   <UiDialog :open="show" :wide="!!current" :busy="pending" :title="current ? graph.process.name : 'Ứng dụng tạo bằng phiên bản trước'"
-    :info="!current || tab === 'history' || tab === 'guest'" close-label="Đóng" cancel-label="Về khung vẽ" confirm-label="Lưu bản nháp"
+    :info="!current || tab === 'history' || tab === 'guest'" close-label="Đóng" cancel-label="Về bản nháp" confirm-label="Lưu bản nháp"
     @close="show = false" @confirm="attempt(save)">
     <UiAlert v-if="error" tone="error" role="alert">
       {{ error }}
@@ -363,13 +363,13 @@ function download() {
     <p v-if="message" class="text-body font-medium text-blue" role="status">{{ message }}</p>
     <template v-if="!current">
       <p class="text-body text-steel">Các ứng dụng này vẫn mở, sửa và đưa vào sử dụng được tại đây. Ứng dụng mới bắt đầu từ một mẫu ở màn hình này.</p>
-      <label class="w-fit cursor-pointer text-body font-semibold text-blue underline-offset-4 hover:underline focus-within:underline">Nhập gói bản trước từ Hub
+      <label class="w-fit cursor-pointer text-body font-semibold text-blue underline-offset-4 hover:underline focus-within:underline">Nhập gói bản trước từ Kho mẫu
         <input id="studio-file" type="file" accept=".json,.zip" class="sr-only" :disabled="pending" @change="pickFile" />
       </label>
       <div v-if="incoming" class="space-y-2 border-t border-ash pt-4">
         <h4 class="font-semibold">{{ incoming.workflow.label }} · {{ incoming.version }}</h4>
         <p v-if="incoming.payment?.parallel">Hai nhóm xét duyệt song song. Chọn lại cả hai nhóm sau khi nhập.</p>
-        <p v-if="incoming.payment" class="text-body">{{ incoming.payment.child ? 'Luồng con' : 'Các bước' }} · {{ incoming.payment.heading }} → {{ incoming.workflow.labelStep }}</p>
+        <p v-if="incoming.payment" class="text-body">{{ incoming.payment.child ? `${T('quyTrinh')} con` : 'Các bước' }} · {{ incoming.payment.heading }} → {{ incoming.workflow.labelStep }}</p>
         <p class="text-small text-steel">{{ incoming.requirements.map((r) => r.id + ' ' + r.version).join(', ') }}</p>
         <p class="text-small">Tạo sổ trống và bản nháp chưa cấp quyền. Chưa có thao tác nào chạy.</p>
         <UiButton id="studio-import" :disabled="pending" @click="load()">Nhập bản nháp</UiButton>
@@ -492,7 +492,7 @@ function download() {
         </div>
         <div v-else-if="tab === 'fields'" class="grid gap-5 md:grid-cols-2">
           <section class="space-y-3">
-            <h4 class="text-title font-semibold">Nhãn trên khung vẽ</h4>
+            <h4 class="text-title font-semibold">Tên các bước</h4>
             <p class="text-small text-steel">Trang liên kết tự cập nhật khi bạn đưa bản mới vào sử dụng.</p>
             <UiField v-for="id in fieldIds" :id="'studio-field-' + id" :key="id" :label="labels[id]">
               <input v-if="findField(graph, id)" :id="'studio-field-' + id" :class="input" maxlength="96" :value="findField(graph, id)?.name"
@@ -502,7 +502,7 @@ function download() {
           </section>
           <section class="space-y-3">
             <h4 class="text-title font-semibold">Nhãn riêng khi xếp lớp</h4>
-            <p class="text-small text-steel">Để trống để dùng nhãn trên khung vẽ.</p>
+            <p class="text-small text-steel">Để trống để dùng tên của bước.</p>
             <UiField v-for="id in fields" :id="'studio-caption-' + id" :key="id" :label="labels[id]">
               <input :id="'studio-caption-' + id" :class="input" class="placeholder:text-steel" maxlength="96" :placeholder="label(id)"
                 :value="page.captions?.[id] || ''" @input="caption(id, ($event.target as HTMLInputElement).value)" />
@@ -521,7 +521,7 @@ function download() {
             </div>
             <p class="text-body text-steel">Kế toán xem học phí và nhập số phiếu thu. Người xếp lớp chỉ nhận việc sau khi kế toán xác nhận.</p>
             <template v-if="hasPayment && current.source.payment">
-              <label class="flex items-center gap-2 text-body"><input id="studio-child" type="checkbox" :checked="current.source.payment.child" @change="packageChild"> Chạy thu học phí và xếp lớp trong luồng con</label>
+              <label class="flex items-center gap-2 text-body"><input id="studio-child" type="checkbox" :checked="current.source.payment.child" @change="packageChild"> Chạy thu học phí và xếp lớp trong {{ t('quyTrinh') }} con</label>
               <p v-if="current.source.payment.child" class="text-small text-steel">Hai bước này đi cùng bản ghi danh. Chỉ tên lớp và số buổi được trả về. Số phiếu thu vẫn ở bước kế toán.</p>
               <label v-if="current.source.payment.child" class="flex items-center gap-2 text-body">
                 <input id="studio-parallel" type="checkbox" :checked="current.source.payment.parallel" @change="toggleChecks(($event.target as HTMLInputElement).checked)">
@@ -566,7 +566,7 @@ function download() {
           </section>
         </div>
         <div v-else class="space-y-3" @input="preview = undefined">
-          <p>Xuất luồng, trang và danh sách thành phần. Kiểm tra các nhãn để tránh chia sẻ thông tin riêng.</p>
+          <p>Xuất các bước, trang và danh sách thành phần. Kiểm tra các nhãn để tránh chia sẻ thông tin riêng.</p>
           <div class="grid gap-4 sm:grid-cols-2">
             <UiField id="studio-slug" label="Mã gói"><input id="studio-slug" v-model="current.source.slug" :class="input" /></UiField>
             <UiField id="studio-version" label="Phiên bản gói"><input id="studio-version" v-model="current.source.version" :class="input" /></UiField>

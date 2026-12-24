@@ -974,7 +974,7 @@ try {
       const m = vp && getComputedStyle(vp).transform.match(/matrix\(([^,]+)/)
       const zoom = m ? Number(m[1]) : 1
       const startEl = [...document.querySelectorAll('.vue-flow__node')].find((el) => el.textContent!.includes('Người gửi nộp hồ sơ'))
-      const boardRect = document.querySelector('[aria-label="Khung vẽ"]')?.getBoundingClientRect()
+      const boardRect = document.querySelector('[aria-label="Sơ đồ"]')?.getBoundingClientRect()
       const startRect = startEl?.getBoundingClientRect()
       return {
         zoom,

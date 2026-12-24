@@ -77,12 +77,12 @@ test('a blank name is refused and the box shows the kept name; a choice value bu
 
 test('only field findings show under the preview; flow findings do not', async () => {
   const findings = [
-    { severity: 'error', code: 'dead-end', message: 'Cổng chưa nối tới đâu', node: 'start' },
+    { severity: 'error', code: 'dead-end', message: 'Đường chưa nối tiếp nên hồ sơ sẽ dừng ở đây: hãy nối tới một bước', node: 'start' },
     { severity: 'error', code: 'title-field', message: 'Mục tiêu đề phải là chữ và bắt buộc', node: 'start', field: 'title' },
   ]
   const { page } = await mount(graphWith(), { findings })
   assert.match(page.text, /Mục tiêu đề phải là chữ/)
-  assert.doesNotMatch(page.text, /Cổng chưa nối/)
+  assert.doesNotMatch(page.text, /Đường chưa nối/)
 })
 
 test('a second attachment is not offered', async () => {

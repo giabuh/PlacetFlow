@@ -91,7 +91,7 @@ test('quy_che chi-tiet: five long clauses all fit the quote cut', async () => {
 
 test('quy_che so-sanh lists only the changed clauses with running requests', async () => {
   const r = await run('quy_che', { loai: 'so-sanh', ma: 'ct', tu: 1 }, { 'GET /api/quy-che/ct/so-sanh?tu=1': { tu: 1, den: 2, dieu: [{ ref: 'a', status: 'giu', tieuDe: 'A' }, { ref: 'b', status: 'doi', tieuDe: 'B', anhHuong: [{ key: 'tam-ung', dangChay: 3 }] }] } })
-  assert.ok(r.text.includes('1 điều khác') && r.text.includes('b · đổi') && r.text.includes('tam-ung (3 hồ sơ đang chạy)') && !r.text.includes('«A»'))
+  assert.ok(r.text.includes('1 điều khác') && r.text.includes('b · đổi') && r.text.includes('tam-ung (3 hồ sơ đang xử lý)') && !r.text.includes('«A»'))
 })
 
 test('quy_che mo-phong: form without thayDoi, a POST that is only a simulation, and a 429 as a plain sentence', async () => {
@@ -121,7 +121,7 @@ test('quy_che says no right on 403, asks for the code, and shows … còn 5 afte
 
 test('quy_trinh_quan_tri ds, viec-ket without exception text, thay-doi and duong-di', async () => {
   const ds = await run('quy_trinh_quan_tri', { loai: 'ds' }, { 'GET /api/admin/processes': [{ key: 'tam-ung', name: 'Đề nghị tạm ứng', version: 3, running: 4, managers: ['quan-tri-quy-trinh'] }] })
-  assert.ok(ds.text.includes('tam-ung · «Đề nghị tạm ứng» · phiên bản 3 · đang chạy 4'))
+  assert.ok(ds.text.includes('tam-ung · «Đề nghị tạm ứng» · phiên bản 3 · đang xử lý 4'))
   const dl = await run('quy_trinh_quan_tri', { loai: 'viec-ket', key: 'tam-ung' }, { 'GET /api/admin/processes/tam-ung/deadletters': [
     { id: 'abcdef12-3456', elementName: 'Ghi sổ', createTime: new Date(Date.now() - 3 * 864e5).toISOString(), error: 'lỗi 0912345678', title: 'Hồ sơ riêng' }, { id: 'zz', elementName: 'Ghi sổ', createTime: new Date().toISOString() }] })
   const old = await run('quy_trinh_quan_tri', { loai: 'viec-ket', key: 'tam-ung' }, { 'GET /api/admin/processes/tam-ung/deadletters': [
@@ -132,7 +132,7 @@ test('quy_trinh_quan_tri ds, viec-ket without exception text, thay-doi and duong
   assert.ok(list.text.includes('bản cũ: 1, 2'))
   const imp = await run('quy_trinh_quan_tri', { loai: 'thay-doi', key: 'tam-ung', tu: 2, den: 3 }, { 'GET /api/thay-doi/tam-ung?tu=2&den=3': { name: 'Tạm ứng', truoc: { phienBan: 2 }, sau: { phienBan: 3 }, dangChay: 4,
     buoc: [{ ten: 'Kế toán', trangThai: 'them', dangCho: 0 }, { ten: 'Giữ', trangThai: 'giu' }], luat: [{}], quyChe: [{}, {}] } })
-  for (const s of ['2 → 3', 'đang chạy 4', '«Kế toán» · thêm', 'Luật đổi: 1', 'Điều quy chế bị ảnh hưởng: 2']) assert.ok(imp.text.includes(s), s)
+  for (const s of ['2 → 3', 'đang xử lý 4', '«Kế toán» · thêm', 'Quy tắc đổi: 1', 'Điều quy chế bị ảnh hưởng: 2']) assert.ok(imp.text.includes(s), s)
   assert.ok(!imp.text.includes('«Giữ»'))
   const path = await run('quy_trinh_quan_tri', { loai: 'duong-di', key: 'tam-ung', phienBan: 3 }, { 'GET /api/thay-doi/tam-ung/duong-di?phienBan=3': { name: 'Tạm ứng', phienBan: 3, soHoSo: 10, soXong: 8, limited: true,
     canh: [{ tuTen: 'Bắt đầu', denTen: 'Kế toán', so: 10, thietKe: true }], chuaDi: [{ tuTen: 'Kế toán', denTen: 'Giám đốc' }], lapLai: [{ ten: 'Kế toán', soHoSo: 2 }] } })
@@ -145,7 +145,7 @@ test('quy_trinh_quan_tri encodes the key, says no right on 403, asks for a key, 
   assert.equal(seen[0][1], '/api/thay-doi/a%2Fb/duong-di')
   assert.equal((await run('quy_trinh_quan_tri', { loai: 'ds' }, { 'GET /api/admin/processes': 403 })).text, NO_RIGHT)
   assert.equal((await run('quy_trinh_quan_tri', { loai: 'viec-ket', key: 'x' }, { 'GET /api/admin/processes/x/deadletters': 403 })).text, NO_RIGHT)
-  assert.ok((await run('quy_trinh_quan_tri', { loai: 'viec-ket' }, {})).text.includes('khóa quy trình'))
+  assert.ok((await run('quy_trinh_quan_tri', { loai: 'viec-ket' }, {})).text.includes('mã quy trình'))
   const r = await run('quy_trinh_quan_tri', { loai: 'ds' }, { 'GET /api/admin/processes': many(25, (i) => ({ key: `k${i}`, name: 'N', version: 1, running: 0, managers: [] })) })
   assert.ok(r.text.includes('… còn 5'))
 })
@@ -159,7 +159,7 @@ const graph = { process: { key: 'tam-ung', name: 'Đề nghị tạm ứng', des
 
 test('mo_ta_quy_trinh describes a deployed process as an outline, never the graph or plugin config', async () => {
   const r = await run('mo_ta_quy_trinh', { key: 'tam-ung' }, { 'GET /api/admin/canvas/process/tam-ung': { graph, version: 3, running: 2 } })
-  for (const s of ['«Đề nghị tạm ứng»', 'phiên bản 3, đang chạy 2', 'nha_cung_cap', '1. «Gửi đề nghị» · bắt đầu · 2 trường · sau đó: «Xếp cấp»', 'bảng quy tắc: «Cấp duyệt theo số tiền»',
+  for (const s of ['«Đề nghị tạm ứng»', 'phiên bản 3, đang xử lý 2', 'nha_cung_cap', '1. «Gửi đề nghị» · bắt đầu · 2 trường · sau đó: «Xếp cấp»', 'bảng quy tắc: «Cấp duyệt theo số tiền»',
     'người duyệt: truong-mkt', 'có hẹn giờ', 'duyet → «Xong»', 'tiện ích mail']) assert.ok(r.text.includes(s), s)
   assert.ok(!r.text.includes('SECRET-123') && !r.text.includes('"nodes"'))
   assert.ok(r.text.indexOf('«Gửi đề nghị»') < r.text.indexOf('«Xếp cấp»') && r.text.indexOf('«Xếp cấp»') < r.text.indexOf('«Trưởng phòng duyệt»'))

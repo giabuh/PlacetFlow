@@ -22,7 +22,7 @@ export function migrationPreview(before:Draft, after:Draft, tasks:string[]): Mig
     const from = contract(before,step)
     const to = contract(after,step)
     const reason = !from || !to ? 'Không có bước tương ứng'
-      : before.payment?.child !== after.payment?.child ? 'Thay đổi luồng con'
+      : before.payment?.child !== after.payment?.child ? 'Thay đổi quy trình con'
       : before.payment?.parallel !== after.payment?.parallel ? 'Thay đổi cách xét duyệt'
       : !!before.payment !== !!after.payment ? 'Thay đổi bước thu học phí'
       : !to.group || from.group !== to.group ? 'Thay đổi nhóm xử lý'

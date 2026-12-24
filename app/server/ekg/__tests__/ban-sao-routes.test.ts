@@ -59,7 +59,7 @@ async function harness(t: TestContext, { user = BOSS, live = createLive(), liveT
 test('anyone but ban-giam-doc and quan-tri-quy-trinh gets 403 on every route', async (t) => {
   for (const roles of [['nhan-vien'], ['quan-tri-he-thong']]) {
     const { call, state } = await harness(t, { user: { username: 'a', roles, token: 'user' } })
-    for (const url of ['khung', 'hom-nay', 'tim?q=abc', 'nut?key=Unit:a', 'xuat?dang=jsonld', 'truc-tiep']) {
+    for (const url of ['hom-nay', 'tim?q=abc', 'nut?key=Unit:a', 'xuat?dang=jsonld', 'truc-tiep']) {
       const res = await call(`/api/ban-sao/${url}`)
       assert.equal(res.statusCode, 403, url)
       assert.equal(res.json().message, 'Chỉ ban giám đốc và quản trị quy trình được dùng chức năng này')
@@ -94,21 +94,19 @@ test('the wall screen: per application what runs and ended today, today\'s count
 })
 
 test('graph reads use the user token, never the service token', async (t) => {
-  const { call, state } = await harness(t, { rpc: (fn) => ({ khung: { nodes: [], edges: [], limited: false }, tim: [], nut: { key: 'a', kind: 'Unit', label: 'A', props: {}, source: { kind: 'view' }, tu: 't', links: [], total: 0 }, xuat: { rows: [], sau: null } }[fn.replace('ekg_ban_sao_', '')]) })
-  for (const url of ['khung', 'tim?q=ab', 'nut?key=a', 'xuat?dang=jsonld', 'xuat?dang=ngsi']) assert.equal((await call(`/api/ban-sao/${url}`)).statusCode, 200, url)
-  assert.ok(state.seen.length >= 5)
+  const { call, state } = await harness(t, { rpc: (fn) => ({ tim: [], nut: { key: 'a', kind: 'Unit', label: 'A', props: {}, source: { kind: 'view' }, tu: 't', links: [], total: 0 }, xuat: { rows: [], sau: null } }[fn.replace('ekg_ban_sao_', '')]) })
+  for (const url of ['tim?q=ab', 'nut?key=a', 'xuat?dang=jsonld', 'xuat?dang=ngsi']) assert.equal((await call(`/api/ban-sao/${url}`)).statusCode, 200, url)
+  assert.ok(state.seen.length >= 4)
   assert.ok(state.seen.every((s) => s.token === 'user'))
 })
 
-test('khung returns the shape with the date; a bad date is 400', async (t) => {
-  const { call, state } = await harness(t, { rpc: () => ({ nodes: [{ key: 'a' }], edges: [], limited: true }) })
-  assert.deepEqual((await call('/api/ban-sao/khung')).json(), { ngay: null, nodes: [{ key: 'a' }], edges: [], limited: true })
-  assert.deepEqual(state.seen.at(-1)!.p, {})
+test('nut passes a real day on; a bad date is 400', async (t) => {
+  const { call, state } = await harness(t, { rpc: () => null })
   const today = vnToday()
-  assert.equal((await call(`/api/ban-sao/khung?ngay=${today}`)).json().ngay, today)
-  assert.deepEqual(state.seen.at(-1)!.p, { ngay: today })
+  await call(`/api/ban-sao/nut?key=a&ngay=${today}`)
+  assert.deepEqual(state.seen.at(-1)!.p, { key: 'a', ngay: today })
   for (const ngay of ['2026-02-30', '1999-12-31', '2999-01-01', 'abc']) {
-    const res = await call(`/api/ban-sao/khung?ngay=${ngay}`)
+    const res = await call(`/api/ban-sao/nut?key=a&ngay=${ngay}`)
     assert.equal(res.statusCode, 400, ngay)
     assert.equal(res.json().message, 'Thiếu hoặc sai thông tin')
   }
@@ -145,19 +143,19 @@ test('nut: key length, 404 on null, public props only, links total', async (t) =
   state.node = null
   const missing = await call('/api/ban-sao/nut?key=zzz')
   assert.equal(missing.statusCode, 404)
-  assert.equal(missing.json().message, 'Không tìm thấy mục này trong bản sao số')
+  assert.equal(missing.json().message, 'Không tìm thấy mục này trong dữ liệu tổ chức')
 })
 
 test('SQL 22023 is 400; any other gateway failure is 502', async (t) => {
   const { call, state } = await harness(t, { rpc: () => { throw state.err } })
   state.err = down('22023')
-  const bad = await call('/api/ban-sao/khung')
+  const bad = await call('/api/ban-sao/nut?key=a')
   assert.equal(bad.statusCode, 400)
   assert.equal(bad.json().message, 'Thiếu hoặc sai thông tin')
   state.err = down('42501')
-  const fail = await call('/api/ban-sao/khung')
+  const fail = await call('/api/ban-sao/nut?key=a')
   assert.equal(fail.statusCode, 502)
-  assert.equal(fail.json().message, 'Chưa đọc được bản sao số, hãy thử lại sau')
+  assert.equal(fail.json().message, 'Chưa đọc được dữ liệu tổ chức, hãy thử lại sau')
   assert.equal((await call('/api/ban-sao/xuat?dang=jsonld')).statusCode, 502)
 })
 

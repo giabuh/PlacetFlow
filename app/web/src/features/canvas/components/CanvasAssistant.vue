@@ -66,8 +66,8 @@ const said = computed(() => { const d = description.value.trim(); return d.lengt
 const length = computed(() => description.value.trim().length)
 const outside = computed(() => length.value < 20 || length.value > MAX)
 const message = computed(() => ({
-  'part1-failed': 'Trợ lý chưa gợi ý được phần đầu. Hãy thử lại hoặc tự vẽ trên khung vẽ.',
-  unavailable: 'Trợ lý AI đang không khả dụng. Bạn vẫn vẽ trên khung vẽ bình thường được.',
+  'part1-failed': 'Trợ lý chưa gợi ý được phần đầu. Hãy thử lại hoặc tự thêm các bước.',
+  unavailable: 'Trợ lý AI chưa trả lời được. Bạn vẫn tự thêm các bước như bình thường.',
   limited: 'Trợ lý đang bận. Hãy thử lại sau ít phút.',
   'busy-timeout': 'Trợ lý đang bận. Hãy thử lại sau ít phút.',
   'failed-other': view.value?.message || 'Chưa gợi ý được. Hãy thử lại.',
@@ -136,7 +136,7 @@ if (props.start) {
       </ul>
       <p v-if="waiting" aria-live="polite" class="text-small text-fog">{{ waitingText(waited) }}</p>
       <p v-if="status === 'busy'" aria-live="polite" class="text-small text-fog">Trợ lý đang bận với một yêu cầu khác, đang chờ đến lượt.</p>
-      <p v-if="handing" aria-live="polite" class="text-small text-violet">Đang đặt các khối lên khung vẽ…</p>
+      <p v-if="handing" aria-live="polite" class="text-small text-violet">Đang đặt các bước vào bản nháp…</p>
       <UiAlert v-if="message" :tone="status === 'stopped' ? 'info' : 'error'">{{ message }}</UiAlert>
       <div v-if="!handing" class="flex flex-wrap items-center gap-2">
         <UiButton v-if="waiting" id="c-assistant-stop" @click="stop">Dừng</UiButton>
@@ -145,7 +145,7 @@ if (props.start) {
         <UiButton v-if="!waiting" id="c-assistant-back" variant="quiet" @click="emit('close')">Đóng</UiButton>
       </div>
     </div>
-    <UiDialog :open="confirming" title="Thay nội dung đang có?" description="Khi bản vẽ xong, nội dung đang có trên khung vẽ sẽ được thay. Dừng giữa chừng thì nội dung cũ vẫn còn." confirm-label="Vẽ" @close="confirming = false" @confirm="start" />
+    <UiDialog :open="confirming" title="Thay nội dung đang có?" description="Khi bản vẽ xong, các bước đang có sẽ được thay. Dừng giữa chừng thì nội dung cũ vẫn còn." confirm-label="Vẽ" @close="confirming = false" @confirm="start" />
   </UiPanel>
   </div>
 </template>

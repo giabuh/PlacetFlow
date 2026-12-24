@@ -36,7 +36,7 @@ async function mount(selection: string | string[] | null, graph: CanvasGraph = s
     graph, selection: list(selection), onSelect: (id: string | null) => events.push(['select', id]), onOpenSetup: (id: string) => events.push(['open-setup', id]), onOps: (ops: GraphOp[]) => events.push(['ops', ops]),
   })
   const flow = page.need('flow').props as unknown as MockFlow
-  const key = (k: string) => (page.find((p) => p['aria-label'] === 'Khung vẽ')!.props.onKeydown as (e: unknown) => void)({ key: k, target: {}, preventDefault() {} })
+  const key = (k: string) => (page.find((p) => p['aria-label'] === 'Sơ đồ')!.props.onKeydown as (e: unknown) => void)({ key: k, target: {}, preventDefault() {} })
   return { page, flow, key, events }
 }
 
@@ -96,7 +96,7 @@ test('hovering a block for 300 ms shows its card; leaving, a drag or the selecte
   const a1 = g.nodes.find((n) => n.kind === 'approval')!
   const mountHover = async (selection: string | string[] | null) => {
     const page = await mountSfc('features/canvas/components/CanvasBoard.vue', { graph: g, catalog: CATALOG, selection: list(selection) })
-    ;(page.find((p) => p['aria-label'] === 'Khung vẽ') as MountedElement & { getBoundingClientRect?: () => unknown }).getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 700 })
+    ;(page.find((p) => p['aria-label'] === 'Sơ đồ') as MountedElement & { getBoundingClientRect?: () => unknown }).getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 700 })
     const flow = page.need('flow').props as unknown as MockFlow
     const enter = (id: string) => flow.onNodeMouseEnter({ event: { target: { getBoundingClientRect: () => ({ left: 100, top: 200, width: 96, height: 96, bottom: 296 }) } }, node: { id, type: 'block' } })
     return { page, flow, enter }

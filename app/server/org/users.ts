@@ -2,6 +2,7 @@
 // User administration for holders of quan-tri-he-thong: a thin, checked layer over the Keycloak admin API (gateway /identity).
 import type { FastifyInstance, FastifyRequest, FastifySchema, RouteShorthandOptions } from 'fastify'
 import { HttpError } from '../errors.ts'
+import { REFUSED } from '../infra/platform.ts'
 import type { IdpOptions, IdpResponse, bffToken as platformBffToken, gw as platformGw, idp as platformIdp } from '../infra/platform.ts'
 import { managedRoles, plain } from './model.ts'
 import type { CreatedUserResponse, KeycloakCallOptions, KeycloakClient, KeycloakRole, KeycloakUser, PasswordResponse, StaffRow, TermKey, UnitRow, UserRow, UsersResponse, WarnLogger } from './types.ts'
@@ -48,7 +49,7 @@ export const keycloak = (idp: typeof platformIdp): KeycloakClient => async funct
     req.log.warn({ detail }, 'password refused')
     throw new HttpError(400, 'Mật khẩu cần ít nhất 8 ký tự, không trùng tên đăng nhập hay email')
   }
-  const err = new HttpError(502, 'Nền tảng từ chối yêu cầu')
+  const err = new HttpError(502, REFUSED)
   err.detail = detail
   throw err
 }
@@ -167,7 +168,7 @@ export function userRoutes(app: FastifyInstance, { idp, gw, bffToken, w, onOrgCh
     const rep = { username, firstName, lastName, enabled: true, emailVerified: false, email: mail }
     const res = await kc(req, '/users', { method: 'POST', body: rep })
     const uid = res.headers.get('location')?.split('/').pop()
-    if (!uid) throw new HttpError(502, 'Nền tảng từ chối yêu cầu')
+    if (!uid) throw new HttpError(502, REFUSED)
     audit(req, { username, id: uid, roles: picked, unit: (req.body as { unit?: string | null }).unit }, 'user created')
     await mapRoles(req, uid, picked, [])
     try { await writeStaff(rec) } catch (e) {

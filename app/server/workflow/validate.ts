@@ -267,10 +267,10 @@ function readBpmn(xml: unknown, sources: SourceRegistry, templates: readonly str
     elementIds.add(id)
   }
   const key = processes[0].getAttribute('id') as string
-  if (!PROCESS_KEY.test(key)) problems.push(`Khóa quy trình "${key}" chỉ gồm chữ thường, số và gạch ngang`)
+  if (!PROCESS_KEY.test(key)) problems.push(`Mã quy trình "${key}" chỉ gồm chữ thường, số và gạch ngang`)
   // The deployment is named <key>@<32 hex> and Flowable's name column is varchar(255).
-  else if (key.length > MAX_PROCESS_KEY) problems.push(`Khóa quy trình "${key.slice(0, 20)}…" dài quá ${MAX_PROCESS_KEY} ký tự (dài hơn thì Flowable mất khóa trong mã định nghĩa)`)
-  else if (isSystemProcess(key)) problems.push(`Khóa quy trình "${key}" dành cho quy trình hệ thống`)
+  else if (key.length > MAX_PROCESS_KEY) problems.push(`Mã quy trình "${key.slice(0, 20)}…" dài quá ${MAX_PROCESS_KEY} ký tự`)
+  else if (isSystemProcess(key)) problems.push(`Mã quy trình "${key}" dành cho quy trình hệ thống`)
   const starters = processes[0].getAttributeNS(NS.flowable, 'candidateStarterGroups')
   if (starters && !GROUPS.test(starters)) problems.push('candidateStarterGroups phải là danh sách nhóm cố định')
   for (const d of byTag(doc, NS.bpmn, 'timeDuration')) {
@@ -287,7 +287,7 @@ function readBpmn(xml: unknown, sources: SourceRegistry, templates: readonly str
       const topic = t.getAttributeNS(NS.flowable, 'topic') as string
       if (PLUGIN_TOPIC.test(topic)) {
         pluginTasks.set(t.getAttribute('id') as string, topic)
-        if (plugins && !plugins.has(topic)) problems.push(`Plugin của ${where(t)} chưa được cài hoặc đang tắt`)
+        if (plugins && !plugins.has(topic)) problems.push(`Tiện ích của ${where(t)} chưa được cài hoặc đang tắt`)
       } else if (!TOPICS.has(topic)) problems.push(`topic của ${where(t)} phải là ${[...TOPICS, ...(plugins ? plugins.keys() : ['plugin.<mã>.v<số>'])].join(', ')}`)
       if (fields.length) problems.push(`${where(t)}: external-worker không nhận field`)
     } else if (type === 'dmn') {
@@ -295,7 +295,7 @@ function readBpmn(xml: unknown, sources: SourceRegistry, templates: readonly str
       const strings = fields.length === 1 && fields[0].getAttribute('name') === 'decisionTableReferenceKey'
         ? byTag(fields[0], NS.flowable, 'string') : []
       const ref = strings.length === 1 ? strings[0].textContent!.trim() : null
-      if (!ref || !DECISION_KEY.test(ref)) problems.push(`${where(t)}: cần đúng một field decisionTableReferenceKey là khóa DMN hợp lệ (không chứa "__")`)
+      if (!ref || !DECISION_KEY.test(ref)) problems.push(`${where(t)}: cần đúng một field decisionTableReferenceKey là mã DMN hợp lệ (không chứa "__")`)
       else decisions.push(ref)
     } else problems.push(`serviceTask chỉ được là external-worker hoặc dmn: ${where(t)}`)
   }
@@ -411,24 +411,24 @@ function readBpmn(xml: unknown, sources: SourceRegistry, templates: readonly str
   const staffFields = new Set([...byTag(doc, NS.bpmn, 'startEvent'), ...byTag(doc, NS.bpmn, 'userTask').filter((t) => t.hasAttributeNS(NS.flowable, 'assignee'))]
     .flatMap((o) => byTag(o, NS.flowable, 'formProperty').map((p) => p.getAttribute('id'))))
   for (const task of pluginTasks.keys()) {
-    if (!/^[A-Za-z_][A-Za-z0-9_]{0,40}$/.test(task)) problems.push(`Mã bước plugin "${task}" chỉ gồm chữ, số và "_", không bắt đầu bằng số`)
-    if (!Object.hasOwn(objects, `plugin_${task}`)) problems.push(`Bước plugin "${task}" thiếu khai báo plugin_${task}`)
+    if (!/^[A-Za-z_][A-Za-z0-9_]{0,40}$/.test(task)) problems.push(`Mã bước tiện ích "${task}" chỉ gồm chữ, số và "_", không bắt đầu bằng số`)
+    if (!Object.hasOwn(objects, `plugin_${task}`)) problems.push(`Bước tiện ích "${task}" thiếu khai báo plugin_${task}`)
   }
   for (const [id, value] of Object.entries(objects)) {
     if (!id.startsWith('plugin_')) continue
     const task = id.slice(7)
-    if (!pluginTasks.has(task)) { problems.push(`dataObject "${id}" không thuộc bước plugin nào`); continue }
+    if (!pluginTasks.has(task)) { problems.push(`dataObject "${id}" không thuộc bước tiện ích nào`); continue }
     let p
     try { p = parsePlugin(value) } catch (e) { problems.push(`${id}: ${(e as Error).message}`); continue }
     for (const [k, f] of Object.entries(p.inputs)) {
       if (kinds && Object.hasOwn(kinds, f)) problems.push(`${id}: dữ liệu "${k}" không được lấy từ trường thiết bị "${f}"`)
     }
     const topic = pluginTasks.get(task)
-    if (topic !== `plugin.${p.plugin}.v${p.major}`) { problems.push(`${id} khai báo plugin "${p.plugin}" bản ${p.major}, không khớp topic "${topic}" của bước`); continue }
+    if (topic !== `plugin.${p.plugin}.v${p.major}`) { problems.push(`${id} khai báo tiện ích "${p.plugin}" bản ${p.major}, không khớp topic "${topic}" của bước`); continue }
     const installed = plugins?.get(topic!)
     if (!installed) continue
     const m = resolveOperation(installed, p)
-    if (!m) { problems.push(`${id}: thao tác hoặc phiên bản plugin không khớp bản đã cài`); continue }
+    if (!m) { problems.push(`${id}: thao tác hoặc phiên bản tiện ích không khớp bản đã cài`); continue }
     if (installed.schema === 2) {
       for (const r of m.reads) if (!Object.hasOwn(p.inputs, r.id)) problems.push(`${id}: chưa chọn dữ liệu cho "${r.label}"`)
       for (const c of m.config) {
@@ -438,9 +438,9 @@ function readBpmn(xml: unknown, sources: SourceRegistry, templates: readonly str
         if (missing ? c.required : !valid) problems.push(`${id}: thiết lập "${c.label}" không hợp lệ`)
       }
     }
-    for (const k of Object.keys(p.config)) if (!m.config.some((c) => c.id === k)) problems.push(`${id}: plugin không có thiết lập "${k}"`)
+    for (const k of Object.keys(p.config)) if (!m.config.some((c) => c.id === k)) problems.push(`${id}: tiện ích không có thiết lập "${k}"`)
     for (const [k, v] of Object.entries(p.inputs)) {
-      if (!m.reads.some((r) => r.id === k)) problems.push(`${id}: plugin không đọc dữ liệu "${k}"`)
+      if (!m.reads.some((r) => r.id === k)) problems.push(`${id}: tiện ích không đọc dữ liệu "${k}"`)
       else if (!staffFields.has(v)) problems.push(`${id}: dữ liệu "${k}" phải lấy từ một mục của biểu mẫu người nộp hoặc biểu mẫu bước nhập`)
     }
   }
@@ -534,7 +534,7 @@ function readBpmn(xml: unknown, sources: SourceRegistry, templates: readonly str
     const r = name === null ? null : refOf(name)
     r ? unresolved({ ...r, at: 'group', element: t.getAttribute('id') }, message) : problems.push(message)
   }
-  if (objects.screeningRule !== undefined && !decisions.includes(objects.screeningRule)) problems.push('screeningRule phải là khóa của một bước DMN trong quy trình')
+  if (objects.screeningRule !== undefined && !decisions.includes(objects.screeningRule)) problems.push('screeningRule phải là mã của một bước DMN trong quy trình')
   if (objects.documentTemplate !== undefined && !templates.includes(objects.documentTemplate)) {
     unresolved({ kind: 'template', value: objects.documentTemplate, at: 'template', element: 'documentTemplate' }, `Không có mẫu văn bản "${objects.documentTemplate}"`)
   }
@@ -749,9 +749,9 @@ function readDmn(xml: unknown, { inputs, lookupNames, taken, refOf = () => null 
   for (const decision of byTag(doc, NS.dmn, 'decision')) {
     const key = decision.getAttribute('id') as string
     keys.push(key)
-    if (!DECISION_KEY.test(key)) problems.push(`Khóa DMN "${key}" không hợp lệ (chữ, số, "_" đơn; "__" dành cho hệ thống)`)
+    if (!DECISION_KEY.test(key)) problems.push(`Mã DMN "${key}" không hợp lệ (chữ, số, "_" đơn; "__" dành cho hệ thống)`)
     // Deploy appends "__<32 hex>"; Flowable stores the key in a varchar(255).
-    else if (key.length > MAX_DECISION_KEY) problems.push(`Khóa DMN "${key.slice(0, 20)}…" dài quá ${MAX_DECISION_KEY} ký tự`)
+    else if (key.length > MAX_DECISION_KEY) problems.push(`Mã DMN "${key.slice(0, 20)}…" dài quá ${MAX_DECISION_KEY} ký tự`)
     const table = kids(decision, 'decisionTable')[0]
     if (!table) { problems.push(`DMN ${key}: thiếu decisionTable`); continue }
     const names = kids(table, 'input').map((i) => textOf(kids(i, 'inputExpression')[0]))
@@ -857,7 +857,7 @@ function readDmn(xml: unknown, { inputs, lookupNames, taken, refOf = () => null 
 // startup cleanup deletes by can never belong to a real process.
 export function validateDraftDmn(xml: unknown, context: DmnContext): { keys: string[] } {
   const { keys } = validateDmn(xml, context)
-  if (!keys.length || keys.some((k) => !DRAFT_KEY.test(k))) fail(['Bảng chạy thử chỉ được mang khóa nhap_<32 hex>_dieuKien, nhap_<32 hex>_capDuyet hoặc nhap_<32 hex>_t<1-9>'])
+  if (!keys.length || keys.some((k) => !DRAFT_KEY.test(k))) fail(['Bảng chạy thử chỉ được mang mã nhap_<32 hex>_dieuKien, nhap_<32 hex>_capDuyet hoặc nhap_<32 hex>_t<1-9>'])
   return { keys }
 }
 
@@ -873,8 +873,8 @@ function checkPackage({ bpmn, dmns }: ProcessPackageInput, sources: SourceRegist
     language.push(...r.problems.filter((_, i) => !taken.has(i)))
   }
   const keys = read.flatMap((r) => r.keys)
-  if (keys.some((k) => /^nhap_/i.test(k))) language.push('Khóa DMN không được bắt đầu bằng "nhap_": tên này dành cho bản chạy thử')
-  if (new Set(keys).size !== keys.length) language.push('Khóa DMN bị trùng giữa các tệp')
+  if (keys.some((k) => /^nhap_/i.test(k))) language.push('Mã DMN không được bắt đầu bằng "nhap_": tên này dành cho bản chạy thử')
+  if (new Set(keys).size !== keys.length) language.push('Mã DMN bị trùng giữa các tệp')
   const missing = b.context.decisions.filter((k) => !keys.includes(k))
   if (missing.length) language.push(`Thiếu tệp DMN cho: ${missing.join(', ')}`)
   return { language: [...new Set(language)], references: [b, ...read].flatMap((r) => r.refs.map(({ index, ...entry }) => entry)) }
@@ -886,8 +886,8 @@ export function validatePackage({ bpmn, dmns }: ProcessPackageInput, sources: So
   if (dmns.length > 9) fail(['Tối đa 10 tệp mỗi lần tải (1 BPMN + 9 DMN)'])
   const process = validateBpmn(bpmn, sources, templates, approverOutputs(dmns), plugins)
   const keys = dmns.flatMap((xml) => validateDmn(xml, process).keys)
-  if (keys.some((k) => /^nhap_/i.test(k))) fail(['Khóa DMN không được bắt đầu bằng "nhap_": tên này dành cho bản chạy thử'])
-  if (new Set(keys).size !== keys.length) fail(['Khóa DMN bị trùng giữa các tệp'])
+  if (keys.some((k) => /^nhap_/i.test(k))) fail(['Mã DMN không được bắt đầu bằng "nhap_": tên này dành cho bản chạy thử'])
+  if (new Set(keys).size !== keys.length) fail(['Mã DMN bị trùng giữa các tệp'])
   const missing = process.decisions.filter((k) => !keys.includes(k))
   if (missing.length) fail([`Thiếu tệp DMN cho: ${missing.join(', ')}`])
   return { key: process.key, decisions: keys }

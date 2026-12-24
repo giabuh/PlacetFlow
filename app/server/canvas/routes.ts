@@ -94,8 +94,8 @@ const enc = encodeURIComponent
 const KEY_TAKEN = (w: OrgWords): string => `Tên này trùng một ${w.t('quyTrinh')} đã có`
 const isError = (f: CanvasFinding): boolean => f.severity === 'error'
 const isPlain = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
-const SHAPE = 'Bản thiết kế không đúng định dạng khung vẽ'
-const TOO_BIG = (terms: Terms): string => `${wordsFrom(terms).T('quyTrinh')} này vượt giới hạn của khung vẽ`
+const SHAPE = 'Bản nháp không đúng định dạng, hãy tải lại trang'
+const TOO_BIG = (terms: Terms): string => `${wordsFrom(terms).T('quyTrinh')} này quá lớn để soạn ở đây, hãy bớt bước hoặc quy tắc`
 const BAD_RUN = 'Lựa chọn không hợp lệ'
 const BAD_SPEC = 'Bản đặc tả không đọc được'
 const BAD_CRITERIA = 'Gợi ý tiêu chí không hợp lệ'
@@ -222,7 +222,7 @@ export function canvasRoutes(
     if (org) findings.push(...orgFindings(graph, org, labelCtx({ sources, roleList, terms })))
     if (isSystemProcess(key)) findings.push({ severity: 'error', code: 'system-key', message: `Tên này dành cho ${wordsFrom(terms).t('quyTrinh')} của hệ thống: hãy đặt tên khác` })
     // A key not derived from the name (imported, or an existing process) can exceed what Flowable keeps in a definition id.
-    if (key.length > MAX_PROCESS_KEY) findings.push({ severity: 'error', code: 'key-too-long', message: `Khóa quy trình "${key.slice(0, 20)}…" dài quá ${MAX_PROCESS_KEY} ký tự (dài hơn thì Flowable mất khóa trong mã định nghĩa). Hãy lưu thành quy trình mới với khóa ngắn hơn` })
+    if (key.length > MAX_PROCESS_KEY) findings.push({ severity: 'error', code: 'key-too-long', message: `Mã quy trình "${key.slice(0, 20)}…" dài quá ${MAX_PROCESS_KEY} ký tự. Hãy lưu thành quy trình mới với mã ngắn hơn` })
     if (graph.process.congKhai) {
       const other = await app.dichVu.byMa(graph.process.congKhai.ma)
       if (other && other.key !== key) findings.push({ severity: 'error', code: 'cong-khai-ma-trung', message: `Mã dịch vụ "${other.ma}" đang được quy trình "${other.ten}" dùng` })
@@ -271,7 +271,7 @@ export function canvasRoutes(
     const { graph, diagram } = packageToGraph({ bpmn: serializeXml(doc), dmns }, { sources, templates, plugins: await loadPlugins(req) })
     graph.process.keySource = 'deployed'
     if (missing.length) {
-      graph.viewOnly = { reasons: [...missing.map((k) => `Không đọc được bảng quyết định "${k.replace(PIN, '')}" trên nền tảng`), ...(graph.viewOnly?.reasons ?? [])] }
+      graph.viewOnly = { reasons: [...missing.map((k) => `Không đọc được bảng quy tắc "${k.replace(PIN, '')}"`), ...(graph.viewOnly?.reasons ?? [])] }
     }
     const shape = checkGraphShape(graph)
     if (!shape.ok) throw refusal(400, TOO_BIG(terms), shape.findings)

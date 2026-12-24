@@ -102,7 +102,7 @@ function undefinedVar(f: CanvasFinding, g: CanvasGraph, ctx: CanvasCheckCtx | un
   const reasons = reasonsOf(g)
   const node = g.nodes.find((n) => n.id === f.node)
   if (reasons && node?.kind === 'screening' && f.var === reasons.key) {
-    return { label: 'Chèn bảng quy tắc trước Sàng lọc', ops: insertOps(g, used, lastEdge, [newBlock(g, used, 'rule', { x: 0, y: 0 }, { table: reasons.key })]) }
+    return { label: 'Thêm bước quy tắc trước bước nhận xét', ops: insertOps(g, used, lastEdge, [newBlock(g, used, 'rule', { x: 0, y: 0 }, { table: reasons.key })]) }
   }
   return null
 }
@@ -197,7 +197,7 @@ function groupMayBeEmpty(f: CanvasFinding, g: CanvasGraph, ctx: CanvasCheckCtx |
   if (a.timer) a2.timer = { id: partId(a2.id, 'Timer', used), duration: a.timer.duration, edge: null }
   const into = g.edges.filter((e) => e.target === a.id)
   return {
-    label: 'Không tìm thấy → chuyển cho nhóm cố định',
+    label: 'Không tìm thấy thì giao cho một nhóm khác',
     ops: [
       { op: 'addNode', node: branch }, { op: 'addNode', node: a2 },
       ...into.flatMap((e): CanvasFixOp[] => [{ op: 'removeEdge', id: e.id }, addEdge(e.id, e.source, e.port, branch.id, e.label)]),
@@ -230,7 +230,7 @@ function notFoundUnhandled(f: CanvasFinding, g: CanvasGraph, ctx: CanvasCheckCtx
   const reason = `"Không tìm thấy dữ liệu ${nhan}"`
   // Cells read as the reader stores them: `== false`, as handlesNotFound and the bundled tables have it.
   t.rows.push({ id: nextId(new Set(t.rows.map((r) => r.id)), 'r'), cells: t.inputs.map((_, i) => (i === col ? '== false' : '-')), out: t.outputs.map((_, i) => (i ? '""' : reason)), note: '' })
-  return { label: 'Thêm quy tắc: không tìm thấy → báo lý do', ops: [{ op: 'setTable', key: t.key, path: '', value: t }] }
+  return { label: 'Thêm quy tắc báo khi không tìm thấy', ops: [{ op: 'setTable', key: t.key, path: '', value: t }] }
 }
 
 // The "Còn lại" row a value table needs so every case gets an output.

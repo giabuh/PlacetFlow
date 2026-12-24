@@ -6,7 +6,7 @@ Cổng tài liệu web: **[https://giabuh.github.io/PlacetFlow/](https://giabuh.
 ```mermaid
 flowchart LR
   U["Bạn là ai?"] --> J["Giám khảo OLP<br/>Chấm thi · Bài toán · Demo"]
-  U --> E["Người dùng<br/>Hướng dẫn theo vai trò"]
+  U --> E["Người dùng<br/>Hướng dẫn theo việc cần làm"]
   U --> O["Quản trị & Triển khai<br/>Cài sạch · .env · Vận hành"]
   U --> D["Lập trình viên<br/>Kiến trúc · API · Plugin · 15 ADR"]
 ```
@@ -24,7 +24,7 @@ flowchart LR
 
 | Tài liệu | Nội dung |
 |---|---|
-| [Hướng dẫn sử dụng](USER_GUIDE.md) | Dùng ứng dụng, việc hằng ngày của từng vai trò, ai thấy màn hình nào; [tạo và quản lý ứng dụng](USER_GUIDE.md#tạo-và-quản-lý-ứng-dụng) |
+| [Hướng dẫn sử dụng](USER_GUIDE.md) | Theo việc cần làm: gửi, duyệt, theo dõi, cấp và thu hồi văn bản, sổ dữ liệu; [tạo và quản lý quy trình](USER_GUIDE.md#tạo-và-quản-lý-quy-trình) |
 
 ## Quản trị và triển khai
 
@@ -32,8 +32,8 @@ flowchart LR
 |---|---|
 | [Dùng cho tổ chức khác](guides/DEPLOY_FOR_ORGANIZATION.md) | Triển khai sạch, không dữ liệu mẫu |
 | [Cấu hình](guides/CONFIGURATION.md) | Tệp cấu hình, tên và từ ngữ, vai trò, nạp dữ liệu; mẫu [`.env.example`](../.env.example) |
-| [Thêm quy trình](guides/ADD_A_PROCESS.md) | Khung vẽ, tệp BPMN và bảng luật DMN |
-| [Viết một plugin](guides/VIET_PLUGIN.md) | Khối mới cho khung vẽ chạy ngoài lõi; hợp đồng API ở [`schema/plugin-api.openapi.yaml`](schema/plugin-api.openapi.yaml) |
+| [Thêm quy trình](guides/ADD_A_PROCESS.md) | Trình soạn quy trình, tệp BPMN và bảng quy tắc DMN |
+| [Viết một plugin](guides/VIET_PLUGIN.md) | Khối mới cho trình soạn quy trình chạy ngoài lõi; hợp đồng API ở [`schema/plugin-api.openapi.yaml`](schema/plugin-api.openapi.yaml) |
 | [Đăng nhập Google](guides/SSO_GOOGLE.md) | SSO bằng Google Workspace |
 | [Nâng cấp](guides/UPGRADING.md) | Máy đã cài bản cũ |
 | [Vận hành](guides/VAN_HANH.md) | Nâng phiên bản, khởi động lại Keycloak, xoay secret plugin, khôi phục |

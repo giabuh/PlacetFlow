@@ -28,7 +28,7 @@ app.get('/public/to-chuc', { config: { rateLimit: { max: 30, timeWindow: '1 minu
 
 // The whole organization's name and words: not for a process administrator (spec §4.6).
 app.put('/api/admin/config', async (req): Promise<ConfigResponse> => {
-  if (!req.user.roles.includes(CONFIG_ROLE)) throw new HttpError(403, 'Bạn không có quyền đổi cài đặt của tổ chức')
+  if (!req.user.roles.includes(CONFIG_ROLE)) throw new HttpError(403, 'Bạn không có quyền đổi thông tin của tổ chức')
   const fields = validateConfig(req.body, ORG_NAME)
   const [row] = await gw<OrgConfigRow[]>(await bffToken(), '/data/cau_hinh?on_conflict=id', {
     method: 'POST',

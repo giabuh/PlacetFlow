@@ -706,7 +706,7 @@ export function generateScenarios(graph: CanvasGraph, inputs: TryInputs, { maxCo
       const n = byId.get(s.node)!
       const nth = (visit.get(n.id) ?? 0) + 1
       visit.set(n.id, nth)
-      if (s.port === 'timer' && !events.includes(`${lower(nameOf(n))} hết giờ`)) events.push(`${lower(nameOf(n))} hết giờ`)
+      if (s.port === 'timer' && !events.includes(`quá hạn ở ${lower(nameOf(n))}`)) events.push(`quá hạn ở ${lower(nameOf(n))}`)
       if (n.kind === 'issue' && s.port === 'failed') {
         const ev = issueLoop ? `${nameOf(n)} lỗi → quay lại duyệt` : `${lower(nameOf(n))} lỗi`
         if (!events.includes(ev)) events.push(ev)

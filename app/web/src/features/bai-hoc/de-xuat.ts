@@ -20,7 +20,7 @@ const KIEU: Record<string, string> = { string: 'chữ', long: 'số', file: 't�
 
 // What the change does, in one sentence.
 export function deXuatChu(d: DeXuatChuInput): string {
-  if (d.loai === 'luat') return `Thêm dòng luật: ${d.luat.category.label} từ ${d.luat.amount.min.toLocaleString('vi-VN')} đ thì nêu "${d.luat.text}".`
+  if (d.loai === 'luat') return `Thêm quy tắc: ${d.luat.category.label} từ ${d.luat.amount.min.toLocaleString('vi-VN')} đ thì nêu "${d.luat.text}".`
   if (d.loai === 'sua_muc') {
     const parts = [d.batBuoc && 'bắt buộc điền', d.goiY && `gợi ý "${d.goiY}"`].filter(Boolean)
     return `Mục "${d.ten}": ${parts.join(', ')}.`

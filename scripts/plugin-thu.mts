@@ -54,7 +54,7 @@ const server = createServer(async (req, res) => {
     return send(res, 200, { jobs: [job] })
   }
   const m = url.pathname.match(/^\/api\/plugin\/jobs\/([^/]+)\/(complete|fail)$/)
-  if (!m || decodeURIComponent(m[1]) !== job.jobId) return send(res, 403, { message: 'Việc này không thuộc plugin' })
+  if (!m || decodeURIComponent(m[1]) !== job.jobId) return send(res, 403, { message: 'Việc này không thuộc tiện ích' })
   let body: { message?: string } & Record<string, unknown>
   try { body = JSON.parse(raw) as { message?: string } & Record<string, unknown> } catch { return send(res, 400, { message: 'JSON sai' }) }
   if (m[2] === 'fail') { send(res, 200, { ok: true }); return end(1, `Plugin báo lỗi: ${body?.message}`) }

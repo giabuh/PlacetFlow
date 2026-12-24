@@ -273,7 +273,7 @@ app.get('/api/hop-den/cho', async (req: FastifyRequest): Promise<HopDenChoRespon
   const roles = req.user.roles ?? []
   const seesAll = roles.includes('ban-giam-doc') || roles.includes(SYSTEM_ADMIN)
   const isProcAdmin = roles.includes('quan-tri-quy-trinh')
-  if (!seesAll && !isProcAdmin) throw new HttpError(403, 'Chỉ ban giám đốc, quản trị quy trình hoặc quản trị hệ thống được xem hàng chờ niêm phong')
+  if (!seesAll && !isProcAdmin) throw new HttpError(403, 'Chỉ ban giám đốc, quản trị quy trình hoặc quản trị hệ thống được xem các quyết định đang chờ ghi vào nhật ký')
   const [all, meta]: [HopDenPendingItem[], HopDenStatus] = hopDenOutbox
     ? await Promise.all([hopDenOutbox.listPending(), hopDenOutbox.status()])
     : [[], { pending: 0, reconciling: 0, total: 0, oldestAt: null, oldestAgeMs: null, lastRecoveredAt: null }]

@@ -64,7 +64,7 @@ try {
     await page.getByText(/chỉ dùng cho máy trong mạng nội bộ/).waitFor()
     await page.getByLabel('Địa chỉ PlacetFlow của bạn').fill('placetflow.congty.vn')
     await page.keyboard.press('Enter')
-    assert.equal(await page.getByRole('link', { name: 'Mở trang cài gói' }).getAttribute('href'), 'https://placetflow.congty.vn/#/cai-dat?tab=pack')
+    assert.equal(await page.getByRole('link', { name: 'Mở Thiết lập từ tệp' }).getAttribute('href'), 'https://placetflow.congty.vn/#/cai-dat?tab=pack')
     await button('Chi tiết các bước tự động').waitFor()
     await page.getByRole('tab', { name: 'Đơn xin nghỉ phép' }).click()
     await shot('pack')

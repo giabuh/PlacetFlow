@@ -57,7 +57,7 @@ export function readApp(input: unknown): AppDraft {
   const draft = input as AppDraft | null
   if (draft?.kind !== 'app') throw new HttpError(400, 'Bản nháp không đúng loại ứng dụng.')
   const shape = checkGraphShape(draft.graph)
-  if (!shape.ok) throw new HttpError(400, shape.findings[0]?.message ?? 'Luồng không hợp lệ.')
+  if (!shape.ok) throw new HttpError(400, shape.findings[0]?.message ?? 'Các bước còn chỗ chưa đúng, hãy mở mục Các bước để sửa.')
   const { graph, slug, version } = draft
   if (typeof slug !== 'string' || slug.length > 40 || typeof version !== 'string' || version.length > 24) throw new HttpError(400, 'Kiểm tra mã và phiên bản gói.')
   return { kind: 'app', slug, version, graph: { ...graph, process: { ...graph.process, workspace: graph.process.workspace ?? defaultWorkspace() } } }

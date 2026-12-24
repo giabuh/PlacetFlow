@@ -98,7 +98,7 @@ test('danh_muc_plugin with id shows permissions of that plugin only', async () =
 test('danh_muc_plugin: 25 plugins end with "… còn 5", 403 is plain, a failing catalogue keeps the list', async () => {
   const many = Array.from({ length: 25 }, (_, i) => plugin(i))
   const r = await by.danh_muc_plugin.run({}, ctx({ '/api/admin/plugins': many, '/api/admin/plugins/catalog': 500 }))
-  assert.ok(r.text.includes('… còn 5') && r.text.includes('Không đọc được danh mục plugin.'))
+  assert.ok(r.text.includes('… còn 5') && r.text.includes('Không đọc được danh mục tiện ích.'))
   assert.equal((await by.danh_muc_plugin.run({}, ctx({ '/api/admin/plugins': 403 }))).text, 'Bạn không có quyền với việc này.')
   assert.equal((await by.danh_muc_plugin.run({}, ctx({ '/api/admin/plugins': 500 }))).isError, true)
 })

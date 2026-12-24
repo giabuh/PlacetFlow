@@ -54,13 +54,13 @@ test('choice-gone: a branch on an enum field or an output, and a table condition
   }
   const enumField = (g: CanvasGraph) => (node(g, 'start') as StartNode).props.fields.push({ id: 'loai', name: 'Loại', type: 'enum', required: true, values: [{ id: 'a', name: 'A' }] })
   const [f] = find(graph([GROUP], undefined, (g) => { enumField(g); branch('loai', 'b')(g) }), 'choice-gone')
-  assert.equal(f.message, 'Bước "Rẽ" đang chọn một giá trị đã bị xoá khỏi "Loại".')
+  assert.equal(f.message, 'Bước "Rẽ" đang chọn một giá trị đã bị xoá khỏi "Loại": hãy chọn lại')
   no(graph([GROUP], undefined, (g) => { enumField(g); branch('loai', 'a')(g) }), 'choice-gone')
   assert.equal(find(graph([GROUP], undefined, branch('capDuyet', 'truong-phong')), 'choice-gone').length, 1)
   no(graph([GROUP], undefined, branch('capDuyet', 'ban-giam-doc')), 'choice-gone')
   // a rule table comparing the output with a value no longer in the list
   const cond = (value: string) => (g: CanvasGraph) => g.tables.find((t) => t.key === 'mauThu_dieuKien')!.inputs.push({ var: 'capDuyet', type: 'string', label: '' }) && g.tables.find((t) => t.key === 'mauThu_dieuKien')!.rows.forEach((r) => r.cells.push(`== "${value}"`))
-  assert.match(find(graph([GROUP], undefined, cond('zz')), 'choice-gone')[0].message, /^Quy tắc 1 của bảng ".*" so với một lựa chọn đã bị xoá khỏi "Cấp duyệt"\.$/)
+  assert.match(find(graph([GROUP], undefined, cond('zz')), 'choice-gone')[0].message, /^Quy tắc 1 của bảng ".*" so với một lựa chọn đã bị xoá khỏi "Cấp duyệt": hãy chọn lại$/)
   no(graph([GROUP], undefined, cond('ban-giam-doc')), 'choice-gone')
 })
 

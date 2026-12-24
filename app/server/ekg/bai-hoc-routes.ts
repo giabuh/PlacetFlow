@@ -36,9 +36,9 @@ import type {
 
 const enc = encodeURIComponent
 const BAD = 'Thiếu hoặc sai thông tin'
-const NO_LESSON = 'Không tìm thấy bài học này'
-const NO_RULE = 'Phiên bản đang chạy chưa có luật này'
-const DOWN = 'Chưa đọc được bài học, hãy thử lại sau'
+const NO_LESSON = 'Không tìm thấy lý do này'
+const NO_RULE = 'Bản đang dùng chưa có quy tắc này'
+const DOWN = 'Chưa đọc được lý do hay bị trả lại, hãy thử lại sau'
 const HO_SO_MAX = 50
 const isText = (v: unknown, max: number): v is string => typeof v === 'string' && v.length > 0 && v.length <= max
 

@@ -31,7 +31,7 @@ onMounted(load)
 
     <UiPanel title="Ba mức tin cậy trong PlacetFlow">
       <ul class="flex flex-col gap-1.5">
-        <li><b>Chính thức</b>: do nhóm PlacetFlow phát hành.</li>
+        <li><b>Chính thức</b>: do nhóm PlacetFlow làm.</li>
         <li><b>Đã kiểm</b>: nhóm PlacetFlow đã đọc mã nguồn.</li>
         <li><b>Cộng đồng</b>: mọi tiện ích của kho này.</li>
       </ul>

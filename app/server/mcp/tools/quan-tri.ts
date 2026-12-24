@@ -20,12 +20,12 @@ const need = (what: string): ToolResult => ({ text: `Hãy cho biết ${what}.` }
 const WEB = 'xem đủ trên web'
 
 const banDo: McpTool<{ muc?: string; viec?: string }> = {
-  name: 'ban_do_lien_thong', title: 'Bản đồ liên thông dữ liệu', kind: 'read', for: 'anyone', // a task holder reads one proposal (viec); the routes decide the rest
+  name: 'ban_do_lien_thong', title: 'Dữ liệu của các phòng', kind: 'read', for: 'anyone', // a task holder reads one proposal (viec); the routes decide the rest
   routes: [['GET', '/api/lien-thong/ban-do'], ['GET', '/api/lien-thong/phieu'], ['GET', '/api/lien-thong/cua-toi'], ['GET', '/api/admin/lien-thong/nguon'], ['GET', '/api/tasks/:id/lien-thong']],
   input: { type: 'object', properties: {
     muc: { type: 'string', enum: ['ban-do', 'phieu', 'cua-toi', 'nguon'], description: 'ban-do: nguồn và dữ liệu lệch; phieu: phiếu thay đổi dữ liệu; cua-toi: tệp bạn phụ trách; nguon: nguồn đã đăng ký (quản trị hệ thống)' },
-    viec: { type: 'string', description: 'Mã việc xác nhận liên thông: giải thích đề xuất đang chờ bạn (quyết định làm trên web)' } }, additionalProperties: false },
-  description: 'Bản đồ liên thông dữ liệu giữa các phòng ban: nguồn dữ liệu, dữ liệu lệch đang mở, phiếu thay đổi; truyền viec để xem một đề xuất xác nhận. Giá trị liên hệ được che.',
+    viec: { type: 'string', description: 'Mã việc xác nhận dữ liệu: giải thích đề xuất đang chờ bạn (quyết định làm trên web)' } }, additionalProperties: false },
+  description: 'Dữ liệu các phòng ban đưa vào và chỗ chưa khớp: nguồn dữ liệu, dữ liệu lệch đang mở, phiếu thay đổi; truyền viec để xem một đề xuất xác nhận. Giá trị liên hệ được che.',
   async run({ muc = 'ban-do', viec } = {}, c) {
     if (viec) {
       const log = { cau: `ban_do_lien_thong viec ${idOf(viec)}` }
@@ -48,7 +48,7 @@ const banDo: McpTool<{ muc?: string; viec?: string }> = {
     if (!path) return need('mục cần xem: ban-do, phieu, cua-toi hoặc nguon')
     const log: ToolLog = { cau: `ban_do_lien_thong ${muc}` }
     const r = await c.get(path)
-    if (r.status !== 200) return { ...fail(r, 'bản đồ liên thông'), log }
+    if (r.status !== 200) return { ...fail(r, 'dữ liệu của các phòng'), log }
     const b = r.body ?? {}
     let text: string
     if (muc === 'ban-do') {
@@ -83,7 +83,7 @@ const quyChe: McpTool<{ loai: string; ma?: string; phienBan?: number; tu?: numbe
   name: 'quy_che', title: 'Quy chế nội bộ', kind: 'read', for: [AUD.BGD, AUD.QTQT],
   routes: [['GET', '/api/quy-che'], ['GET', '/api/quy-che/:ma'], ['GET', '/api/quy-che/:ma/so-sanh'], ['GET', '/api/quy-che/:ma/mo-phong'], ['POST', '/api/quy-che/:ma/mo-phong']],
   input: { type: 'object', properties: {
-    loai: { type: 'string', enum: ['ds', 'chi-tiet', 'so-sanh', 'mo-phong'], description: 'ds: danh sách quy chế; chi-tiet: các điều và quy trình nối với chúng; so-sanh: khác biệt giữa hai phiên bản; mo-phong: chạy lại bảng luật với ngưỡng khác' },
+    loai: { type: 'string', enum: ['ds', 'chi-tiet', 'so-sanh', 'mo-phong'], description: 'ds: danh sách quy chế; chi-tiet: các điều và quy trình nối với chúng; so-sanh: khác biệt giữa hai phiên bản; mo-phong: chạy lại bảng quy tắc với ngưỡng khác' },
     ma: { type: 'string', description: 'Mã quy chế (từ loai = ds)' },
     phienBan: { type: 'integer', minimum: 1, description: 'Phiên bản (chi-tiet)' },
     tu: { type: 'integer', minimum: 1, description: 'Phiên bản cũ để so sánh (so-sanh)' },
@@ -119,7 +119,7 @@ const quyChe: McpTool<{ loai: string; ma?: string; phienBan?: number; tu?: numbe
       const d = (r.body.dieu ?? []).filter((x) => x.status !== 'giu')
       log.ket = String(d.length)
       const label: Record<string, string> = { them: 'thêm', doi: 'đổi', bo: 'bỏ' }
-      return { text: `Từ phiên bản ${r.body.tu} đến ${r.body.den}: ${d.length} điều khác\n` + rows(d, (x) => `- ${x.ref} · ${label[x.status] ?? x.status} · ${typed(x.tieuDe, 120)}${(x.anhHuong ?? []).length ? ' · ảnh hưởng: ' + x.anhHuong!.map((a) => `${a.key} (${a.dangChay} hồ sơ đang chạy)`).join(', ') : ''}`), log }
+      return { text: `Từ phiên bản ${r.body.tu} đến ${r.body.den}: ${d.length} điều khác\n` + rows(d, (x) => `- ${x.ref} · ${label[x.status] ?? x.status} · ${typed(x.tieuDe, 120)}${(x.anhHuong ?? []).length ? ' · ảnh hưởng: ' + x.anhHuong!.map((a) => `${a.key} (${a.dangChay} hồ sơ đang xử lý)`).join(', ') : ''}`), log }
     }
     // The simulation runs the deployed table on last year's data and writes nothing.
     if (!ref) return need('mã điều cần mô phỏng')
@@ -150,7 +150,7 @@ const quyTrinhQuanTri: McpTool<{ loai: string; key?: string; tu?: number; den?: 
   routes: [['GET', '/api/admin/processes'], ['GET', '/api/admin/processes/:key/deadletters'], ['GET', '/api/thay-doi'], ['GET', '/api/thay-doi/:key'], ['GET', '/api/thay-doi/:key/duong-di']],
   input: { type: 'object', properties: {
     loai: { type: 'string', enum: ['ds', 'viec-ket', 'thay-doi', 'duong-di'], description: 'ds: quy trình bạn quản lý; viec-ket: việc tự động bị kẹt; thay-doi: tác động khi đổi phiên bản; duong-di: đường đi thực tế của hồ sơ' },
-    key: { type: 'string', description: 'Khóa quy trình' },
+    key: { type: 'string', description: 'Mã quy trình' },
     tu: { type: 'integer', minimum: 1 }, den: { type: 'integer', minimum: 1 }, phienBan: { type: 'integer', minimum: 1 } },
     required: ['loai'], additionalProperties: false },
   description: 'Quản trị quy trình: danh sách quy trình, việc tự động bị kẹt (chỉ bước và số lượng), tác động khi đổi giữa hai phiên bản, và đường đi thực tế của hồ sơ.',
@@ -161,17 +161,17 @@ const quyTrinhQuanTri: McpTool<{ loai: string; key?: string; tu?: number; den?: 
       const r = await c.get<AdminProcessRow[]>('/api/admin/processes')
       if (r.status !== 200 || !Array.isArray(r.body)) return { ...fail(r, 'danh sách quy trình'), log }
       log.ket = String(r.body.length)
-      return { text: r.body.length ? `Quy trình bạn quản lý: ${r.body.length}\n` + rows(r.body, (p) => `- ${p.key} · ${typed(p.name)} · phiên bản ${p.version} · đang chạy ${p.running ?? 0} · nhóm quản lý: ${(p.managers ?? []).join(', ')}`) : 'Bạn chưa quản lý quy trình nào.', log }
+      return { text: r.body.length ? `Quy trình bạn quản lý: ${r.body.length}\n` + rows(r.body, (p) => `- ${p.key} · ${typed(p.name)} · phiên bản ${p.version} · đang xử lý ${p.running ?? 0} · nhóm quản lý: ${(p.managers ?? []).join(', ')}`) : 'Bạn chưa quản lý quy trình nào.', log }
     }
     if (loai === 'thay-doi' && !k) {
       const r = await c.get<ThayDoiListReply>('/api/thay-doi')
       if (r.status !== 200) return { ...fail(r, 'danh sách thay đổi'), log }
       const ps = r.body?.processes ?? []
       log.ket = String(ps.length)
-      return { text: ps.length ? `Quy trình có thể so sánh: ${ps.length}\n` + rows(ps, (p) => `- ${p.key} · ${typed(p.name)} · phiên bản ${p.phienBan}, bản cũ: ${(p.phienBanCu ?? []).join(', ') || 'không'} · đang chạy ${p.dangChay}`) : 'Không có quy trình nào để so sánh.', log }
+      return { text: ps.length ? `Quy trình có thể so sánh: ${ps.length}\n` + rows(ps, (p) => `- ${p.key} · ${typed(p.name)} · phiên bản ${p.phienBan}, bản cũ: ${(p.phienBanCu ?? []).join(', ') || 'không'} · đang xử lý ${p.dangChay}`) : 'Không có quy trình nào để so sánh.', log }
     }
     if (!['viec-ket', 'thay-doi', 'duong-di'].includes(loai)) return need('loại cần xem: ds, viec-ket, thay-doi hoặc duong-di')
-    if (!k) return need('khóa quy trình (xem loai = ds)')
+    if (!k) return need('mã quy trình (xem loai = ds)')
     if (loai === 'viec-ket') {
       const r = await c.get<DeadletterJob[]>(`/api/admin/processes/${k}/deadletters`)
       if (r.status !== 200 || !Array.isArray(r.body)) return { ...fail(r, 'việc bị kẹt'), log }
@@ -191,9 +191,9 @@ const quyTrinhQuanTri: McpTool<{ loai: string; key?: string; tu?: number; den?: 
       const st: Record<string, string> = { them: 'thêm', bo: 'bỏ', doi: 'đổi', giu: 'giữ' }
       const changed = (d.buoc ?? []).filter((b) => b.trangThai !== 'giu')
       log.ket = String(changed.length)
-      return { text: [`${typed(d.name)}: phiên bản ${d.truoc?.phienBan ?? '?'} → ${d.sau?.phienBan ?? '?'} · đang chạy ${(d.dangChay as { tong?: number } | null)?.tong ?? d.dangChay ?? 0}${d.limited ? ' (chưa đếm hết)' : ''}`,
+      return { text: [`${typed(d.name)}: phiên bản ${d.truoc?.phienBan ?? '?'} → ${d.sau?.phienBan ?? '?'} · đang xử lý ${(d.dangChay as { tong?: number } | null)?.tong ?? d.dangChay ?? 0}${d.limited ? ' (chưa đếm hết)' : ''}`,
         changed.length ? 'Bước thay đổi:\n' + rows(changed, (b) => `- ${typed(b.ten, 80)} · ${st[b.trangThai] ?? b.trangThai} · đang chờ ${b.dangCho ?? 0}`) : 'Các bước không đổi.',
-        (d.luat ?? []).length ? `Luật đổi: ${d.luat!.length}` : '', (d.quyChe ?? []).length ? `Điều quy chế bị ảnh hưởng: ${d.quyChe!.length}` : ''].filter(Boolean).join('\n\n'), log }
+        (d.luat ?? []).length ? `Quy tắc đổi: ${d.luat!.length}` : '', (d.quyChe ?? []).length ? `Điều quy chế bị ảnh hưởng: ${d.quyChe!.length}` : ''].filter(Boolean).join('\n\n'), log }
     }
     const r = await c.get<ThayDoiDuongDiReply>(`/api/thay-doi/${k}/duong-di${phienBan ? `?phienBan=${enc(phienBan)}` : ''}`)
     if (r.status !== 200) return { ...fail(r, 'đường đi của hồ sơ'), log }
@@ -207,7 +207,7 @@ const quyTrinhQuanTri: McpTool<{ loai: string; key?: string; tu?: number; den?: 
 }
 
 const KIND_LABEL: Record<string, string> = { start: 'bắt đầu', lookup: 'tra cứu dữ liệu', rule: 'bảng quy tắc', branch: 'chia trường hợp', approval: 'duyệt', approvalTask: 'duyệt', staff: 'cán bộ bổ sung dữ liệu', revise: 'người gửi bổ sung',
-  screening: 'sàng lọc tự động', issue: 'cấp văn bản', issueTask: 'cấp văn bản', write: 'ghi dữ liệu', plugin: 'tiện ích', end: 'kết thúc' }
+  screening: 'nhận xét trước khi duyệt', issue: 'cấp văn bản', issueTask: 'cấp văn bản', write: 'ghi dữ liệu', plugin: 'tiện ích', end: 'kết thúc' }
 
 type OutlineNodeProps = {
   groups?: string[] | null
@@ -257,8 +257,8 @@ function outline(g: CanvasGraph): string[] {
 const moTaQuyTrinh: McpTool<{ key?: string; mau?: string }> = {
   name: 'mo_ta_quy_trinh', title: 'Mô tả quy trình', kind: 'read', for: [AUD.QTQT],
   routes: [['GET', '/api/admin/canvas/process/:key'], ['GET', '/api/admin/canvas/templates'], ['GET', '/api/admin/canvas/templates/:id']],
-  input: { type: 'object', properties: { key: { type: 'string', description: 'Khóa quy trình đã đưa vào sử dụng' }, mau: { type: 'string', description: 'Mã mẫu quy trình (từ danh sách mẫu)' } }, additionalProperties: false },
-  description: 'Mô tả bằng lời một quy trình đã đưa vào sử dụng (key) hoặc một mẫu (mau): các bước theo thứ tự, ai duyệt, quy tắc, tra cứu và ghi dữ liệu. Không đưa ra đồ thị thô; để trống để xem danh sách mẫu.',
+  input: { type: 'object', properties: { key: { type: 'string', description: 'Mã quy trình đã đưa vào sử dụng' }, mau: { type: 'string', description: 'Mã mẫu quy trình (từ danh sách mẫu)' } }, additionalProperties: false },
+  description: 'Mô tả bằng lời một quy trình đã đưa vào sử dụng (key) hoặc một mẫu (mau): các bước theo thứ tự, ai duyệt, quy tắc, tra cứu và ghi dữ liệu. Không đưa ra dữ liệu gốc của sơ đồ; để trống để xem danh sách mẫu.',
   async run({ key, mau } = {}, c) {
     const log: ToolLog = { cau: `mo_ta_quy_trinh ${idOf(key ?? mau)}` }
     if (!key && !mau) {
@@ -273,7 +273,7 @@ const moTaQuyTrinh: McpTool<{ key?: string; mau?: string }> = {
     const p = g.process ?? {}
     const steps = outline(g)
     log.ket = String(steps.length)
-    return { text: [`${typed(p.name || p.key)} (${p.key ?? ''})${key ? ` · phiên bản ${r.body.version ?? '?'}, đang chạy ${r.body.running ?? 0}` : ' · mẫu'}`,
+    return { text: [`${typed(p.name || p.key)} (${p.key ?? ''})${key ? ` · phiên bản ${r.body.version ?? '?'}, đang xử lý ${r.body.running ?? 0}` : ' · mẫu'}`,
       p.description ? typed(p.description, 300) : '', (p.managers ?? []).length ? `Nhóm quản lý: ${p.managers.join(', ')}` : '', (p.starters ?? []).length ? `Người được gửi: ${p.starters!.join(', ')}` : '',
       (g.lookups ?? []).length ? `Tra cứu dữ liệu: ${g.lookups.map((l) => l.view ?? l.name).join(', ')}` : '', 'Các bước:\n' + rows(steps, (s) => s)].filter(Boolean).join('\n\n'), log }
   },

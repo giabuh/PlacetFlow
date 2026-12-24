@@ -64,7 +64,7 @@ The AI prepares, people decide: the assistant never submits, approves or changes
 ## For the Judges
 
 1. **Open the live instance:** <https://placetflow.hutech.online:8443>. Test accounts and the password are sent with the contest submission email.
-2. **Take the 5-minute tour:** an employee submits a procurement request → the department head reads the assistant's suggestions and *Impact if approved*, then decides → the director opens the *Decision Log* and scans the QR code on an issued document. Step by step in the [quick tour](docs/DEMO_SCRIPT.md) (Vietnamese).
+2. **Take the 5-minute tour:** an employee submits a procurement request → the department head reads what to look at before deciding, then decides → the director opens the *Decision Log* and scans the QR code on an issued document. Step by step in the [quick tour](docs/DEMO_SCRIPT.md) (Vietnamese).
 3. **Self-host with Docker:** see [Quick Start](#quick-start).
 4. **Check against the official rubric:** [Judging Guide](docs/guides/JUDGING_GUIDE.md) · AI measurements in [docs/AI_EVALUATION.md](docs/AI_EVALUATION.md) · what is not done yet in [Known Limitations](#known-limitations).
 
@@ -76,22 +76,22 @@ The AI prepares, people decide: the assistant never submits, approves or changes
 |---|---|---|
 | `nv.mkt` | Marketing staff (submits requests) | `placet@123` |
 | `tp.mkt` | Marketing department head (approves, sees Approval Impact) | `placet@123` |
-| `giamdoc` | Executive Director (opens the Decision Black Box, prints the evidence sheet) | `placet@123` |
+| `giamdoc` | Executive Director (opens the Decision Log, prints the evidence sheet) | `placet@123` |
 
 
 <p align="center">
-  <img src="docs/design/anh-duyet-ho-so.png" alt="Department head reviewing a procurement request with the assistant's suggestions and the budget impact panel"/>
+  <img src="docs/design/anh-duyet-ho-so.png" alt="Department head reviewing a request: the points to look at come first, then the content and three decision buttons"/>
   <br/>
-  <sub>A department head opens a request: the assistant's suggestions on top, budget impact on the right</sub>
+  <sub>A department head opens a request: what to look at before deciding, each point with its evidence</sub>
 </p>
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/design/anh-tong-quan.png" alt="Executive overview"/><br/><sub>Executive overview: 30-day metrics with clickable source drill-down</sub></td>
-    <td width="50%"><img src="docs/design/anh-khung-ve.png" alt="No-code process canvas"/><br/><sub>No-code canvas: plain-language description to testable BPMN/DMN</sub></td>
+    <td width="50%"><img src="docs/design/anh-tong-quan.png" alt="Executive overview"/><br/><sub>Overview: what needs attention first, then the figures, each with its source</sub></td>
+    <td width="50%"><img src="docs/design/anh-khung-ve.png" alt="Process editor"/><br/><sub>No-code process editor: read in plain sentences, tested before use, stored as BPMN/DMN</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/design/anh-phieu-mua-hang.png" alt="Cross-department sync"/><br/><sub>Two-way data federation: signed change tickets across departments</sub></td>
+    <td width="50%"><img src="docs/design/anh-phieu-mua-hang.png" alt="Cross-department sync"/><br/><sub>Department data: when two departments disagree, the owner decides</sub></td>
     <td width="50%"><img src="docs/design/anh-tro-ly.png" alt="Permission-aware AI assistant"/><br/><sub>AI assistant: scoped by Row-Level Security with verified source citations</sub></td>
   </tr>
 </table>
@@ -120,11 +120,11 @@ PlacetFlow separates **Tier 1** (headless open-source core services) from **Tier
 | Space | What PlacetFlow Delivers |
 |---|---|
 | **[H] Digital Human** | Keycloak SSO, passkey step-up verification, unified portal, and optional Mattermost chat (per-reviewer overdue reminders, chat assistant). |
-| **[P] Digital Process** | No-code BPMN 2.0 / DMN 1.3 visual canvas, in-canvas simulation, anti-self-approval guards, and **Policy-linked rules** (clause edits flag impacted rules + simulate changes). |
-| **[D] Digital Data** | Enterprise Knowledge Graph (EKG) with PostgreSQL Row-Level Security (RLS), **W3C JSON-LD 1.1** and **ETSI NGSI-LD** export; **Decision Black Box** (with recovery outbox) sealed by a **SHA-256** hash chain and **QR-verifiable PDFs**. |
+| **[P] Digital Process** | No-code BPMN 2.0 / DMN 1.3 process editor (steps in plain sentences, or a diagram), built-in test runs, anti-self-approval guards, and **Policy-linked rules** (clause edits flag impacted rules + simulate changes). |
+| **[D] Digital Data** | Enterprise Knowledge Graph (EKG) with PostgreSQL Row-Level Security (RLS), **W3C JSON-LD 1.1** and **ETSI NGSI-LD** export; **Decision Log** (with recovery outbox) sealed by a **SHA-256** hash chain and **QR-verifiable PDFs**. |
 | **[I] Digital Intelligence** | *Human-in-the-loop* AI assistant: evidence-checked summaries, multi-turn draft authoring, 3-state quick approval, and recurring-issue rule suggestions — AI can never approve or deploy autonomously. |
 
-**Out-of-process plug/unplug example (`mst-check`):** [Tax ID Check](plugins/mst-check/README.md) runs as an isolated Python worker polling Flowable `external-worker` tasks through `pluginBroker` (`/api/plugin/jobs/*`) using a dedicated Keycloak client `plugin-mst-check`, reading only the declared `mstNcc` field. Administrators toggle it live under **Admin › Plugins** (backed by an Ed25519-signed catalog in `catalog/`) without touching core code; disabling it safely removes the block from the canvas and guards deployment.
+**Out-of-process plug/unplug example (`mst-check`):** [Tax ID Check](plugins/mst-check/README.md) runs as an isolated Python worker polling Flowable `external-worker` tasks through `pluginBroker` (`/api/plugin/jobs/*`) using a dedicated Keycloak client `plugin-mst-check`, reading only the declared `mstNcc` field. Administrators toggle it live under **Extensions** (backed by an Ed25519-signed catalog in `catalog/`) without touching core code; disabling it safely removes the block from the editor and blocks putting such a process into use.
 
 Details: [Architecture & 4 DX-OS Principles](docs/ARCHITECTURE.md#bốn-nguyên-lý-kỹ-thuật-của-đề) · [Problem Statement](docs/PROBLEM.md) · [ADRs 0001–0015](docs/adr/) · [Design principles (i)–(iv) and how to enable each profile](docs/ARCHITECTURE.md#nguyên-lý-thiết-kế-dx-os-i-iv).
 
@@ -142,15 +142,15 @@ git clone https://github.com/giabuh/PlacetFlow.git && cd PlacetFlow
 
 Open **[http://localhost:9080](http://localhost:9080)** (demo account password is `DEMO_USER_PASSWORD` in `.env`).
 
-**2-minute procurement walkthrough:** `nv.mkt` submits a **Procurement Request** → `tp.mkt` inspects **Approval Impact** and signs → `giamdoc` opens the **Decision Black Box** and verifies the **QR-stamped PDF** on its public page `/v/<id>`.
+**2-minute procurement walkthrough:** `nv.mkt` submits a **Procurement Request** → `tp.mkt` reads what needs attention and approves → `giamdoc` opens the **Decision Log** and verifies the **QR-stamped PDF** on its public page `/v/<id>`.
 
 | Account | Role | Quick Try |
 |---|---|---|
 | `nv.mkt` | Marketing Staff | Submit procurement request, draft with AI assistant |
-| `tp.mkt` | Marketing Manager | Inspect budget & vendor impact, approve or quick-approve |
-| `giamdoc` | Executive Director | Escalated approvals, Decision Black Box, EKG, JSON-LD 1.1 |
-| `qt.quytrinh` | Process Admin | Policy-linked rules, visual canvas, **▶ Try-run** |
-| `qt.hethong` | System Admin | Users, units, roles, **Plugins**, core status |
+| `tp.mkt` | Marketing Manager | Inspect budget & vendor impact, approve one or several |
+| `giamdoc` | Executive Director | Escalated approvals, Decision Log, EKG, JSON-LD 1.1 |
+| `qt.quytrinh` | Process Admin | Policy-linked rules, process editor, test runs |
+| `qt.hethong` | System Admin | People and units, **Extensions**, core status |
 
 <details>
 <summary><b>More accounts, university domain pack, and clean organization install</b></summary>
@@ -174,7 +174,7 @@ Open **[http://localhost:9080](http://localhost:9080)** (demo account password i
 | **Tier 1 — Data & Storage** | PostgreSQL 17 + pgvector, PostgREST 12, SeaweedFS 3.80 | OLTP, row-level security (RLS), SHA-256 ledger, S3-compatible object storage ([0003](docs/adr/0003-postgrest.md), [0004](docs/adr/0004-seaweedfs.md), [0007](docs/adr/0007-so-ghi-postgresql.md), [0008](docs/adr/0008-moc-so-ghi.md)) |
 | **Tier 1 — Workflow** | Flowable REST 7.1 | BPMN 2.0, DMN 1.3, `external-worker` queue for plugins ([0005](docs/adr/0005-flowable.md)) |
 | **Tier 2 — Optional add-ons** (`app/compose.yml`, one profile each) | Mattermost 12.0.2 (`chat`), Node-RED 4.1 (`noi`), ClamAV 1.4 (`scan`), DuckDB 2.0.1 (`lake`), out-of-process plugin (`plugin-mst`) | Overdue-reminder chat, simulated sensor source, malware scan of uploads, Parquet store for history; none runs by default |
-| **Tier 2 — App & Local AI** | TypeScript (`strict`), Vue 3 (`<script setup lang="ts">`), Tailwind CSS 4, Node.js 22.18+, Fastify 5, Ollama `qwen3:4b-instruct` | Web portal, visual canvas, BFF running `.ts`/`.mts` natively on Node 22.18+, Black Box, EKG, PDF/QR, on-premise AI ([0006](docs/adr/0006-ollama-qwen3.md), [0009](docs/adr/0009-hop-den-quyet-dinh.md), [0010](docs/adr/0010-ban-sao-so.md)) |
+| **Tier 2 — App & Local AI** | TypeScript (`strict`), Vue 3 (`<script setup lang="ts">`), Tailwind CSS 4, Node.js 22.18+, Fastify 5, Ollama `qwen3:4b-instruct` | Web app, process editor, BFF running `.ts`/`.mts` natively on Node 22.18+, decision log, EKG, PDF/QR, on-premise AI ([0006](docs/adr/0006-ollama-qwen3.md), [0009](docs/adr/0009-hop-den-quyet-dinh.md), [0010](docs/adr/0010-ban-sao-so.md)) |
 
 ## Repository Layout & Common Commands
 
@@ -208,7 +208,7 @@ A new installation runs without AI (`LLM_PROVIDER=off`, written by `scripts/init
 | Mode | `.env` Variables | Scope |
 |---|---|---|
 | **On-premise (opt-in profile)** | `COMPOSE_PROFILES=ollama`, `LLM_PROVIDER=ollama` | All tasks run locally; add `COMPOSE_PROFILES=embed` + `EMBED_MODEL=bge-m3` (MIT, ~1.2 GB) for local `pgvector` semantic search |
-| **Dedicated Web Assistant (Claude Haiku)** | Keep `LLM_PROVIDER=ollama`, add `WEB_ASSISTANT_LLM_PROVIDER=anthropic`, `WEB_ASSISTANT_LLM_MODEL=claude-haiku-5-5`, `ANTHROPIC_API_KEY` | Only the Web Assistant uses Haiku; screening, canvas drafting, briefings, and Mattermost stay on local Ollama |
+| **Dedicated Web Assistant (Claude Haiku)** | Keep `LLM_PROVIDER=ollama`, add `WEB_ASSISTANT_LLM_PROVIDER=anthropic`, `WEB_ASSISTANT_LLM_MODEL=claude-haiku-5-5`, `ANTHROPIC_API_KEY` | Only the Web Assistant uses Haiku; screening, process drafting, briefings, and Mattermost stay on local Ollama |
 | **Fallback / Full Claude** | `LLM_FALLBACK=anthropic` (labeled **External AI** on fallback) or `LLM_PROVIDER=anthropic` | Sends task context to Anthropic when invoked |
 | **OpenAI-compatible** | `LLM_PROVIDER=openai`, `OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_BASE_URL` | OpenAI, Gemini, OpenRouter, Groq, etc. |
 
@@ -237,7 +237,7 @@ Searchable docs portal: **<https://giabuh.github.io/PlacetFlow/>**, built from `
 | [Quick Walkthrough](docs/DEMO_SCRIPT.md) | One procurement flow from submission to QR verification |
 | [Architecture](docs/ARCHITECTURE.md) | Token flows, decision log, EKG graph, out-of-process plugins, the brief's four principles |
 | [Architecture decisions (ADR)](docs/adr/) | Why Keycloak, APISIX, Flowable, Ollama, JSON-LD and the other choices |
-| [User Guide](docs/USER_GUIDE.md) | Per role: employee, department head, director, administrator |
+| [User Guide](docs/USER_GUIDE.md) | By task: send, approve, follow, papers, registers, build a process, people and units (Vietnamese) |
 | [Plugin Guide](docs/guides/VIET_PLUGIN.md) | Out-of-process plugin contract, Ed25519 signing |
 | [API Reference](docs/API_REFERENCE.md) | BFF routes |
 | [Deploy for an organization](docs/guides/DEPLOY_FOR_ORGANIZATION.md) | Clean `--sach` install, domain and HTTPS |

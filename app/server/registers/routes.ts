@@ -56,7 +56,7 @@ export function registerRoutes(app: FastifyInstance, ctx: RegisterCtx) {
     const { id } = req.params as { id: string }
     const { processId, code, fields = {} } = (req.body ?? {}) as { processId?: unknown; code?: unknown; fields?: unknown }
     if (typeof processId !== 'string' || typeof code !== 'string' || !code.trim() || code.length > 80 || !fields || typeof fields !== 'object' || Array.isArray(fields) || Object.keys(fields).length > 20
-        || Object.values(fields).some((v) => !(typeof v === 'number' || (typeof v === 'string' && v.length <= 500)))) return fail('Kiểm tra lại mã và các trường cần đối chiếu.')
+        || Object.values(fields).some((v) => !(typeof v === 'number' || (typeof v === 'string' && v.length <= 500)))) return fail('Kiểm tra lại mã và các cột cần đối chiếu.')
     const svc = await bffToken()
     const def = await startableDefinition(svc, req.user, processId)
     await requireLatest(svc, def)

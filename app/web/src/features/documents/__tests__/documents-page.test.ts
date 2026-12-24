@@ -49,12 +49,12 @@ test('what is in order says nothing; a paper to look at again has its own chip a
   assert.equal((await open([paper(1, { student_changed: true, can_revoke: false })])).el('loc-xem-lai'), null)
 })
 
-test('revoking says what it does first; a wrong paper then offers the right one', async () => {
+test('revoking says what it does first; a wrong paper may then be issued again, and what stays wrong is said', async () => {
   const papers = [paper(1, { student_changed: true })], sent: unknown[] = []
   const page = await open(papers, (path, body) => {
     if (path.endsWith('/cap-lai')) return { fields: [], note: '' }
     sent.push(body)
-    Object.assign(papers[0]!, { status: 'da-thu-hoi', can_revoke: false, can_reissue: true, revoked_at: '2026-12-24T03:00:00Z' })
+    Object.assign(papers[0]!, { status: 'da-thu-hoi', can_revoke: false, can_reissue: true, revoked_at: '2026-12-24T03:00:00Z', revoke_reason: 'Thông tin trên văn bản sai: Sai lớp' })
     return { ok: true }
   })
   await page.click('thu-hoi-' + papers[0]!.id)
@@ -70,6 +70,7 @@ test('revoking says what it does first; a wrong paper then offers the right one'
   await page.click('cap-lai-ngay')
   await page.settle()
   assert.ok(page.el('ly-do-cap-lai'))
+  assert.match(page.text, /bản cấp lại vẫn sai như bản cũ. Để có bản đúng, người gửi cần gửi đề nghị mới/)
 })
 
 test('a list that did not load is no empty list', async () => {

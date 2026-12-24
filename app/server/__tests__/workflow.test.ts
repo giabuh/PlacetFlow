@@ -2058,7 +2058,7 @@ test('batch approval skips a staff task', async (t) => {
 test('the system process is in no catalog and cannot be started, although it names no starter group', async (t) => {
   // Without the filters every assertion below fails: the system definition is listed (no starter group reads as open to
   // everyone), started, read for the administrator's list, and answers 403 rather than 404 in the designer.
-  const SYSTEM = { id: 'xac-nhan-lien-thong:1:9', key: 'xac-nhan-lien-thong', name: 'Xác nhận liên thông dữ liệu', version: 1, deploymentId: 'dep-system' }
+  const SYSTEM = { id: 'xac-nhan-lien-thong:1:9', key: 'xac-nhan-lien-thong', name: 'Xác nhận dữ liệu của phòng', version: 1, deploymentId: 'dep-system' }
   const OTHER = { id: 'xac-nhan-sinh-vien:2:1', key: 'xac-nhan-sinh-vien', name: 'Giấy xác nhận sinh viên', version: 2, deploymentId: 'dep-x' }
   const { state, call } = await fixture(t, { route: (path) => {
     if (path === '/workflow/repository/process-definitions?key=xac-nhan-lien-thong&latest=true') return { total: 1, data: [SYSTEM] }
@@ -2107,7 +2107,7 @@ test('a review task lists the process write blocks, skips system processes, and 
   assert.deepEqual(withWrite.json().ghi, [{ nguon: 'Nhà cung cấp (phần mềm Mua hàng)', phongBan: 'Phòng Mua hàng', thaoTac: 'them' }])
 
   state.route = (path) => {
-    if (path === '/workflow/runtime/process-instances/p1') return { processDefinitionId: 'xac-nhan-lien-thong:1:5', processDefinitionName: 'Xác nhận liên thông dữ liệu' }
+    if (path === '/workflow/runtime/process-instances/p1') return { processDefinitionId: 'xac-nhan-lien-thong:1:5', processDefinitionName: 'Xác nhận dữ liệu của phòng' }
     if (path === '/data/nguon_du_lieu') return [...Object.values(SOURCES), ncc]
     return undefined
   }
@@ -2130,7 +2130,7 @@ test('bulk approval never completes a confirmation of the knowledge graph', asyn
   const res = await call('/api/tasks/batch', { ids: ['t1'], values: {} })
   assert.equal(res.statusCode, 200, res.body)
   assert.deepEqual(res.json().done, [])
-  assert.match(res.json().skipped[0].message, /là xác nhận liên thông, hãy mở để xử lý/)
+  assert.match(res.json().skipped[0].message, /là xác nhận dữ liệu của phòng, hãy mở để xử lý/)
   assert.equal(state.writes.some((w) => w.path === '/workflow/runtime/tasks/t1'), false)
 })
 
