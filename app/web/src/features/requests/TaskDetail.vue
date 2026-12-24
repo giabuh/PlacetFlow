@@ -34,7 +34,7 @@ import Fields from './Fields.vue'
 import { useFormSubmit } from './form-submit.ts'
 import { senderName } from './inbox.ts'
 import ReviewPoints from './ReviewPoints.vue'
-import { reviewOf, sendBack } from './review-points.ts'
+import { reviewOf } from './review-points.ts'
 import SendNotice from './SendNotice.vue'
 import { givenValues } from './step-answers.ts'
 import StepNotes from './StepNotes.vue'
@@ -258,7 +258,7 @@ const question = computed(() => (isSupplement.value && !props.inRequest && props
     <CaseEvidence v-if="isSupplement && !inRequest && task.revisions?.length" :linked="[]" :similar="null" :revisions="task.revisions" :impact="null" :rest="[]" :noun="noun" />
 
     <DecisionBar v-if="isReview" ref="bar" v-model:texts="texts" v-model:chosen="chosen" :form="task.form" :facts="facts" :noun="noun" :failed="rule?.tone === 'bad'" :confirmation="confirmation"
-      :send-back="sendBack(rule, impact)" :own="task.ownRequest ? `Bạn là ${t('nguoiGui')} ${noun} này nên không tự duyệt được. ${task.ownRequestNote ?? ''}` : undefined" :passkey="task.needsPasskey" :writes="confirmation ? [] : task.ghi"
+      :lead="impactLoading || impactError ? 'none' : review.lead" :own="task.ownRequest ? `Bạn là ${t('nguoiGui')} ${noun} này nên không tự duyệt được. ${task.ownRequestNote ?? ''}` : undefined" :passkey="task.needsPasskey" :writes="confirmation ? [] : task.ghi"
       :draftable="config.ai && !confirmation" :filled="filled" :inline="inline" :busy="!!busy" :blocked="blocked" :problem="problem" :unsure="unsure" :ready="ready" @send="decide" @check="checkSent" @draft="draft" />
     <component :is="inline ? 'div' : UiActionBar" v-else v-bind="inline ? { class: 'flex justify-end border-t border-ash pt-4' } : {}">
       <template v-if="!inline && task.needsPasskey" #info>Bước này cần xác nhận bằng vân tay hoặc khuôn mặt.</template>

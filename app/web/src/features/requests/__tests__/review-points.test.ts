@@ -3,7 +3,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { impact } from '../../../../dev/fixtures.ts'
 import { ruleVerdict } from '../../../ui/status.ts'
-import { reviewOf, sendBack, type ReviewInput } from '../review-points.ts'
+import { goiYOf } from '../../../../../server/tro-ly/goi-y.ts'
+import { barOf, type Choice } from '../decision.ts'
+import { reviewOf, type ReviewInput } from '../review-points.ts'
 
 const nothing: ReviewInput = { rule: null, impact: null, ai: null }
 const good = ruleVerdict({ ok: true }), bad = ruleVerdict({ ok: false, reasons: ['Vượt định mức', 'Thiếu báo giá'] })
@@ -13,15 +15,14 @@ test('a failed rule leads, whatever the assistant found', () => {
   const r = reviewOf({ ...nothing, rule: bad, ai: fine, impact: { ...impact('task-tp1'), goiY: { ...impact('task-tp1').goiY, muc: 'ok', ketLuan: 'Đủ điều kiện duyệt ngay' } } as ReviewInput['impact'] })
   assert.deepEqual([r.conclusion!.tone, r.conclusion!.text], ['bad', 'Không đạt quy tắc của quy trình'])
   assert.deepEqual(r.points.slice(0, 2).map((p) => [p.text, p.source]), [['Vượt định mức', 'Quy tắc'], ['Thiếu báo giá', 'Quy tắc']])
-  assert.equal(sendBack(bad, null), true)
-  assert.equal(sendBack(good, null), false)
+  assert.equal(r.lead, 'ask')
 })
 
 test('points stand worst first, each with where it comes from; what weighs nothing is left for the details', () => {
   const base = impact('task-tp2') as NonNullable<ReviewInput['impact']>
   const r = reviewOf({ ...nothing, rule: good, impact: base, ai: { verdict: 'can-luu-y', review: 'Báo giá đã cũ.', by: 'ai' }, changes: [{ name: 'Số tiền' }] })
-  const weight = { bad: 0, wait: 1, neutral: 2 }
-  assert.deepEqual(r.points.map((p) => weight[p.tone]), r.points.map((p) => weight[p.tone]).sort())
+  const weight = r.points.map((p) => ({ bad: 0, wait: p.grave ? 1 : 2, neutral: 3 })[p.tone])
+  assert.deepEqual(weight, [...weight].sort())
   assert.ok(r.points.every((p) => p.source && p.text))
   assert.equal(r.points.at(-1)!.id, 'da-bo-sung')
   assert.match(r.points.find((p) => p.id === 'chuoi-budget.usage')!.text, /dùng từ .+ lên .+ trên .+ \(\d+%\)\.$/)
@@ -33,9 +34,34 @@ test('points stand worst first, each with where it comes from; what weighs nothi
 test('a clean case says so once; one that nobody checked does not claim to be clean', () => {
   const clean = reviewOf({ ...nothing, rule: good, ai: fine })
   assert.deepEqual([clean.conclusion!.tone, clean.points], ['good', []])
-  assert.deepEqual(clean.checked.map((c) => c.text), ['Quy tắc: Đạt', 'Trợ lý AI: Không thấy vấn đề'])
+  assert.deepEqual(clean.checked.map((c) => c.text), ['Đúng quy tắc của quy trình', 'Trợ lý AI: Không thấy vấn đề'])
   assert.equal(reviewOf({ ...nothing, rule: ruleVerdict({ ok: false, reasons: [] }) }).conclusion!.tone, 'neutral')
   assert.equal(reviewOf(nothing).conclusion, null)
+})
+
+// What the head reads above the points and which button is blue, by what weighs on the case.
+test('a grave warning never stands beside "Nên duyệt", and never makes Duyệt the main button', () => {
+  const base = impact('task-tp1') as NonNullable<ReviewInput['impact']>
+  const f = (code: string, dimension: string, level: string, facts = {}) => ({ code, dimension, level, text: code, facts, path: [], related: [] })
+  const split = f('anomaly.split', 'anomaly', 'cao', { total: 55e6 }), refused = f('precedent.similar', 'precedent', 'cao', { similar: 19, bad: 16 })
+  const fresh = f('anomaly.newVendor', 'anomaly', 'trung-binh'), own = f('anomaly.selfReview', 'anomaly', 'nghiem-trong')
+  const seen = (factors: object[]) => ({ ...base, budget: null, factors, goiY: goiYOf({ budget: null, price: null, factors } as unknown as Parameters<typeof goiYOf>[0]) }) as unknown as ReviewInput['impact']
+  const choices: Choice[] = [{ id: 'duyet', name: 'Duyệt', kind: 'approve' }, { id: 'tu-choi', name: 'Từ chối', kind: 'refuse' }, { id: 'bo-sung', name: 'Yêu cầu bổ sung', kind: 'ask' }]
+  const table: [string, Partial<ReviewInput>, string, string | undefined][] = [
+    ['none', { impact: seen([]), rule: good }, 'Đủ điều kiện, không có điểm cần lưu ý', 'duyet'],
+    ['light', { impact: seen([fresh]) }, 'Nên duyệt, nhưng xem lại nhà cung cấp', 'duyet'],
+    ['grave', { impact: seen([refused, fresh]) }, 'Cần xem kỹ: 16/19 khoản tương tự bị trả', undefined],
+    ['two grave ones', { impact: seen([split, refused]) }, 'Cần xem kỹ: có thể chia nhỏ, cộng lại 55 tr', undefined],
+    ['own request', { impact: seen([own]) }, 'Đề nghị này do bạn gửi, người khác phải duyệt', undefined],
+    ['light, and the check refuses it', { impact: seen([fresh]), ai: { verdict: 'khong-du-dieu-kien', review: 'Sai nhà cung cấp.', by: 'ai' } }, 'Cần xem kỹ trước khi quyết định', undefined],
+    ['a failed rule', { rule: bad, impact: seen([fresh]) }, 'Không đạt quy tắc của quy trình', 'bo-sung'],
+  ]
+  for (const [name, input, text, main] of table) {
+    const r = reviewOf({ ...nothing, ...input })
+    assert.deepEqual([r.conclusion!.text, barOf(choices, r.lead).buttons.find((b) => b.variant === 'primary')?.choice.id], [text, main], name)
+  }
+  // A step that cannot ask the sender has no main button either: approving is not the next best thing.
+  assert.ok(barOf(choices.slice(0, 2), 'ask').buttons.every((b) => b.variant !== 'primary'))
 })
 
 test('the word of the sender with a supplement stands among the points', () => {

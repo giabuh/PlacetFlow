@@ -3,6 +3,7 @@
 import { t, T } from '../../core/terms.ts'
 import type { ButtonVariant } from '../../ui/UiButton.vue'
 import type { FormFieldView } from './Fields.vue'
+import type { Lead } from './review-points.ts'
 
 export type Choice = { id: string; name: string; kind: 'approve' | 'ask' | 'refuse' | 'other' }
 const KIND: Record<string, Choice['kind']> = { duyet: 'approve', 'dong-y': 'approve', 'ap-dung': 'approve', 'bo-sung': 'ask', 'tu-choi': 'refuse', 'khong-phai': 'refuse' }
@@ -12,11 +13,12 @@ export const choicesOf = (form: FormFieldView[]): Choice[] => (decisionField(for
 
 export type BarButton = { choice: Choice; variant: ButtonVariant }
 // Up to three choices are buttons, the refusal first and the main one last. Of more, the first two; the rest is behind "Quyết định khác".
-// sendBack: the case had better go back, so asking is the main button; the order stays, for the hand that knows it.
-export function barOf(choices: Choice[], sendBack = false): { buttons: BarButton[]; more: Choice[] } {
+// lead: 'ask' when the case had better go back, 'none' when it must be read closely first: then no button invites. The order stays, for the
+// hand that knows it.
+export function barOf(choices: Choice[], lead: Lead = 'approve'): { buttons: BarButton[]; more: Choice[] } {
   const some = choices.length > 3 ? choices.slice(0, 2) : choices
   const yes = some.find((c) => c.kind === 'approve') ?? some[0]
-  const main = (sendBack && some.find((c) => c.kind === 'ask')) || yes
+  const main = lead === 'approve' ? yes : lead === 'ask' ? some.find((c) => c.kind === 'ask') : undefined
   const place = (c: Choice) => (c === yes ? 2 : c.kind === 'refuse' ? 0 : 1)
   return {
     buttons: [...some].sort((a, b) => place(a) - place(b)).map((choice) => ({ choice, variant: choice === main ? 'primary' : choice.kind === 'refuse' && some.length > 1 ? 'quiet-danger' : 'secondary' })),

@@ -356,7 +356,7 @@ export type NhatKyService = {
 
 // --- Suggestions (goi-y.ts, chi.ts) ---
 
-export type GoiYMuc = 'ok' | 'luu-y' | 'chan' | 'chua-kiem-tra'
+export type GoiYMuc = 'ok' | 'luu-y' | 'xem-ky' | 'chan' | 'chua-kiem-tra'
 
 export type GoiYChip = {
   ma: string
@@ -384,7 +384,7 @@ export type GoiYGia = {
 export type GoiYResult = {
   muc: GoiYMuc
   ketLuan: string
-  nut: 'duyet' | 'tra-lai'
+  nut: 'duyet' | 'xem' | 'tra-lai' // xem: read it first, no button leads
   chips: GoiYChip[]
   nganSach: GoiYNganSach | null
   gia: GoiYGia | null

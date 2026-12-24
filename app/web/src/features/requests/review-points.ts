@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // "Cần xem trước khi quyết định": what the rules, the organization's data, the assistant and an earlier supplement found, as one list with
-// the worst first, and one sentence above it. A failed rule leads whatever the others say.
+// the gravest first, and one sentence above it. A failed rule leads whatever the others say, and a grave point is never told beside the
+// advice to approve.
 import type { ImpactPathNode } from '../../../../server/tro-ly/types.ts'
 import type { TaskImpactResponse } from '../../../../server/ekg/types.ts'
 import type { VerdictBy } from '../../../../server/requests/types.ts'
@@ -10,8 +11,10 @@ import { verdictLabel, type RuleVerdict, type Tone } from '../../ui/status.ts'
 import { pathText, stale } from '../ekg/impact.ts'
 import { gon } from '../tro-ly/gon.ts'
 
-export type Point = { id: string; tone: 'bad' | 'wait' | 'neutral'; text: string; source: string; proof?: string; aiNgoai?: boolean }
-export type Review = { points: Point[]; conclusion: { tone: Tone; text: string } | null; checked: { id: string; text: string; aiNgoai?: boolean }[]; rest: TaskImpactResponse['factors'] }
+export type Point = { id: string; tone: 'bad' | 'wait' | 'neutral'; grave?: boolean; text: string; source: string; proof?: string; aiNgoai?: boolean }
+// Which button leads: approving, asking the sender, or none while there is something to read closely.
+export type Lead = 'approve' | 'ask' | 'none'
+export type Review = { points: Point[]; lead: Lead; conclusion: { tone: Tone; text: string } | null; checked: { id: string; text: string; aiNgoai?: boolean }[]; rest: TaskImpactResponse['factors'] }
 export type ReviewInput = {
   rule: RuleVerdict | null
   impact: TaskImpactResponse | null
@@ -23,8 +26,9 @@ export type ReviewInput = {
 }
 
 const DATA = 'Dữ liệu tổ chức'
-const WEIGHT = { bad: 0, wait: 1, neutral: 2 }
+const weightOf = (p: Point): number => (p.tone === 'bad' ? 0 : p.grave ? 1 : p.tone === 'wait' ? 2 : 3)
 const LEVEL: Record<string, Point['tone']> = { 'nghiem-trong': 'bad', cao: 'wait', 'trung-binh': 'wait' }
+const GRAVE = new Set<string | null | undefined>(['nghiem-trong', 'cao'])
 
 export function reviewOf({ rule, impact, ai, changes = [], reply, escalation, issueError }: ReviewInput): Review {
   const points: Point[] = [], rest: Review['rest'] = []
@@ -34,13 +38,12 @@ export function reviewOf({ rule, impact, ai, changes = [], reply, escalation, is
   for (const f of impact?.factors ?? []) {
     if (f.code === 'budget.usage') continue // the line of the budget says it with its figures
     const tone = f.level && LEVEL[f.level]
-    if (tone) points.push({ id: `chuoi-${f.code}`, tone, text: f.text, source: DATA, proof: pathText(f.path ?? []) })
+    if (tone) points.push({ id: `chuoi-${f.code}`, tone, grave: GRAVE.has(f.level), text: f.text, source: DATA, proof: pathText(f.path ?? []) })
     else rest.push(f)
   }
   for (const chip of impact?.goiY?.chips ?? []) {
-    if (chip.muc !== 'chan' && chip.muc !== 'luu-y') continue
     const gia = impact!.goiY.gia
-    if (chip.ma === 'gia' && gia) {
+    if (chip.ma === 'gia' && gia && chip.muc !== 'ok') {
       points.push({ id: 'gia', tone: chip.muc === 'chan' ? 'bad' : 'wait', source: DATA, proof: pathText(chip.canCu as ImpactPathNode[]),
         text: gia.chenh >= 1 ? `Số tiền gấp ${String(Math.round((1 + gia.chenh) * 10) / 10).replace('.', ',')} lần mức thường gặp của khoản cùng loại (${gon(gia.trungVi)}).`
           : `Số tiền cao hơn mức thường gặp của khoản cùng loại ${Math.round(gia.chenh * 100)}% (${gon(gia.trungVi)}).` })
@@ -58,26 +61,27 @@ export function reviewOf({ rule, impact, ai, changes = [], reply, escalation, is
   const b = impact?.budget, usage = impact?.factors.find((f) => f.code === 'budget.usage')
   if (b) {
     const used = Math.floor(((b.approved + b.amount) / b.limit) * 100 + 1e-9), name = usage?.path?.flatMap((s) => ('node' in s && s.node?.startsWith('Budget:') ? [s.label] : []))[0] ?? 'Ngân sách'
-    points.push({ id: 'chuoi-budget.usage', tone: used > 100 ? 'bad' : (usage?.level && LEVEL[usage.level]) || 'neutral', source: DATA, proof: pathText(usage?.path ?? []),
+    points.push({ id: 'chuoi-budget.usage', tone: used > 100 ? 'bad' : (usage?.level && LEVEL[usage.level]) || 'neutral', grave: GRAVE.has(usage?.level), source: DATA, proof: pathText(usage?.path ?? []),
       text: `Nếu duyệt, ${name} dùng từ ${gon(b.approved)} lên ${gon(b.approved + b.amount)} trên ${gon(b.limit)} (${used}%).` })
   }
-  points.sort((a, b) => WEIGHT[a.tone] - WEIGHT[b.tone])
+  points.sort((a, b) => weightOf(a) - weightOf(b))
 
-  const goiY = impact?.goiY
+  const goiY = impact?.goiY, serious = points.some((p) => p.tone === 'bad' || p.grave)
   const open = points.filter((p) => p.tone !== 'neutral').length
   const passed = rule?.tone === 'good' || ai?.verdict === 'hop-le' || goiY?.muc === 'ok'
+  const lead: Lead = failed || goiY?.nut === 'tra-lai' ? 'ask' : serious || goiY?.nut === 'xem' ? 'none' : 'approve'
   const conclusion: Review['conclusion'] = failed ? { tone: 'bad', text: `Không đạt quy tắc của ${t('quyTrinh')}` }
     : goiY?.muc === 'chan' ? { tone: 'bad', text: goiY.ketLuan }
-      : goiY?.muc === 'luu-y' ? { tone: 'wait', text: goiY.ketLuan }
-        : open ? { tone: points[0]?.tone === 'bad' ? 'bad' : 'wait', text: `Có ${open} điểm cần xem` }
-          : passed ? { tone: 'good', text: 'Đủ điều kiện, không có điểm cần lưu ý' }
-            : rule || ai || impact ? { tone: 'neutral', text: `Chưa kiểm tra được trước, bạn đọc kỹ ${t('hoSo')}` } : null
+      : goiY?.muc === 'xem-ky' ? { tone: 'wait', text: goiY.ketLuan }
+        : serious ? { tone: points[0]!.tone, text: 'Cần xem kỹ trước khi quyết định' }
+          : goiY?.muc === 'luu-y' ? { tone: 'wait', text: goiY.ketLuan }
+            : open ? { tone: 'wait', text: `Có ${open} điểm cần xem` }
+              : passed ? { tone: 'good', text: 'Đủ điều kiện, không có điểm cần lưu ý' }
+                : rule || ai || impact ? { tone: 'neutral', text: `Chưa kiểm tra được trước, bạn đọc kỹ ${t('hoSo')}` } : null
   const checked = [
-    ...(rule && !failed ? [{ id: 'kiem-tra-luat', text: `Quy tắc: ${rule.label}` }] : []),
+    ...(rule && !failed ? [{ id: 'kiem-tra-luat', text: rule.tone === 'good' ? `Đúng quy tắc của ${t('quyTrinh')}` : `Quy tắc: ${rule.label}` }] : []),
     ...(ai && !says && !(failed && ai.by !== 'ai') && !(rule && ai.by !== 'ai') ? [{ id: 'ai-tham-dinh', text: `${who}: ${verdictLabel(ai.verdict, ai.by)}`, aiNgoai: ai.aiNgoai }] : []),
     ...(impact ? [{ id: 'du-lieu-luc', text: `${DATA}: ${impact.syncedAt ? `đọc lúc ${dateTime(impact.syncedAt)}${stale(impact.syncedAt) || impact.syncError ? ', có thể chưa mới' : ''}` : 'chưa đồng bộ lần nào'}` }] : []),
   ]
-  return { points, conclusion, checked, rest }
+  return { points, lead, conclusion, checked, rest }
 }
-// Whether the case had better go back to its sender than be approved.
-export const sendBack = (rule: RuleVerdict | null, impact: TaskImpactResponse | null): boolean => rule?.tone === 'bad' || impact?.goiY?.nut === 'tra-lai'

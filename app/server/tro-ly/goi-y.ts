@@ -2,15 +2,15 @@
 // "Gợi ý theo quy tắc" for whoever reviews a request (spec AI làm giúp, K1): the impact of approving (ekg/impact.ts) read as
 // one verdict of at most 12 words, at most 4 chips (the worst signal of each dimension) plus one for stale sources, and the two pictures (budget, price).
 // Rules only, no AI: every word traces back to a factor the reviewer can open. The reviewer decides; nut only says which
-// button goes first.
+// button leads. A grave factor is never followed by the advice to approve, and then no button leads.
 import { T } from '../ekg/thresholds.ts'
 import { day } from '../ekg/format.ts'
 import type { GoiYChip, GoiYMuc, GoiYResult, ImpactData, ImpactFactor, ImpactPrice, StaleSource } from './types.ts'
 
 type DimensionChip = GoiYChip & { chieu: string }
 
-const MUC: Record<string, GoiYMuc> = { thap: 'ok', 'trung-binh': 'luu-y', cao: 'luu-y', 'nghiem-trong': 'chan' }
-const ORDER: readonly GoiYMuc[] = ['chan', 'luu-y', 'ok', 'chua-kiem-tra']
+const MUC: Record<string, GoiYMuc> = { thap: 'ok', 'trung-binh': 'luu-y', cao: 'xem-ky', 'nghiem-trong': 'chan' }
+const ORDER: readonly GoiYMuc[] = ['chan', 'xem-ky', 'luu-y', 'ok', 'chua-kiem-tra']
 const worse = (a: DimensionChip, b: DimensionChip): boolean => ORDER.indexOf(a.muc) <= ORDER.indexOf(b.muc)
 const one = (x: number): string => String(Math.round(x * 10) / 10).replace('.', ',')
 // 9,9 tr · 1,1 tỷ · 850 nghìn: the suggestion's short money; the proof keeps the full amount.
@@ -35,11 +35,11 @@ const NHAN: Record<string, (x: ImpactFactor) => string> = {
     : `${(x.facts!.similar as number) - (x.facts!.bad as number)}/${x.facts!.similar} khoản tương tự duyệt ngay`),
   'precedent.highAmount': () => 'Cao hơn 90% khoản cùng loại',
   'anomaly.split': (x) => `Có thể chia nhỏ, cộng lại ${gon(x.facts!.total as number)}`,
-  'anomaly.sharedContact': () => 'NCC trùng liên hệ nội bộ',
+  'anomaly.sharedContact': () => 'Nhà cung cấp trùng liên hệ với nhân viên',
   'anomaly.selfReview': () => 'Bạn tự duyệt đề nghị của mình',
   'anomaly.newVendor': () => 'Nhà cung cấp mới',
   'anomaly.assetHeld': () => 'Phòng khác đang có tài sản này',
-  'anomaly.dataConflict': () => 'Dữ liệu NCC lệch giữa các phòng',
+  'anomaly.dataConflict': (x) => (x.facts!.concept === 'bankAccount' ? 'Hai phòng ghi khác số tài khoản' : 'Hai phòng ghi khác về nhà cung cấp'),
 }
 const DIM: Record<string, string> = { budget: 'Ngân sách', precedent: 'Tiền lệ', anomaly: 'Bất thường', knockon: 'Ảnh hưởng' }
 // What "xem lại …" names for a warning.
@@ -73,9 +73,11 @@ export function goiYOf(impact: ImpactData, nguonCu: StaleSource[] = []): GoiYRes
   const top = chips[0]
   let muc: GoiYMuc = top?.muc ?? 'chua-kiem-tra'
   const lower = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1)
-  let ketLuan = muc === 'chan' ? `Nên trả lại: ${lower(top.nhan)}`
-    : muc === 'luu-y' ? `Nên duyệt, nhưng xem lại ${CHU_DE[top.ma] ?? TOPIC[top.chieu] ?? 'hồ sơ'}`
-      : muc === 'ok' ? 'Có thể duyệt' : 'Chưa đủ dữ liệu để gợi ý'
+  let ketLuan = top?.ma === 'anomaly.selfReview' ? 'Đề nghị này do bạn gửi, người khác phải duyệt'
+    : muc === 'chan' ? `Nên yêu cầu bổ sung: ${lower(top.nhan)}`
+      : muc === 'xem-ky' ? `Cần xem kỹ: ${lower(top.nhan)}`
+        : muc === 'luu-y' ? `Nên duyệt, nhưng xem lại ${CHU_DE[top.ma] ?? TOPIC[top.chieu] ?? 'hồ sơ'}`
+          : muc === 'ok' ? 'Có thể duyệt' : 'Chưa đủ dữ liệu để gợi ý'
   // Stale sources only lower "Có thể duyệt": a warning or a block already asks for a second look. Their chip is never cut.
   if (nguonCu.length) {
     chips.push(nguonChip(nguonCu))
@@ -83,12 +85,12 @@ export function goiYOf(impact: ImpactData, nguonCu: StaleSource[] = []): GoiYRes
   }
   const b = impact.budget
   const p = impact.price
-  return { muc, ketLuan, nut: muc === 'chan' ? 'tra-lai' : 'duyet', chips,
+  return { muc, ketLuan, nut: muc === 'xem-ky' || top?.ma === 'anomaly.selfReview' ? 'xem' : muc === 'chan' ? 'tra-lai' : 'duyet', chips,
     nganSach: b ? { han: b.limit, daDung: b.approved, khoanNay: b.amount, con: b.remaining } : null,
     gia: p ? { diem: p.amounts, trungVi: p.median, khoanNay: p.amount, chenh: p.diff } : null }
 }
 
-// Did the reviewer follow the suggestion? null when there was none to follow (grey, or a decision sealed before suggestions).
+// Did the reviewer follow the suggestion? null when there was none to follow (grey, a case to read closely, or a decision sealed before suggestions).
 export function theoGoiY(muc: string | undefined, quyetDinh: string): boolean | null {
   if (muc === 'ok' || muc === 'luu-y') return quyetDinh === 'duyet'
   if (muc === 'chan') return quyetDinh === 'bo-sung' || quyetDinh === 'tu-choi'

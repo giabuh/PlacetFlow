@@ -25,6 +25,9 @@ import type {
 } from './types.ts'
 
 const DIMENSIONS: ImpactDimension[] = ['budget', 'precedent', 'anomaly', 'knockon']
+// Of factors as grave as each other, these are told first: they may mean that somebody is hiding something.
+const FIRST = ['anomaly.selfReview', 'anomaly.split', 'anomaly.dataConflict', 'anomaly.sharedContact']
+const place = (code: string): number => (FIRST.includes(code) ? FIRST.indexOf(code) : FIRST.length)
 const RANK: Record<ImpactLevel, number> = { thap: 0, 'trung-binh': 1, cao: 2, 'nghiem-trong': 3 }
 export const VIA: Record<string, string> = { phone: 'số điện thoại', email: 'email', bankAccount: 'số tài khoản' }
 
@@ -34,6 +37,13 @@ export function conflictSides(c: ConflictSideInput): ConflictSides {
   if (!same) return { same: false, between: `${c.master} và ${c.deviating}`, fact: `${c.master} ≠ ${c.deviating}` }
   const pair = named ? ` (“${c.masterSource}” và “${c.deviatingSource}”)` : ''
   return { same: true, between: `hai nguồn của ${c.master}${pair}`, fact: named ? `${c.masterSource} ≠ ${c.deviatingSource}` : `hai nguồn của ${c.master}` }
+}
+const lower = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1)
+// Requests by name and amount, the largest first; count includes those whose figures may not be read.
+const NAMED = 5
+function named(list: SlicePeer[], count: number): string {
+  const some = [...list].sort((a, b) => b.props.amount - a.props.amount).slice(0, NAMED).map((p) => `${p.label || 'không tên'} (${vnd(p.props.amount)})`)
+  return [...some, ...(count > some.length ? [`${count - some.length} đề nghị khác`] : [])].join(', ')
 }
 const sum = (list: SlicePeer[]): number => list.reduce((s, p) => s + p.props.amount, 0)
 const median = (xs: number[]): number => {
@@ -110,23 +120,25 @@ export function impactOf({ request: r, slice, viewer, today }: {
     add('budget.usage', 'budget', usage, `Nếu duyệt, ${b.label} đã dùng ${pct(used)} (${vnd(after)} trên ${vnd(limit)}).`,
       { approved, pending, amount: r.amount, limit, used: Math.floor(used * 100 + 1e-9) }, [...atBudget, { fact: `đã dùng ${pct(used)}` }])
     if (remaining > 0 && runOut && runOut < yearEnd && daysBetween(runOut, yearEnd) > T.runOutMarginDays) {
-      add('budget.runOut', 'budget', 'cao', `Với tốc độ chi ${vnd(burn / 3)} mỗi tháng trong 90 ngày qua, phần còn lại hết vào khoảng ${day(runOut)}, trước cuối năm ${daysBetween(runOut, yearEnd)} ngày.`,
+      add('budget.runOut', 'budget', 'cao', `Cứ chi như 90 ngày qua (${vnd(burn / 3)} mỗi tháng), ngân sách còn lại hết khoảng ${day(runOut)}, trước cuối năm ${daysBetween(runOut, yearEnd)} ngày.`,
         { burnPerMonth: Math.round(burn / 3), runOut, yearEnd }, [...atBudget, { fact: `hết vào khoảng ${day(runOut)}` }])
     }
     const room = limit - approved
-    const waiting = pendingList.filter((p) => !p.props.hidden).map((p) => p.key)
+    const shown = pendingList.filter((p) => !p.props.hidden)
+    const waiting = shown.map((p) => p.key)
+    const who = { fact: `đang chờ: ${named(shown, pendingList.length)}` }
     if (room > 0 && pending > room) {
       // Too much is waiting whether or not this one is approved, so it is no consequence of this one.
       add('budget.crowded', 'budget', 'trung-binh', `Riêng ${pendingList.length} đề nghị khác đang chờ (${vnd(pending)}) đã nhiều hơn phần ngân sách còn lại (${vnd(room)}), dù có duyệt khoản này hay không.`,
-        { room, pending, count: pendingList.length }, [...atBudget, { fact: `${pendingList.length} đề nghị đang chờ` }], waiting)
+        { room, pending, count: pendingList.length }, [...atBudget, who], waiting)
     } else if (pendingList.length && remaining < pending) {
       add('knockon.pendingShortfall', 'knockon', 'cao', `Sau khi duyệt còn ${vnd(remaining)}, không đủ cho ${pendingList.length} đề nghị đang chờ (${vnd(pending)}).`,
-        { left: remaining, pending, count: pendingList.length }, [...atBudget, { fact: `${pendingList.length} đề nghị đang chờ` }], waiting)
+        { left: remaining, pending, count: pendingList.length }, [...atBudget, who], waiting)
     }
   }
 
   if (head && r.amount >= T.nearThreshold * head && r.amount < head) {
-    add('budget.nearThreshold', 'budget', 'trung-binh', `Số tiền ${vnd(r.amount)} sát ngưỡng thẩm quyền của trưởng đơn vị (${vnd(head)}).`,
+    add('budget.nearThreshold', 'budget', 'trung-binh', `Số tiền ${vnd(r.amount)} sát mức trưởng đơn vị được tự duyệt (${vnd(head)}).`,
       { amount: r.amount, headThreshold: head }, [here, { edge: 'chargedTo' }, { node: slice.budget!.key, label: slice.budget!.label }, { fact: `ngưỡng ${vnd(head)}` }])
   }
 
@@ -158,7 +170,7 @@ export function impactOf({ request: r, slice, viewer, today }: {
   if (approvedSame.length >= T.p90Min) {
     const p90 = percentile(approvedSame.map((p) => p.props.amount), 0.9)
     if (r.amount > p90) {
-      add('precedent.highAmount', 'precedent', 'trung-binh', `Số tiền cao hơn 90% khoản cùng loại đã hoàn thành của ${unitName} trong 12 tháng (mức 90%: ${vnd(p90)}).`,
+      add('precedent.highAmount', 'precedent', 'trung-binh', `Số tiền cao hơn hầu hết khoản cùng loại của ${unitName} trong 12 tháng qua: 9 trên 10 khoản không quá ${vnd(p90)}.`,
         { p90, count: approvedSame.length }, atKind(`cao hơn ${vnd(p90)}`))
     }
   }
@@ -177,8 +189,8 @@ export function impactOf({ request: r, slice, viewer, today }: {
     })
     const total = sum(group) + r.amount
     if (group.length && total >= head) {
-      add('anomaly.split', 'anomaly', 'cao', `Trong 14 ngày có ${group.length} đề nghị khác cùng nhà cung cấp hoặc cùng loại của cùng người gửi, mỗi khoản dưới ngưỡng ${vnd(head)} nhưng cộng lại ${vnd(total)}: cần xem có phải chia nhỏ để tránh cấp duyệt cao hơn.`,
-        { count: group.length, total, headThreshold: head }, [here, ...atVendor, { fact: `cộng lại ${vnd(total)}` }], group.map((p) => p.key))
+      add('anomaly.split', 'anomaly', 'cao', `Có thể là một khoản bị chia nhỏ: cộng với ${group.length} đề nghị khác trong 14 ngày là ${vnd(total)}, vượt mức trưởng đơn vị được tự duyệt (${vnd(head)}).`,
+        { count: group.length, total, headThreshold: head }, [here, ...atVendor, { fact: `cùng với: ${named(group, group.length)}` }], group.map((p) => p.key))
     }
   }
   for (const c of contacts) {
@@ -195,7 +207,7 @@ export function impactOf({ request: r, slice, viewer, today }: {
     add('anomaly.selfReview', 'anomaly', 'nghiem-trong', 'Bạn đang duyệt đề nghị do chính mình gửi.', {}, [here, { edge: 'submittedBy' }, { fact: 'người gửi là bạn' }])
   }
   if (vendorKey && head && r.amount >= T.newVendorShare * head && !peers.some((p) => p.props.vendor === vendorKey && p.props.status === 'approved')) {
-    add('anomaly.newVendor', 'anomaly', 'trung-binh', `Lần đầu chi cho ${vendorName}, số tiền ${vnd(r.amount)} bằng ${pct(r.amount / head)} ngưỡng thẩm quyền.`,
+    add('anomaly.newVendor', 'anomaly', 'trung-binh', `Lần đầu chi cho ${vendorName}, chưa có khoản nào trước đây để so.`,
       { amount: r.amount, headThreshold: head }, [here, ...atVendor, { fact: 'chưa từng được duyệt chi' }])
   }
 
@@ -217,10 +229,10 @@ export function impactOf({ request: r, slice, viewer, today }: {
     const what = (CONCEPT_LABEL as Record<string, string>)[c.concept] ?? c.concept
     const sides = c.master && c.deviating ? conflictSides(c) : null
     const text = sides
-      ? `${what} của ${vendorName} khác nhau giữa ${sides.between}; ${c.deviating} ${c.state === 'cho-kiem-tra' ? 'đã báo sửa, lần đồng bộ sau sẽ kiểm tra lại' : 'đang được giao xử lý'}.`
-      : `${what} của ${vendorName} khác nhau giữa các phòng ban và chưa có nguồn gốc để đối chiếu.`
+      ? `${sides.same ? sides.between[0]!.toUpperCase() + sides.between.slice(1) : sides.between} ghi hai ${lower(what)} khác nhau cho ${vendorName}. ${c.deviating} ${c.state === 'cho-kiem-tra' ? 'đã báo sửa, đang chờ kiểm tra lại' : 'đang được giao xử lý'}.`
+      : `Các phòng ghi ${lower(what)} của ${vendorName} khác nhau, chưa rõ bên nào đúng.`
     add('anomaly.dataConflict', 'anomaly', 'cao', text, { concept: c.concept, state: c.state },
-      [here, ...atVendor, { edge: 'sameAs' }, { fact: sides ? sides.fact : 'chưa có nguồn gốc' }])
+      [here, ...atVendor, { fact: sides ? `${sides.between} ghi khác nhau` : 'chưa rõ bên nào đúng' }])
   }
 
   // Knock-on: a recurring cost. Each approved past payment of this kind to this vendor, old enough to have had its follow-up,
@@ -243,13 +255,13 @@ export function impactOf({ request: r, slice, viewer, today }: {
       const against = (slice.nextBudget?.props.limit! > 0 ? slice.nextBudget : null) ?? b
       const share = against ? expected / against.props.limit : null
       const level: ImpactLevel | null = share === null ? null : share < R.low ? 'thap' : share < R.high ? 'trung-binh' : 'cao'
-      add('knockon.recurring', 'knockon', level, `${pairs.length}/${past.length} khoản chi cùng loại cho ${vendorName} trước đây có khoản tiếp theo sau khoảng ${Math.round(gap / 30)} tháng, bằng ${pct(ratio)} khoản trước: dự kiến khoảng ${vnd(expected)} vào khoảng ${month(when)}${against ? `, bằng ${pct(share!)} ${against.label}` : ''}.`,
-        { past: past.length, followed: pairs.length, ratio, expected, when, share }, [here, ...atVendor, { fact: `dự kiến ${vnd(expected)} vào ${month(when)}` }],
+      add('knockon.recurring', 'knockon', level, `Khoảng ${Math.round(gap / 30)} tháng sau thường có khoản tiếp theo, chừng ${vnd(Math.round(expected / 1e5) * 1e5)}${against ? ` (${pct(share!)} ${against.label})` : ''}.`,
+        { past: past.length, followed: pairs.length, ratio, expected, when, share }, [here, ...atVendor, { fact: `${pairs.length}/${past.length} khoản cùng loại trước đây có khoản tiếp theo; lần này vào khoảng ${month(when)}` }],
         pairs.flatMap((x) => [x.p.key, x.q.key]))
     }
   }
 
-  factors.sort((a, c) => (RANK[c.level!] ?? -1) - (RANK[a.level!] ?? -1) || DIMENSIONS.indexOf(a.dimension) - DIMENSIONS.indexOf(c.dimension))
+  factors.sort((a, c) => (RANK[c.level!] ?? -1) - (RANK[a.level!] ?? -1) || place(a.code) - place(c.code) || DIMENSIONS.indexOf(a.dimension) - DIMENSIONS.indexOf(c.dimension))
   return { level: highest(factors.map((f) => f.level)) as ImpactLevel | null, factors, budget, price, graph: graphOf(r, { ...slice, contacts }, factors, vendorKey, vendorName) }
 }
 
