@@ -29,18 +29,18 @@ const render = (props: Record<string, unknown>) => renderSfc('features/ekg/LienT
 
 test('a source to confirm: its owner, each column with its meaning, the key and the value shape, and who proposed it', async () => {
   const html = await render({ proposal: NGUON })
-  assert.match(html, /Nguồn cần xác nhận/)
-  assert.match(html, /Tài sản \(kho_tai_san\) của Kho vận/)
+  assert.match(html, /Dữ liệu mới chờ xác nhận/)
+  assert.match(html, /Tài sản của Kho vận: mỗi dòng là một tài sản\./)
   assert.match(html, /Hết bảo hành/)
   assert.match(html, /Ngày hết hạn/)
-  assert.match(html, />Khóa</)
+  assert.match(html, />Để nhận ra từng dòng</)
   assert.match(html, /dạng ngày · 100% giá trị khác nhau/)
   assert.match(html, /AI đề xuất từ tên cột và dạng giá trị/)
 })
 
 test('a hand-typed vendor: each candidate is a choice with its reason and the records it merges; the chosen one is checked', async () => {
   const html = await render({ proposal: GOP, choice: 'Vendor:mst:9900100001' })
-  assert.match(html, /Nhà cung cấp có thể là/)
+  assert.match(html, /Nhà cung cấp ghi tay này là ai\?/)
   assert.match(html, /Kho vận ghi nhà cung cấp là “Phan mem Van Khe” \(TS-003\)/)
   assert.match(html, /<input[^>]*type="radio"[^>]*value="Vendor:mst:9900100001"[^>]*checked/)
   assert.match(html, /Trùng 4\/4 từ sau khi bỏ dấu/)
@@ -50,12 +50,12 @@ test('a hand-typed vendor: each candidate is a choice with its reason and the re
 
 test('values two departments disagree on: each record with its value, the master marked, the earlier report recalled', async () => {
   const html = await render({ proposal: LECH })
-  assert.match(html, /Dữ liệu lệch giữa các bên/)
+  assert.match(html, /Hai phòng ghi khác nhau/)
   assert.match(html, /Lần trước báo đã sửa nhưng dữ liệu vẫn lệch/)
   assert.match(html, /DT-004/)
   assert.match(html, /190355550040/)
-  assert.match(html, />Gốc</)
-  assert.match(html, /Lệch so với gốc/, 'not by colour alone')
+  assert.match(html, />Được tin</)
+  assert.match(html, /Khác giá trị được tin/, 'not by colour alone')
 })
 
 test('a conflict with a master says what is fixed to what; without one, the values are choices for the chosen value', async () => {
@@ -64,12 +64,12 @@ test('a conflict with a master says what is fixed to what; without one, the valu
   assert.match(html, /class="[^"]*whitespace-nowrap[^"]*">DT-004<\/td>/)
   assert.match(html, /class="[^"]*whitespace-nowrap[^"]*">190355550040<\/span>/)
   assert.doesNotMatch(html, /wrap-anywhere">19035555/)
-  assert.match(html, /Chọn “Sửa theo giá trị đúng” để sửa thành giá trị của phòng gốc \(Phòng Mua hàng\), hoặc “Phòng tôi đúng” kèm lý do\./)
+  assert.match(html, /Chọn “Sửa theo giá trị đúng” để sửa thành giá trị của Phòng Mua hàng, hoặc “Phòng tôi đúng” kèm lý do\./)
   assert.doesNotMatch(html, /Sửa theo phòng gốc/)
   assert.doesNotMatch(html, /name="giaTriDung"/)
   const none = { ...LECH, master: null, deviating: null, members: LECH.members.map((m) => ({ ...m, master: false })) }
   const picked = await render({ proposal: none, pick: '190355550040' })
-  assert.match(picked, /Chọn giá trị đúng bên dưới rồi “Sửa theo giá trị đúng”; mỗi bản ghi khác giá trị đó thành một phiếu cho phòng ban chủ nguồn xác nhận\./)
+  assert.match(picked, /Chọn giá trị đúng bên dưới rồi “Sửa theo giá trị đúng”; phòng ban nào ghi khác sẽ nhận một yêu cầu sửa\./)
   assert.doesNotMatch(picked, /hoặc giá trị đã chọn/)
   assert.match(picked, /<input[^>]*type="radio"[^>]*name="giaTriDung"[^>]*value="190355550040"[^>]*checked/)
   assert.match(picked, /class="[^"]*whitespace-nowrap[^"]*">190355550040<\/span>/)
@@ -84,13 +84,13 @@ const TICKET = { id: 42, loai: 'phieu', state: 'cho-xac-nhan', title: 'Xác nh�
 
 test('a data change ticket: the source, the row, each change and why; what the step asks', async () => {
   const html = await render({ proposal: TICKET })
-  assert.match(html, /Phiếu thay đổi dữ liệu/)
+  assert.match(html, /Yêu cầu sửa dữ liệu/)
   assert.match(html, /PT-000042 · Nhà cung cấp của Phòng Mua hàng: sửa dòng Mã số thuế = 0312000999/)
   assert.match(html, /Số tài khoản: 1903 → 1904/)
   assert.match(html, /Đổi tài khoản An Phát/)
   assert.match(html, /“Không đồng ý”/)
   const apply = await render({ proposal: { ...TICKET, buoc: 'applyOwn', state: 'dang-ap-dung' } })
-  assert.match(apply, /Phiếu tự đóng khi lần đọc sau thấy giá trị mới/)
+  assert.match(apply, /Yêu cầu tự đóng khi thấy giá trị mới/)
 })
 
 test('loading and an error replace the content', async () => {

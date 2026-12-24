@@ -178,12 +178,15 @@ export type PhieuViewer = {
   heads: string[]
 }
 
+// pid: the process instance a ticket waits in, for the route that looks up its open step; it never leaves the server.
+export type PhieuListed = Omit<PhieuSourceGroup, 'phieu'> & { phieu: Array<PhieuView & { pid?: string | null }> }
+
 export interface PhieuService {
   fromRequest(job: unknown, vars: unknown): Promise<Array<{ name: string; type: string; value: unknown }>>
   decide(svc: string, input: { id: number; pid: string; decision: string; by: string; note: string }): Promise<PhieuRoute | null>
   fromConflict(svc: string, input: { deXuatId: number; pid: string; decision: string; by: string; note: string; giaTri: string | null }): Promise<PhieuRoute | null>
   verify(svc: string): Promise<number>
-  list(viewer: PhieuViewer): Promise<PhieuSourceGroup[]>
+  list(viewer: PhieuViewer): Promise<PhieuListed[]>
   setApNgay(view: string, on: boolean, user: { username: string; roles: string[] }, units: Array<Pick<UnitRow, 'ma_dv' | 'nhom_truong'>>): Promise<SetApNgayResponse>
   setDich(view: string, body: { diaChi?: unknown; khoaBiMat?: unknown } | null | undefined, user: { username: string }): Promise<SetDichResponse>
 }
@@ -336,7 +339,7 @@ export function createPhieu({ gw, bffToken, shown, log = console, now = Date.now
 
   // GET /api/lien-thong/phieu: the active sources the viewer answers for (all for the board and the administrator), how each takes
   // changes and its tickets. The secret never leaves; the address only as "set".
-  async function list(viewer: PhieuViewer): Promise<PhieuSourceGroup[]> {
+  async function list(viewer: PhieuViewer): Promise<PhieuListed[]> {
     const svc = await bffToken()
     const [reg, dich, files, catalog, rows] = await Promise.all([
       gw(svc, '/data/ekg_nguon?trang_thai=eq.hoat-dong&select=view,nhan,phong_ban,don_vi&order=view') as Promise<Array<{ view: string; nhan: string; phong_ban: string; don_vi: string }>>,
@@ -358,7 +361,7 @@ export function createPhieu({ gw, bffToken, shown, log = console, now = Date.now
     return [...sources.values()].map((s) => ({
       ...s, muc: mucOf(isFile.has(s.view), to.get(s.view)?.dia_chi), apNgay: to.get(s.view)?.ap_ngay === true, coDiaChi: Boolean(to.get(s.view)?.dia_chi),
       laChu: viewer.heads.includes(s.donVi),
-      phieu: rows.filter((r) => r.view === s.view && seen(s, r)).map((r) => viewOf(r, now(), history.filter((h) => h.phieu_id === r.id), columns.get(r.view))),
+      phieu: rows.filter((r) => r.view === s.view && seen(s, r)).map((r) => ({ ...viewOf(r, now(), history.filter((h) => h.phieu_id === r.id), columns.get(r.view)), pid: r.process_instance_id ?? null })),
     })).filter((s) => all || s.laChu || s.phieu.length)
   }
 

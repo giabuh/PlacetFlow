@@ -37,11 +37,11 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | Qwen3 4B Instruct (mô hình ngôn ngữ) | thẻ Ollama `qwen3:4b-instruct` | Apache-2.0 | https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507 (qua https://ollama.com/library/qwen3, app/compose.yml ollama-pull) |
 | bge-m3 (mô hình nhúng) | thẻ Ollama `bge-m3` (latest) | MIT | https://huggingface.co/BAAI/bge-m3 (qua https://ollama.com/library/bge-m3, app/compose.yml ollama-pull-embed) |
 
-## Thư viện npm theo giấy phép (647 gói)
+## Thư viện npm theo giấy phép (648 gói)
 
 | Giấy phép | Số gói |
 |---|---|
-| MIT | 523 |
+| MIT | 524 |
 | Apache-2.0 | 29 |
 | ISC | 24 |
 | MPL-2.0 | 24 |
@@ -436,6 +436,7 @@ Gói LGPL-3.0-or-later (libvips trong `@img/sharp-*`, do `wrangler` dùng khi ch
 | estree-walker | 2.0.2 | MIT |
 | event-target-shim | 5.0.1 | MIT |
 | fdir | 6.5.0 | MIT |
+| fflate | 0.8.4 | MIT |
 | focus-trap | 7.8.0 | MIT |
 | form-data-encoder | 1.7.2 | MIT |
 | form-data | 4.0.6 | MIT |

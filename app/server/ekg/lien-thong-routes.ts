@@ -15,7 +15,7 @@ import { CONCEPTS, CONCEPT_LABEL, CONTACT, KIND_LABEL, parseConcept } from './co
 import { columnsOf, shapesOf } from './mapping.ts'
 import type { createMapper } from './mapping.ts'
 import { kiemTep, motLoi } from './nguon-tep.ts'
-import { LIMITS } from './nguon-ngoai.ts'
+import { LIMITS, parseCsv } from './nguon-ngoai.ts'
 import type { createNguonNgoai } from './nguon-ngoai.ts'
 import { viewerOf } from './ban-tin.ts'
 import { ADMIN_UNIT } from './quality.ts'
@@ -29,6 +29,7 @@ import { khaiNiemOf, soSanhNganSach } from './tu-dien.ts'
 import type {
   AdminLienThongNguonResponse,
   BffTokenFn,
+  CatalogColumn,
   CatalogColumnDef,
   CatalogSourceRow,
   ConceptKind,
@@ -44,6 +45,7 @@ import type {
   PatchNguonGocResponse,
   ProcessDef,
   RegisterNguonResponse,
+  TepGoiYResponse,
   RegistryEntry,
   SetApNgayResponse,
   SetDichResponse,
@@ -81,9 +83,9 @@ export function checkEntry(body: CheckEntryBody | null | undefined, { source, un
   unit: UnitRow
 } {
   const kind = body?.thuc_the as ConceptKind
-  if (!Object.hasOwn(CONCEPTS, kind)) throw new HttpError(400, 'Hãy chọn loại thực thể của nguồn')
+  if (!Object.hasOwn(CONCEPTS, kind)) throw new HttpError(400, 'Hãy chọn mỗi dòng của dữ liệu là gì')
   const columns = columnsOf(source.cot).map((c) => c.name)
-  if (!columns.includes(body!.khoa as string)) throw new HttpError(400, 'Cột khóa phải là một cột của nguồn')
+  if (!columns.includes(body!.khoa as string)) throw new HttpError(400, 'Cột để nhận ra từng dòng phải là một cột của dữ liệu')
   const khai_niem: Record<string, string> = {}
   for (const [column, value] of Object.entries(body!.khai_niem ?? {})) {
     if (!value) continue
@@ -95,7 +97,7 @@ export function checkEntry(body: CheckEntryBody | null | undefined, { source, un
     khai_niem[column] = value
   }
   // The key's value is the record's label, shown whole on the graph and to the LLM; a contact value may only show its last 3 characters.
-  if (CONTACT.includes(parseConcept(khai_niem[body!.khoa as string])?.concept!)) throw new HttpError(400, 'Cột khóa không được là số điện thoại, email hay số tài khoản')
+  if (CONTACT.includes(parseConcept(khai_niem[body!.khoa as string])?.concept!)) throw new HttpError(400, 'Cột để nhận ra từng dòng không được là số điện thoại, email hay số tài khoản')
   const goc = [...new Set(Array.isArray(body!.goc) ? body!.goc as string[] : [])]
   if (!goc.every((g) => Object.values(khai_niem).includes(g))) throw new HttpError(400, 'Giá trị gốc phải là nghĩa đã gán cho một cột')
   const unit = units.find((u) => u.ma_dv === body!.don_vi)
@@ -156,12 +158,13 @@ app.get('/api/lien-thong/quyen', async (req): Promise<LienThongQuyenResponse> =>
   return { xem: banDo || phuTrach, banDo, quanTri: isSystemAdmin(req.user.roles) }
 })
 
-// The steps of the liên thông process that open from a map item, as the task page's allowedTask rule sees them.
+// The steps of the liên thông process that open from a map item and from a ticket, as the task page's allowedTask rule sees them.
 const MAP_TASKS = new Set(['confirmSource', 'confirmMatch', 'resolveConflict'])
+const TICKET_TASKS = new Set(['confirmTicket', 'applyFile', 'applyOwn'])
 
 // The open task of each process instance the user may act on (group member, assignee or stand-in), by instance id.
 // Three queries per request, never one per item; a failure leaves the map without links, never without the map.
-async function actionableTasks(svc: string, user: AuthUser, pids: Set<string>, log: { warn: (o: object, m: string) => void }): Promise<Map<string, string>> {
+async function actionableTasks(svc: string, user: AuthUser, pids: Set<string>, log: { warn: (o: object, m: string) => void }, steps = MAP_TASKS): Promise<Map<string, string>> {
   const found = new Map<string, string>()
   if (!pids.size) return found
   try {
@@ -169,7 +172,7 @@ async function actionableTasks(svc: string, user: AuthUser, pids: Set<string>, l
       for (let start = 0; start < 2000; start += 100) {
         const page = await gw<{ data: Array<{ id: string; processInstanceId?: string; taskDefinitionKey?: string }> }>(svc, '/workflow/query/tasks',
           { method: 'POST', body: { processDefinitionKey: LIEN_THONG, ...who, withoutCategory: true, start, size: 100 } })
-        for (const t of page.data) if (t.processInstanceId && pids.has(t.processInstanceId) && t.taskDefinitionKey && MAP_TASKS.has(t.taskDefinitionKey) && !found.has(t.processInstanceId)) found.set(t.processInstanceId, t.id)
+        for (const t of page.data) if (t.processInstanceId && pids.has(t.processInstanceId) && t.taskDefinitionKey && steps.has(t.taskDefinitionKey) && !found.has(t.processInstanceId)) found.set(t.processInstanceId, t.id)
         if (page.data.length < 100) break
       }
     }
@@ -213,9 +216,17 @@ const viewParam = (view: unknown): string => { if (!VIEW.test(String(view ?? '')
 
 // Data change tickets (Liên thông, luồng ghi): per source the viewer answers for, with how it takes changes.
 app.get('/api/lien-thong/phieu', async (req): Promise<LienThongPhieuResponse> => {
-  const units = await unitsOf(await bffToken())
-  if (!canViewMap(req.user.roles, units)) throw new HttpError(403, 'Bạn không có quyền xem phiếu thay đổi dữ liệu')
-  return { nguon: await phieu.list(viewerOf(req.user.roles, units)) }
+  const svc = await bffToken()
+  const units = await unitsOf(svc)
+  if (!canViewMap(req.user.roles, units)) throw new HttpError(403, 'Bạn không có quyền xem yêu cầu sửa dữ liệu')
+  const nguon = await phieu.list(viewerOf(req.user.roles, units))
+  // As on the map: only the task id of a step the viewer may do goes out, never the process instance.
+  const waiting = (p: { trangThai: string; pid?: string | null }): boolean => Boolean(p.pid) && ['cho-xac-nhan', 'dang-ap-dung'].includes(p.trangThai)
+  const tasks = await actionableTasks(svc, req.user, new Set(nguon.flatMap((s) => s.phieu).filter(waiting).map((p) => p.pid!)), req.log, TICKET_TASKS)
+  return { nguon: nguon.map((s) => ({ ...s, phieu: s.phieu.map(({ pid, ...p }) => {
+    const viecId = waiting({ ...p, pid }) ? tasks.get(pid!) : undefined
+    return { ...p, ...(viecId ? { viecId } : {}) }
+  }) })) }
 })
 
 app.put('/api/lien-thong/nguon/:view/ap-ngay', async (req): Promise<SetApNgayResponse> => {
@@ -290,28 +301,40 @@ app.post('/api/admin/lien-thong/nguon', async (req): Promise<RegisterNguonRespon
   // A head registers a file of their own unit: the owner is that unit, whatever the form says.
   const entry = checkEntry(owned ? { ...(req.body as CheckEntryBody), don_vi: owned } : req.body as CheckEntryBody, { source, units })
   const columns = columnsOf(source.cot)
-  // Every row, read as the sync will read it under this mapping: a value it would drop is refused now, not lost later.
   const rows = await gw<Array<Record<string, unknown>>>(svc, `/data/${source.view}?limit=${LIMITS.rows}`)
+  const saved = await save(svc, source, columns, rows, entry, req.body as MeaningNote, req.user)
+  req.log.info({ view: source.view, by: req.user.username, confirmed: saved.confirmed }, 'ekg source registered')
+  return { id: saved.id, view: source.view, state: saved.confirmed ? 'hoat-dong' : 'cho-xac-nhan' }
+})
+
+// Every row, read as the sync will read it under this mapping: a value it would drop is refused now, not lost later.
+function refuse(columns: CatalogColumn[], rows: Array<Record<string, unknown>>, entry: ReturnType<typeof checkEntry>): void {
   const problems = kiemTep({ columns, rows: rows.map((r) => columns.map((c) => r[c.name] ?? '')) }, entry)
-  if (problems.length) throw new HttpError(400, `Dữ liệu chưa đăng ký được: ${motLoi(problems)}`)
+  if (problems.length) throw new HttpError(400, `Dữ liệu chưa dùng được: ${motLoi(problems)}`)
+}
+
+type MeaningNote = { nguon?: unknown; ly_do?: unknown }
+// A checked registration goes to the owning unit's head; one that head sends themself is confirmed by it.
+async function save(svc: string, source: Pick<CatalogSourceRow, 'view' | 'nhan' | 'phong_ban' | 'ca_nhan'>, columns: CatalogColumn[], rows: Array<Record<string, unknown>>,
+  entry: ReturnType<typeof checkEntry>, note: MeaningNote, user: AuthUser): Promise<{ id: number; confirmed: boolean }> {
+  refuse(columns, rows, entry)
   const shapes = shapesOf(rows, columns.map((c) => c.name))
   // What the head reads before approving (GET /api/tasks/:id/lien-thong): labels and shapes, never a value.
   const noi_dung = {
     title: `Xác nhận nguồn dữ liệu: ${source.nhan} (${source.phong_ban})`,
     view: source.view, nhan: source.nhan, phong_ban: source.phong_ban, unitName: entry.unit.ten,
     thuc_the: entry.thuc_the, kindLabel: (KIND_LABEL as Record<string, string>)[entry.thuc_the], khoa: entry.khoa, goc: entry.goc,
-    nguon: (req.body as { nguon?: unknown }).nguon === 'ai' ? 'ai' : 'quy-tac', ly_do: String((req.body as { ly_do?: unknown }).ly_do ?? '').slice(0, 500), by: req.user.username,
+    nguon: note.nguon === 'ai' ? 'ai' : 'quy-tac', ly_do: String(note.ly_do ?? '').slice(0, 500), by: user.username,
     mapping: columns.map((c) => {
       const value = entry.khai_niem[c.name] ?? null
       return { column: c.name, label: c.label, kieu: c.kieu, concept: value, conceptLabel: value ? (CONCEPT_LABEL as Record<string, string>)[parseConcept(value)!.concept] : null,
         key: c.name === entry.khoa, master: Boolean(value && entry.goc.includes(value)), shape: shapes[c.name] }
     }),
   }
-  const saved = await lienThong.register(svc, { view: source.view, khoa: entry.khoa, thuc_the: entry.thuc_the, khai_niem: entry.khai_niem,
-    goc: entry.goc, nhan: source.nhan, phong_ban: source.phong_ban, don_vi: entry.unit.ma_dv, ca_nhan: source.ca_nhan, noi_dung }, entry.unit.nhom_truong!)
-  req.log.info({ view: source.view, by: req.user.username }, 'ekg source registered, waiting for its head')
-  return { id: saved.id, view: source.view, state: 'cho-xac-nhan' }
-})
+  const group = entry.unit.nhom_truong!
+  return lienThong.register(svc, { view: source.view, khoa: entry.khoa, thuc_the: entry.thuc_the, khai_niem: entry.khai_niem,
+    goc: entry.goc, nhan: source.nhan, phong_ban: source.phong_ban, don_vi: entry.unit.ma_dv, ca_nhan: source.ca_nhan, noi_dung }, group, user.roles.includes(group) ? user.username : undefined)
+}
 
 // --- Files a department uploads (mức 1 "Tải tệp"): its head or the person in charge, never only a role on the map ---
 // The files a person answers for, with what the registration form needs (columns, meanings), and the units they may add to.
@@ -342,12 +365,53 @@ app.post('/api/lien-thong/tep/xem-truoc', FILE_BODY, async (req): Promise<TepPre
   return nguonNgoai.preview({ ...body, slug: body.slug ? slugParam(body.slug) : null })
 })
 
+// A file on its way in, as the source it will be: catalog columns, and rows by column name.
+function draftOf(csv: unknown): { cot: Record<string, CatalogColumnDef>; columns: CatalogColumn[]; rows: Array<Record<string, unknown>>; parsed: ReturnType<typeof parseCsv> } {
+  const parsed = parseCsv(String(csv ?? ''))
+  const cot = Object.fromEntries(parsed.columns.map((c, i) => [c.name, { nhan: c.label, kieu: 'text', thu_tu: i }]))
+  return { parsed, cot, columns: columnsOf(cot), rows: parsed.rows.map((r) => Object.fromEntries(parsed.columns.map((c, i) => [c.name, r[i] ?? '']))) }
+}
+// The unit a new file is for, which only its head or the administrator may add to.
+function unitFor(user: AuthUser, units: UnitRow[], code: unknown): UnitRow {
+  const unit = units.find((u) => u.ma_dv === code)
+  if (!unit) throw new HttpError(400, 'Hãy chọn phòng sở hữu dữ liệu')
+  if (!isSystemAdmin(user.roles) && !(unit.nhom_truong && user.roles.includes(unit.nhom_truong))) throw new HttpError(403, 'Bạn không phụ trách dữ liệu này')
+  return unit
+}
+
+// What the columns of a file mean, before it is stored: the page shows the proposal filled in, with the rows it would refuse.
+app.post('/api/lien-thong/tep/goi-y', { ...FILE_BODY, ...aiLimit }, async (req): Promise<TepGoiYResponse> => {
+  const body = (req.body as { ten?: unknown; don_vi?: unknown; csv?: unknown } | null | undefined) ?? {}
+  const units = await unitsOf(await bffToken())
+  const unit = unitFor(req.user, units, body.don_vi)
+  const { parsed, cot, columns, rows } = draftOf(body.csv)
+  const shapes = shapesOf(rows, columns.map((c) => c.name))
+  const proposal = await mapper({ source: { view: 'tep_moi', nhan: String(body.ten ?? '').slice(0, 100), phong_ban: unit.ten, cot }, shapes, units })
+  return { ...proposal, don_vi: unit.ma_dv, shapes, problems: kiemTep(parsed, proposal) }
+})
+
 app.post('/api/lien-thong/tep', FILE_BODY, async (req): Promise<TepUploadResponse> => {
-  const body = (req.body as { slug?: unknown; ten?: unknown; don_vi?: unknown; csv?: unknown } | null | undefined) ?? {}
+  const body = (req.body as { slug?: unknown; ten?: unknown; don_vi?: unknown; csv?: unknown; dang_ky?: (CheckEntryBody & MeaningNote) | null } | null | undefined) ?? {}
   await screenUpload(Buffer.from(String(body.csv ?? '')), { name: String(body.slug ?? body.ten ?? 'tep.csv'), user: req.user.username, log: req.log })
-  const added = await nguonNgoai.upload({ ...body, slug: body.slug ? slugParam(body.slug) : null }, req.user, await unitsOf(await bffToken()))
+  const svc = await bffToken()
+  const units = await unitsOf(svc)
+  // A new file with its meaning is checked whole before anything is stored.
+  const first = !body.slug && body.dang_ky ? draftOf(body.csv) : null
+  const entry = first && checkEntry({ ...body.dang_ky, don_vi: unitFor(req.user, units, body.don_vi).ma_dv }, { source: first, units })
+  if (first && entry) refuse(first.columns, first.rows, entry)
+  const added = await nguonNgoai.upload({ ...body, slug: body.slug ? slugParam(body.slug) : null }, req.user, units)
   req.log.info({ view: added.view, rows: added.rows, so: added.so, by: req.user.username }, 'file source uploaded')
-  return added
+  if (body.slug) return added
+  if (!first || !entry) return { ...added, dangKy: 'chua-dang-ky' }
+  try {
+    const source = { view: added.view, nhan: String(body.ten).trim(), phong_ban: entry.unit.ten, ca_nhan: true }
+    const { confirmed } = await save(svc, source, first.columns, first.rows, entry, body.dang_ky!, req.user)
+    return { ...added, dangKy: confirmed ? 'hoat-dong' : 'cho-xac-nhan' }
+  } catch (err) {
+    // The file is in and its row on the page offers the rest: failing here would have the person send it again under a name now taken.
+    req.log.warn({ err, view: added.view }, 'file stored, not registered')
+    return { ...added, dangKy: 'chua-dang-ky' }
+  }
 })
 
 app.put('/api/lien-thong/tep/:slug/phu-trach', async (req): Promise<SetPhuTrachResponse> =>

@@ -66,7 +66,7 @@ export interface LienThongService {
   proposalOf(svc: string, task: LienThongTask): Promise<DeXuatRecord>
   check(svc: string, task: LienThongTask, values?: Record<string, unknown>): Promise<DeXuatRecord>
   decide(job: unknown, vars: unknown): Promise<RouteVar[]>
-  register(svc: string, entry: Record<string, unknown> & { noi_dung?: { title?: string } }, group: string): Promise<{ id: number; close?: string | null }>
+  register(svc: string, entry: Record<string, unknown> & { noi_dung?: { title?: string } }, group: string, confirmedBy?: string): Promise<{ id: number; confirmed: boolean }>
   unregister(svc: string, view: string): Promise<boolean>
 }
 
@@ -88,12 +88,14 @@ export function createLienThong({ gw, bffToken, log, touch = () => {}, phieu = n
     }
   }
 
-  async function startOne(svc: string, item: { id: number; loai: string; title?: string }, group: string): Promise<void> {
+  async function startOne(svc: string, item: { id: number; loai: string; title?: string }, group: string): Promise<string | null> {
     const variables = [['loai', item.loai], ['deXuatId', String(item.id)], ['title', item.title ?? ''], ['nhomXuLy', group]]
       .map(([name, value]) => ({ name, type: 'string', value }))
     const pi = await gw(svc, '/workflow/runtime/process-instances', { method: 'POST', body: { processDefinitionKey: LIEN_THONG, variables } }) as { id: string }
     // Two starts raced, or the proposal closed meanwhile: the first instance stays, this one goes.
-    if (!(await rpc(svc, 'ekg_de_xuat_gan', { id: item.id, pid: pi.id }))) await close(svc, [pi.id])
+    if (await rpc(svc, 'ekg_de_xuat_gan', { id: item.id, pid: pi.id })) return pi.id
+    await close(svc, [pi.id])
+    return null
   }
 
   async function reconcile(svc: string, rows: { units?: UnitRow[]; registry: RegistryEntry[]; records: Record<string, Array<Record<string, unknown>>>; links?: LinkRow[] }, readAt?: string): Promise<void> {
@@ -174,12 +176,24 @@ export function createLienThong({ gw, bffToken, log, touch = () => {}, phieu = n
     return routeVars(route)
   }
 
-  async function register(svc: string, entry: Record<string, unknown> & { noi_dung?: { title?: string } }, group: string): Promise<{ id: number; close?: string | null }> {
+  // confirmedBy: a member of `group` who registers for their own unit. Asking them again would ask the same person the same question, so the
+  // proposal is decided in their name; if that fails its task stays, as for anybody else's registration.
+  async function register(svc: string, entry: Record<string, unknown> & { noi_dung?: { title?: string } }, group: string, confirmedBy?: string): Promise<{ id: number; confirmed: boolean }> {
     const saved = await rpc<{ id: number; close?: string | null }>(svc, 'ekg_nguon_luu', entry)
     await close(svc, saved.close ? [saved.close] : [])
-    await startOne(svc, { id: saved.id, loai: 'nguon', title: entry.noi_dung?.title }, group)
-      .catch((err: ErrorWithDetail) => log.warn({ err, detail: err.detail, id: saved.id }, 'ekg: confirmation task not started'))
-    return saved
+    const pid = await startOne(svc, { id: saved.id, loai: 'nguon', title: entry.noi_dung?.title }, group)
+      .catch((err: ErrorWithDetail) => { log.warn({ err, detail: err.detail, id: saved.id }, 'ekg: confirmation task not started'); return null })
+    if (!pid || !confirmedBy) return { id: saved.id, confirmed: false }
+    try {
+      const out = await rpc<{ applied?: boolean } | null>(svc, 'ekg_quyet_dinh', { id: saved.id, pid, decision: 'duyet', by: confirmedBy, note: '', vendor: null })
+      if (!out?.applied) return { id: saved.id, confirmed: false }
+    } catch (err) {
+      log.warn({ err, detail: (err as ErrorWithDetail).detail, id: saved.id }, 'ekg: own registration not confirmed, its task stays')
+      return { id: saved.id, confirmed: false }
+    }
+    await close(svc, [pid])
+    touch()
+    return { id: saved.id, confirmed: true }
   }
 
   async function unregister(svc: string, view: string): Promise<boolean> {

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // The confirmation tasks of the knowledge graph (spec 2) as the task page reads them: which tasks are one, the proposal
 // behind one (GET /api/tasks/:id/lien-thong), the values a decision sends, and a column's value shape in words.
-import type { ColumnShape, TaskLienThongResponse } from '../../../../server/ekg/types.ts'
+import type { ColumnShape, PhieuView, TaskLienThongResponse } from '../../../../server/ekg/types.ts'
 
 export const LIEN_THONG = 'xac-nhan-lien-thong'
-export const KIND_TITLE: Record<string, string> = { nguon: 'Nguồn cần xác nhận', gop: 'Nhà cung cấp có thể là', 'xung-dot': 'Dữ liệu lệch giữa các bên', phieu: 'Phiếu thay đổi dữ liệu' }
+export const KIND_TITLE: Record<string, string> = { nguon: 'Dữ liệu mới chờ xác nhận', gop: 'Nhà cung cấp ghi tay này là ai?', 'xung-dot': 'Hai phòng ghi khác nhau', phieu: 'Yêu cầu sửa dữ liệu' }
 export const isLienThong = (task: { processKey?: string | null } | null | undefined): boolean => task?.processKey === LIEN_THONG
 // A value picked or typed on a confirmation task goes only with the decisions that read it (server/ekg/lien-thong.ts check):
 // the vendor with "dong-y", the right value with "da-sua", the reason with "chap-nhan" and "tu-choi".
@@ -21,6 +21,9 @@ export async function fetchProposal<T = TaskLienThongResponse>(get: (path: strin
     return { proposal: null, error: (e as Error).message || 'Chưa tải được nội dung cần xác nhận' }
   }
 }
+
+// What a change ticket asks for, one line per field.
+export const changeLines = (p: Pick<PhieuView, 'thaoTac' | 'truong'>): string[] => p.truong.map((f) => (p.thaoTac === 'sua' && f.cu != null ? `${f.nhan}: ${f.cu} → ${f.moi}` : `${f.nhan}: ${f.moi}`))
 
 // Counts and booleans only (server/ekg/mapping.ts shapesOf), never a value.
 export function shapeText(s: ColumnShape | null | undefined): string {

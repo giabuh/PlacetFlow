@@ -33,6 +33,7 @@ import { prepareGraph } from '../../server/canvas/model.ts'
 import { remapGraph } from '../../server/canvas/import.ts'
 import { normalizeSpec } from '../../server/builder/spec-normalize.ts'
 import { stepSamples } from './steps.mock.ts'
+import { dataRoute, finish, isOver, MINE } from './data.mock.ts'
 import { availableTemplates } from '../../server/workflow/templates.ts'
 import type { DangGoi } from '../../server/dich-vu/types.ts'
 import { SOURCES } from '../../test/support/test-sources.ts'
@@ -224,11 +225,16 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
   if (get && route === '/lien-thong/quyen') return F.lienThongQuyen(who)
   if (get && route === '/lien-thong/ban-do') {
     if (!F.lienThongQuyen(who).banDo) throw apiError(403, { message: 'Bạn không có quyền xem bản đồ liên thông' })
-    return F.lienThongBanDo()
+    const r = F.lienThongBanDo(who)
+    return { ...r, sources: empty ? [] : r.sources, open: empty ? [] : r.open.filter((o) => !isOver(o.viecId ?? '')) }
   }
-  if (get && route === '/lien-thong/cua-toi') return F.lienThongCuaToi()
+  { const r = dataRoute(who, route, method, body as Record<string, unknown> | undefined, empty); if (r !== undefined) return r }
+  if (route === `/tasks/${MINE}` && !get) { finish(MINE); return { ok: true } }
   if (get && route === '/admin/lien-thong/nguon') return F.lienThongNguon()
-  if (get && route === '/lien-thong/phieu') return F.lienThongPhieu(who)
+  if (get && route === '/lien-thong/phieu') {
+    const r = await F.lienThongPhieu(who)
+    return { nguon: r.nguon.map((s) => ({ ...s, phieu: empty ? [] : s.phieu.map((p) => (p.id === 44 && who === 'tp' ? { ...p, viecId: 'task-mau-phieu' } : p)) })) }
+  }
   if (method === 'PUT' && /^\/lien-thong\/nguon\/\w+\/ap-ngay$/.test(route)) return { view: route.split('/')[3], apNgay: (body as Record<string, unknown> | undefined)?.apNgay === true }
   if (method === 'PUT' && /^\/admin\/lien-thong\/nguon\/\w+\/dich$/.test(route)) return { view: route.split('/')[4], coDiaChi: Boolean(String((body as Record<string, unknown> | undefined)?.diaChi ?? '').trim()) }
   if (get && route === '/overview') {

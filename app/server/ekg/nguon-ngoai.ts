@@ -253,10 +253,10 @@ export function createNguonNgoai({ gw, bffToken, log = console, touch = () => {}
     || headOf(user, units.find((u) => u.ma_dv === cfg.don_vi))
 
   // What an upload would do, without doing it: the drop zone's preview, and the first step of upload().
-  async function previewOf(svc: string, { slug = null, csv }: { slug?: string | null; csv: unknown }): Promise<TepPreviewResponse & { parsed: ParsedCsv }> {
+  async function previewOf(svc: string, { slug = null, csv, dangKy = null }: { slug?: string | null; csv: unknown; dangKy?: SourceRegistrationCheck | null }): Promise<TepPreviewResponse & { parsed: ParsedCsv }> {
     const parsed = parseCsv(String(csv ?? ''))
     const shown = { columns: parsed.columns, mau: parsed.rows.slice(0, 5), soDong: parsed.rows.length }
-    if (!slug) return { ...shown, parsed, khacBiet: { them: parsed.rows.length, bot: 0, sua: 0 }, cotDoi: null, problems: [] }
+    if (!slug) return { ...shown, parsed, khacBiet: { them: parsed.rows.length, bot: 0, sua: 0 }, cotDoi: null, problems: kiemTep(parsed, dangKy) }
     const view = `ngoai_${slug}`
     const [[cat], [reg]] = await Promise.all([
       gw(svc, `/data/nguon_du_lieu?view=eq.${enc(view)}&select=cot`) as Promise<Array<{ cot: Record<string, CatalogColumnDef> }>>,
@@ -268,8 +268,9 @@ export function createNguonNgoai({ gw, bffToken, log = console, touch = () => {}
     const changed = doi.them.length + doi.thieu.length > 0
     const problems = kiemTep(parsed, reg ?? null)
     if (changed && reg) {
-      problems.unshift(`Các cột khác bản trước (thêm: ${doi.them.join(', ') || 'không'}; thiếu: ${doi.thieu.join(', ') || 'không'}). `
-        + 'Nguồn đã đăng ký phải giữ đúng các cột; muốn đổi cột hãy bỏ đăng ký rồi đăng ký lại để trưởng phòng xác nhận.')
+      const label = new Map([...columnsOf(cat?.cot), ...parsed.columns].map((c) => [c.name, c.label]))
+      const said = (word: string, names: string[]): string => (names.length ? ` ${word}: ${names.map((n) => label.get(n) ?? n).join(', ')}.` : '')
+      problems.unshift(`Các cột khác bản trước.${said('Thêm', doi.them)}${said('Thiếu', doi.thieu)} Sửa hàng tên cột trong tệp cho giống bản trước. Nếu cần đổi cột, hãy nhờ quản trị hệ thống.`)
     }
     // The current rows in the new file's column order, so a file that only moved its columns compares row by row.
     const old = changed ? [] : (await gw(svc, `/data/${view}?limit=${LIMITS.rows}`) as Array<Record<string, unknown>>).map((o) => newNames.map((n) => o[n] ?? ''))
@@ -277,9 +278,10 @@ export function createNguonNgoai({ gw, bffToken, log = console, touch = () => {}
       cotDoi: changed ? doi : null, problems }
   }
 
-  // body: { slug?, csv }. Problems come back as a list for the person to fix, never as an error.
-  async function preview(body: { slug?: unknown; csv?: unknown } | null | undefined): Promise<TepPreviewResponse> {
-    const { parsed, ...shown } = await previewOf(await bffToken(), { slug: body?.slug ? String(body.slug) : null, csv: body?.csv })
+  // body: { slug?, csv, dang_ky? }; dang_ky: what the columns of a file not stored yet mean. Problems come back as a list for the person to fix, never as an error.
+  async function preview(body: { slug?: unknown; csv?: unknown; dang_ky?: unknown } | null | undefined): Promise<TepPreviewResponse> {
+    const { parsed, ...shown } = await previewOf(await bffToken(), { slug: body?.slug ? String(body.slug) : null, csv: body?.csv,
+      dangKy: body?.dang_ky && typeof body.dang_ky === 'object' ? body.dang_ky as SourceRegistrationCheck : null })
     return shown
   }
 

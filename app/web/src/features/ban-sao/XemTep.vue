@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Đồ thị tổ chức › Xem tệp (#/xem-tep): opens a JSON-LD or NGSI-LD file in the browser (nothing is uploaded), checks it
-     and lets the reader walk it item by item. ?xuat=jsonld|ngsi (the "Xem trước" button of Toàn cảnh) loads the current export. -->
+<!-- Xem tệp đã xuất (#/xem-tep): opens a JSON-LD or NGSI-LD file in the browser (nothing is uploaded), checks it
+     and lets the reader walk it item by item. ?xuat=jsonld|ngsi loads the current export. -->
 <script setup lang="ts">
 import { ref, computed, inject, onMounted } from 'vue'
 import { api } from '../../core/api.ts'
@@ -13,7 +13,7 @@ import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiDisclosure from '../../ui/UiDisclosure.vue'
 import UiIcon from '../../ui/UiIcon.vue'
-import GraphView from './GraphView.vue'
+import QuanHe from './QuanHe.vue'
 import { kindLabel, exportName } from './ban-sao.ts'
 import { MAX_BYTES, readLinkedData, termHint, neighbourhood, filterItems, type LinkedDataView } from './xem-tep.ts'
 
@@ -49,7 +49,7 @@ async function openFile(file: File | null | undefined) {
   show(await file.text(), file.name)
 }
 const drop = (e: DragEvent) => { over.value = false; openFile(e.dataTransfer?.files?.[0]) }
-// ?ngay= (a past day picked on Toàn cảnh) is kept for the first load only; the buttons here fetch today's export.
+// ?ngay= (a past day) is kept for the first load only; the buttons here fetch today's export.
 function fromExport(dang: string, ngay = '') {
   run('Đang lấy bản xuất…', async () => {
     const file = await api<Blob>(`/ban-sao/xuat?dang=${dang}${ngay && `&ngay=${ngay}`}`, { raw: true })
@@ -68,7 +68,7 @@ const columns = [
 ]
 const item = computed(() => (selected.value ? view.value?.byId.get(selected.value) : null))
 const incoming = computed(() => (item.value ? view.value!.incoming.get(item.value.id) ?? [] : []))
-const drawn = computed(() => (item.value ? neighbourhood(view.value!, item.value.id) : { nodes: [], edges: [] }))
+const drawn = computed(() => (item.value ? neighbourhood(view.value!, item.value.id) : []))
 const labelOf = (id: string) => view.value!.byId.get(id)?.label ?? id
 const kindOfId = (id: string) => view.value!.byId.get(id)?.kind ?? ''
 const hint = (term: string) => termHint(term, view.value!.prefixes)
@@ -155,9 +155,7 @@ const raw = computed(() => (item.value ? JSON.stringify(item.value.raw, null, 2)
             </div>
           </dl>
 
-          <div class="mt-3 border-t border-ash pt-2" style="height: 420px">
-            <GraphView :nodes="drawn.nodes" :edges="drawn.edges" :selected="item.id" @select="pick" />
-          </div>
+          <div v-if="drawn.length" class="mt-3 border-t border-ash pt-3"><QuanHe :centre="item" :around="drawn" @open="pick" /></div>
 
           <section v-if="item.props.length" class="mt-3 border-t border-ash pt-3">
             <h4 class="mb-1.5 text-small font-semibold text-charcoal">Thuộc tính</h4>
@@ -169,7 +167,7 @@ const raw = computed(() => (item.value ? JSON.stringify(item.value.raw, null, 2)
             </dl>
           </section>
 
-          <section v-for="[title, links, outward] in [['Trỏ tới', item.links, true] as const, ['Được trỏ từ', incoming, false] as const]" :key="title" class="mt-3 border-t border-ash pt-3">
+          <section v-for="[title, links, outward] in [['Trỏ tới', item.links, true] as const, ['Được trỏ từ', incoming, false] as const].filter(([, links]) => links.length)" :key="title" class="mt-3 border-t border-ash pt-3">
             <template v-if="links.length">
               <h4 class="mb-1.5 text-small font-semibold text-charcoal">{{ title }} ({{ links.length }})</h4>
               <ul class="flex flex-col gap-1.5">

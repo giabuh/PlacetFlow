@@ -10,7 +10,7 @@ import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiEmpty from '../../ui/UiEmpty.vue'
 import { t, T } from '../../core/terms.ts'
-import { incidentOf, spark, stateOf, threshold, withUnit, type OtMetric, type OtResponse } from './thiet-bi.ts'
+import { breachedFirst, incidentOf, spark, stateOf, threshold, withUnit, type OtMetric, type OtResponse } from './thiet-bi.ts'
 
 const props = defineProps({
   data: { type: Object as PropType<OtResponse | null>, default: null },
@@ -29,7 +29,7 @@ const LIVE: Record<string, { tone: string; label: string }> = {
   denied: { tone: 'bad', label: 'Không được nhận trực tiếp' },
 }
 const liveBadge = computed(() => LIVE[props.live] ?? LIVE.connecting)
-const devices = computed(() => props.data?.thietBi ?? [])
+const devices = computed(() => breachedFirst(props.data?.thietBi ?? []))
 const empty = computed(() => props.data !== null && !props.data.coSoLieu)
 
 const values = (m: OtMetric) => m.lichSu.map((p) => p.giaTri)

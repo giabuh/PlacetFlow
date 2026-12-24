@@ -636,21 +636,22 @@ const viewerFor = (who: string) => viewerOf(USERS[who]?.realm_access.roles ?? []
 const mapViewer = (who: string): boolean => { const v = viewerFor(who); return v.leader || v.admin || v.heads.length > 0 || (USERS[who]?.realm_access.roles ?? []).includes(ADMIN_ROLE) }
 export const lienThongQuyen = (who: string) => ({ xem: mapViewer(who), banDo: mapViewer(who), quanTri: viewerFor(who).admin })
 export async function lienThongPhieu(who: string) {
-  if (!mapViewer(who)) throw apiError(403, { message: 'Bạn không có quyền xem phiếu thay đổi dữ liệu' })
-  return { nguon: await createPhieu({ gw: phieuGateway, bffToken: async () => 'svc', shown: noRules }).list(viewerFor(who)) }
+  if (!mapViewer(who)) throw apiError(403, { message: 'Bạn không có quyền xem yêu cầu sửa dữ liệu' })
+  return { nguon: (await createPhieu({ gw: phieuGateway, bffToken: async () => 'svc', shown: noRules }).list(viewerFor(who))).map((s) => ({ ...s, phieu: s.phieu.map(({ pid: _pid, ...p }) => p) })) }
 }
-// The map with the conflict of the bulletin (id 1) and the ticket its decision made.
-export const lienThongBanDo = () => ({
+const headsHcth = (who: string) => (USERS[who]?.realm_access.roles ?? []).includes('tp-hcth')
+// The map with the conflict of the bulletin (id 1) and the ticket its decision made, one that waits for its head and a vendor to confirm.
+export const lienThongBanDo = (who = 'tp') => ({
   sources: [{ key: 'DataSource:ngoai_nha_cung_cap', view: 'ngoai_nha_cung_cap', label: 'Nhà cung cấp', department: 'Phòng Quản trị vật tư', unit: 'qtvt', records: 12, linked: 9, tep: false },
     { key: 'DataSource:ngoai_van_phong_pham', view: 'ngoai_van_phong_pham', label: 'Văn phòng phẩm', department: 'Phòng Hành chính - Tổng hợp', unit: 'hcth', records: 40, linked: 31, tep: true }],
   links: [{ a: 'DataSource:ngoai_nha_cung_cap', b: 'DataSource:ngoai_van_phong_pham', shared: 6 }],
   open: [{ id: 1, loai: 'xung-dot', state: 'mo', unit: 'hcth', unitName: 'Phòng Hành chính - Tổng hợp', title: 'Dữ liệu lệch giữa các bên', view: 'ngoai_van_phong_pham',
-    taoLuc: ago(72), nguoiXuLy: 'Trưởng Phòng Hành chính - Tổng hợp', viecId: 'lt-1',
-    phieu: { id: 44, ma: maPhieu(44), trangThai: 'cho-xac-nhan' } }],
+    taoLuc: ago(72), nguoiXuLy: 'Trưởng Phòng Hành chính - Tổng hợp', ...(headsHcth(who) && { viecId: 'lt-1' }),
+    phieu: { id: 44, ma: maPhieu(44), trangThai: 'cho-xac-nhan' } },
+  { id: 2, loai: 'xung-dot', state: 'mo', unit: 'hcth', unitName: 'Phòng Hành chính - Tổng hợp', title: 'Dữ liệu lệch', view: 'ngoai_van_phong_pham', taoLuc: ago(30), nguoiXuLy: 'Trưởng Phòng Hành chính - Tổng hợp', ...(headsHcth(who) && { viecId: 'lt-2' }), phieu: null },
+  { id: 3, loai: 'gop', state: 'mo', unit: 'qtvt', unitName: 'Phòng Quản trị vật tư', title: 'Xác nhận nhà cung cấp', view: 'ngoai_nha_cung_cap', taoLuc: ago(5), nguoiXuLy: 'Trưởng Phòng Quản trị vật tư', phieu: null }],
   state: { version: 7, syncedAt: ago(0.05), error: null, errorAt: null },
 })
-// GET /api/lien-thong/cua-toi for a viewer who uploads no file here; GET /api/admin/lien-thong/nguon with nothing left to register.
-export const lienThongCuaToi = () => ({ nguon: [], donVi: [], nhanSu: [], concepts: {} })
 
 const leveled = (t: MockTask): MockTask => {
   if (!IMPACT_REQUESTS[t.id]) return t
@@ -1438,11 +1439,11 @@ export const theoNgay = (who: string, ngay: string) => {
   const money = ['lead', 'admin'].includes(who)
   const answer = (d: string, k: number) => ({
     ngay: d, nam: Number(d.slice(0, 4)),
-    don_vi: [unitAt('hcth', 'Phòng Hành chính - Tổng hợp', 'Trưởng phòng Hành chính', k, '2026-01-01', money), unitAt('kho', 'Phòng Kế hoạch - Tài chính', 'Trưởng phòng Tài chính', k + 1, '2026-01-01', money),
-      unitAt('qtvt', 'Phòng Quản trị - Vật tư', k === 1 ? null : 'Trưởng phòng Quản trị', k, '2026-09-05', money && k !== 1)],
+    don_vi: [unitAt('kho', 'Kho vận', 'Trưởng phòng Kho vận', k + 1, '2026-01-01', money), unitAt('mkt', 'Phòng Marketing', 'Trưởng phòng Marketing', k, '2026-01-01', money),
+      unitAt('mh', 'Phòng Mua hàng', k === 1 ? null : 'Trưởng phòng Mua hàng', k, '2026-09-05', money && k !== 1)],
     thay_doi: d < today ? [
-      { kind: 'Budget', key: 'Budget:hcth:2026', label: 'Ngân sách Phòng Hành chính 2026', at: '2026-09-20T03:00:00Z', truoc: { limit: 50_000_000, headThreshold: 5_000_000 }, sau: { limit: 60_000_000, headThreshold: 5_000_000 } },
-      { kind: 'Unit', key: 'Unit:kho', label: 'Phòng Kế hoạch - Tài chính', at: '2026-10-02T03:00:00Z', truoc: { label: 'Phòng Kế hoạch - Tài chính', head: 'tp-kho-cu' }, sau: { label: 'Phòng Kế hoạch - Tài chính', head: 'u-kho' } },
+      { kind: 'Budget', key: 'Budget:mkt:2026', label: 'Ngân sách Phòng Marketing 2026', at: '2026-09-20T03:00:00Z', truoc: { limit: 50_000_000, headThreshold: 5_000_000 }, sau: { limit: 60_000_000, headThreshold: 5_000_000 } },
+      { kind: 'Unit', key: 'Unit:kho', label: 'Kho vận', at: '2026-10-02T03:00:00Z', truoc: { label: 'Kho vận', head: 'tp-kho-cu' }, sau: { label: 'Kho vận', head: 'u-kho' } },
       { kind: 'Process', key: 'Process:duyet-to-trinh', label: 'Duyệt tờ trình', at: '2026-10-15T03:00:00Z', truoc: { label: 'Duyệt tờ trình', version: 3 }, sau: { label: 'Duyệt tờ trình', version: 4 } },
     ] : [],
   })
@@ -1937,7 +1938,7 @@ export const lienThongNguon = () => {
   const units = [{ ma_dv: 'TC', ten: 'Phòng Tài chính' }, { ma_dv: 'DT', ten: 'Phòng Đào tạo' }]
   return {
     sources,
-    candidates: [{ view: 'tai_san', nhan: 'Tài sản', phong_ban: 'Phòng Hành chính', ca_nhan: false, columns: [{ name: 'ten', type: 'text' }] }],
+    candidates: [{ view: 'tai_san', nhan: 'Tài sản', phong_ban: 'Phòng Hành chính', ca_nhan: false, columns: [{ name: 'ma', label: 'Mã tài sản', kieu: 'text' }, { name: 'ten', label: 'Tên tài sản', kieu: 'text' }] }],
     units: units.map((u) => ({ code: u.ma_dv, name: u.ten, coTruong: true })),
     links,
     concepts: { Vendor: { label: 'Nhà cung cấp', concepts: [{ value: 'Vendor.taxCode', label: 'Mã số thuế' }, { value: 'Vendor.bankAccount', label: 'Số tài khoản' }] } },

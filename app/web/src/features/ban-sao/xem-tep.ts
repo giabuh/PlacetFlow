@@ -65,7 +65,7 @@ const list = (v: unknown): unknown[] => (v == null ? [] : Array.isArray(v) ? v :
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
 // 'placetflow:Vendor' → 'Vendor', 'http://x/y#Z' → 'Z': the short kind a list and a drawing show.
 export const localName = (term: unknown): string => String(term).split(/[#/:]/).filter(Boolean).at(-1) ?? String(term)
-// Kinds the export writes with a standard type only (server/ekg/ban-sao.ts NODE_TYPES), so the page names them as Toàn cảnh does.
+// Kinds the export writes with a standard type only (server/ekg/ban-sao.ts NODE_TYPES), so the page names them as Tra cứu does.
 const STD_KIND: Record<string, string> = { 'org:FormalOrganization': 'Organization', 'org:OrganizationalUnit': 'Unit', 'foaf:Person': 'Person', 'org:Role': 'Role', 'dcat:Dataset': 'DataSource', 'skos:Concept': 'Category' }
 const kindOf = (types: string[]): string => {
   const own = types.find((t) => /^placetflow:/.test(t))
@@ -232,20 +232,17 @@ export function termHint(term: string, prefixes: Record<string, string> = {}): s
 }
 
 // The neighbourhood of one item for the drawing: itself, what it points to and what points to it (at most `max` others).
-export function neighbourhood(view: LinkedDataView, id: string, max = 30): { nodes: Array<{ key: string; kind: string; label: string }>; edges: Array<{ src: string; dst: string; kind: string }> } {
+export function neighbourhood(view: LinkedDataView, id: string, max = 12): Array<{ key: string; kind: string; label: string; says: string }> {
   const it = view.byId.get(id)
-  if (!it) return { nodes: [], edges: [] }
-  const edges: Array<{ src: string; dst: string; kind: string }> = []
-  const keys = new Set([id])
-  const add = (src: string, dst: string, pred: string) => {
-    const other = src === id ? dst : src
-    if (!keys.has(other)) { if (keys.size > max) return; keys.add(other) }
-    if (!edges.some((e) => e.src === src && e.dst === dst)) edges.push({ src, dst, kind: TERM_HINTS[pred] ?? localName(pred) })
+  if (!it) return []
+  const out = new Map<string, { key: string; kind: string; label: string; says: string }>()
+  const add = (other: string, pred: string) => {
+    const n = view.byId.get(other)
+    if (n && other !== id && !out.has(other) && out.size < max) out.set(other, { key: other, kind: n.kind, label: n.label, says: TERM_HINTS[pred] ?? localName(pred) })
   }
-  for (const l of it.links) if (view.byId.has(l.id) && l.id !== id) add(id, l.id, l.pred)
-  for (const r of view.incoming.get(id) ?? []) if (r.id !== id) add(r.id, id, r.pred)
-  const nodes = [...keys].map((k) => { const n = view.byId.get(k)!; return { key: k, kind: n.kind, label: n.label } })
-  return { nodes, edges }
+  for (const l of it.links) add(l.id, l.pred)
+  for (const r of view.incoming.get(id) ?? []) add(r.id, r.pred)
+  return [...out.values()]
 }
 
 // Items matching a search text (label, id or type, accents ignored) and an optional kind.

@@ -18,19 +18,19 @@ const nhom = computed(() => nhomTuDien(view.value.rows))
 <template>
   <UiPanel flush title="Từ điển dữ liệu">
     <p v-if="view.state === 'loi'" class="px-5 py-4 text-body text-fog">Chưa tải được từ điển dữ liệu.</p>
-    <p v-else-if="!nhom.length" class="px-5 py-4 text-body text-fog">Chưa có khái niệm nào.</p>
+    <p v-else-if="!nhom.length" class="px-5 py-4 text-body text-fog">Chưa có mục nào.</p>
     <template v-else>
-      <UiDisclosure v-for="g in nhom" :key="g.loaiNhan" class="border-t border-paper first:border-t-0">
-        <template #summary><span>{{ g.loaiNhan }} {{ g.n }}</span>
-          <UiBadge v-if="g.chuaCoGoc" tone="wait">{{ g.chuaCoGoc }} chưa có gốc</UiBadge>
-          <UiBadge v-if="g.nhieuGoc" tone="wait">Nhiều nguồn cùng nhận là gốc</UiBadge></template>
-        <div class="overflow-x-auto px-5 pb-4">
+      <UiDisclosure v-for="g in nhom" :key="g.loaiNhan" class="border-t border-ash px-4.5 py-1 first:border-t-0">
+        <template #summary><span class="flex flex-wrap items-center gap-x-2">{{ g.loaiNhan }} <span class="font-normal text-fog">({{ g.n }})</span>
+          <UiBadge v-if="g.chuaCoGoc" tone="wait">{{ g.chuaCoGoc }} chưa có nguồn được tin</UiBadge>
+          <UiBadge v-if="g.nhieuGoc" tone="wait">Nhiều nguồn cùng được tin</UiBadge></span></template>
+        <div class="overflow-x-auto pb-3">
           <table class="w-full text-left text-body">
             <thead class="text-micro text-fog">
               <tr>
-                <th scope="col" class="py-1 pr-4 font-normal">Khái niệm</th>
-                <th scope="col" class="py-1 pr-4 font-normal">Nguồn mang nó</th>
-                <th v-if="g.coQuyTrinh" scope="col" class="py-1 font-normal">{{ T('quyTrinh') }} đọc nó</th>
+                <th scope="col" class="py-1 pr-4 font-normal">Thông tin</th>
+                <th scope="col" class="py-1 pr-4 font-normal">Có ở nguồn</th>
+                <th v-if="g.coQuyTrinh" scope="col" class="py-1 font-normal">{{ T('quyTrinh') }} dùng tới</th>
               </tr>
             </thead>
             <tbody>
@@ -39,7 +39,7 @@ const nhom = computed(() => nhomTuDien(view.value.rows))
                 <td class="py-2 pr-4">
                   <span v-if="!r.nguon.length" class="text-fog">Chưa nguồn nào</span>
                   <template v-else>
-                    <span v-for="(n, i) in r.nguon" :key="n.nhan">{{ i ? ', ' : '' }}{{ n.nhan }}<span v-if="n.goc" class="text-steel"> (gốc)</span></span>
+                    <span v-for="(n, i) in r.nguon" :key="n.nhan">{{ i ? ', ' : '' }}{{ n.nhan }}<span v-if="n.goc" class="text-steel"> (được tin)</span></span>
                   </template>
                 </td>
                 <td v-if="g.coQuyTrinh" class="py-2">{{ r.quyTrinh || '—' }}</td>
