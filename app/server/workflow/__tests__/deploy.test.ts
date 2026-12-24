@@ -138,7 +138,7 @@ test('a DMN file whose decisions are only partly present is refused before anyth
   for (const present of twoKeys) {
     const s = fake()
     s.decisions.set(present, 1)
-    await assert.rejects(deployPackage(s.gw, 'svc', twoFiles, SOURCES), (e: unknown) => (e as { status?: number }).status === 409 && /luật/.test((e as Error).message))
+    await assert.rejects(deployPackage(s.gw, 'svc', twoFiles, SOURCES), (e: unknown) => (e as { status?: number }).status === 409 && /bảng quy tắc/.test((e as Error).message))
     assert.deepEqual(s.posts, [])
     assert.equal(s.decisions.get(present), 1, 'no new version of an existing key')
   }

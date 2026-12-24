@@ -3,6 +3,7 @@
 // head must exist as a person before a unit can name them. Every step creates or updates, so a failed install is fixed
 // by installing again; nothing is deleted and nobody loses a role.
 import { slugOf } from '../ekg/nguon-ngoai.ts'
+import { REFUSED } from '../infra/platform.ts'
 import { newPassword } from '../org/users.ts'
 import { dataObjects, parseXml } from '../workflow/bpmn.ts'
 import { congKhaiOf } from '../workflow/cong-khai.ts'
@@ -94,6 +95,6 @@ export async function installPack(pack: ParsedPack, { call, writeBudgets, passwo
     return { ok: true, done, accounts }
   } catch (e) {
     if (!(e instanceof Stop)) log?.error({ err: e, detail: (e as { detail?: unknown }).detail }, 'pack install failed')
-    return { ok: false, message: e instanceof Stop ? e.message : 'Nền tảng từ chối yêu cầu', done, accounts }
+    return { ok: false, message: e instanceof Stop ? e.message : REFUSED, done, accounts }
   }
 }
