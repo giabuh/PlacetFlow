@@ -6,6 +6,7 @@ import { computed, reactive, ref, shallowRef, watch, type PropType } from 'vue'
 import UiAlert from '../../../ui/UiAlert.vue'
 import UiButton from '../../../ui/UiButton.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
+import UiDisclosure from '../../../ui/UiDisclosure.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
 import { t } from '../../../core/terms.ts'
 import { input } from '../../../ui/classes.ts'
@@ -20,10 +21,11 @@ type AskPostFn = (path: string, body: unknown) => Promise<unknown>
 const props = defineProps({
   open: Boolean, graph: { type: Object as PropType<CanvasGraph>, required: true }, catalog: { type: Object as PropType<CanvasCatalog>, required: true },
   ask: { type: Function as PropType<AskPostFn>, required: true }, entryId: { type: String, default: '' }, inline: Boolean,
+  canEditSource: Boolean, // the draft may be edited as text
   // An import the screen already read (the start card's files), shown as if picked here.
   answer: { type: Object as PropType<ImportAnswer | null>, default: null },
 })
-const emit = defineEmits(['open', 'close', 'pack'])
+const emit = defineEmits(['open', 'close', 'pack', 'source'])
 
 const result = shallowRef<ImportAnswer | null>(props.answer)
 const picks = reactive<Record<string, string>>({})
@@ -139,6 +141,9 @@ const dialog = () => ({ open: props.open, title: props.entryId ? 'Thay giá tr�
         <div class="flex flex-wrap gap-2"><UiButton id="imp-pack" @click="emit('pack')">Xuất gói ứng dụng</UiButton><UiButton id="imp-export" :disabled="exporting" @click="download">{{ `Tải gói ${t('quyTrinh')} về máy` }}</UiButton></div>
         <UiAlert v-if="exportError" tone="error">{{ exportError }}</UiAlert>
       </section>
+      <UiDisclosure v-if="!entryId && canEditSource" summary="Chi tiết kỹ thuật">
+        <UiButton id="imp-json" @click="emit('source')">Sửa JSON</UiButton>
+      </UiDisclosure>
     </div>
   </component>
 </template>

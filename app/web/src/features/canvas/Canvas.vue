@@ -366,10 +366,9 @@ const clock = (at: number | string) => new Date(at).toLocaleTimeString('vi-VN', 
 const menu = computed(() => showStart.value ? [] : [
   ...(isApp.value && app.row.value ? [{ id: 'history', label: 'Phiên bản', disabled: !!props.busy }] : []),
   ...(!studio.value ? [{ id: 'import', label: 'Nhập và xuất' }] : []),
-  ...(!offer.value ? [{ id: 'json', label: 'Sửa JSON', disabled: !!props.busy }] : []),
   ...(config.value.ai && isNew.value && !studio.value && !isApp.value ? [{ id: 'ai', label: `AI vẽ ${t('quyTrinh')}` }] : []),
 ])
-const MENU: Record<string, () => unknown> = { history: () => app.openHistory(), import: () => openImport(), json: () => json.value?.begin(), ai: () => openAssistant() }
+const MENU: Record<string, () => unknown> = { history: () => app.openHistory(), import: () => openImport(), ai: () => openAssistant() }
 const pickMenu = (id: string) => { MENU[id]?.() }
 const conflictBox = ref<HTMLElement | null>(null)
 const checkFailedBox = ref<HTMLElement | null>(null)
@@ -1292,7 +1291,7 @@ const openNewer = () => run('Đang mở…', async () => {
       </div>
       <StatusBar v-if="!showStart && view !== 'app'" class="shrink-0" :findings="visibleFindings" :answered="answeredOnce" :failed="checkFailed" :data-on="dataOpen" :drawing="view === 'flow'" :unchanged="unchanged" :nobody="nobody" @pick="pick" @open="listOpen = !listOpen" @data="toggleData" @note="addNote" />
       </div>
-      <ImportDialog v-if="importOpen" :key="importEntry" open :graph="graph" :catalog="catalog" :ask="askPost" :entry-id="importEntry" :answer="importAnswer" @pack="(closeImport(), exporting = true)"
+      <ImportDialog v-if="importOpen" :key="importEntry" open :graph="graph" :catalog="catalog" :ask="askPost" :entry-id="importEntry" :answer="importAnswer" @pack="(closeImport(), exporting = true)" :can-edit-source="!offer && !busy" @source="(closeImport(), json?.begin())"
         @open="onImportOpen" @close="closeImport" />
       <ProcessInfoDialog :open="infoOpen" :graph="graph" :catalog="catalog" :server-name="originalName" :focus-target="infoTarget" @ops="dispatch" @close="(infoOpen = false, infoTarget = null)" />
       <AppTemplateDialog v-if="appTemplate" :key="appTemplate.id" :template="appTemplate" :catalog="catalog" :user-roles="userRoles" @create="createApp($event, true)" @close="appTemplate = null" @roles="navigate('roles')" />

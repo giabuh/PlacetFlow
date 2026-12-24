@@ -898,7 +898,7 @@ test('drawing with AI is in the menu only while creating', async () => {
   const creating = await open({ processKey: null })
   for (const live of ['Thao tác khác', 'Chạy thử', 'Bản đồ dữ liệu', 'Ghi chú']) assert.ok(!creating.button(live), `${live} waits under the start card`)
   await creating.click('Tự tạo từng bước')
-  assert.deepEqual(await creating.menu(), ['import', 'json', 'ai'])
+  assert.deepEqual(await creating.menu(), ['import', 'ai'])
   for (const live of ['Chạy thử', 'Bản đồ dữ liệu', 'Ghi chú']) assert.ok(creating.button(live), live)
   creating.close()
   const editing = await open()
