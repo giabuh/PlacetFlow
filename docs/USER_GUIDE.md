@@ -22,7 +22,7 @@ Tổ chức của bạn có thể đổi các từ "đề nghị", "hồ sơ", "
 
 ## Bắt đầu
 
-Sau khi đăng nhập, bạn thấy **Trang chính**: phần **Cần bạn làm** ở trên, **Đề nghị gần đây** ở dưới.
+Sau khi đăng nhập, bạn thấy **Trang chính**: phần **Cần bạn làm** ở trên, **Đề nghị gần đây** ở dưới. Phần **Để bạn biết** hiện khi có kết quả báo cho nhóm của bạn: bạn không phải làm gì, đọc xong thì bấm **Đã đọc**. Kết quả tự mất sau 30 ngày.
 
 - Thanh bên trái chỉ hiện những trang bạn được dùng. Trên điện thoại, các trang dùng hằng ngày nằm ở thanh dưới cùng; bấm nút ba gạch để mở các trang còn lại.
 - Ô **Tìm việc, đề nghị, trang…** ở trên cùng (Ctrl+K) tìm cả tên cũ của một trang.
@@ -32,14 +32,15 @@ Sau khi đăng nhập, bạn thấy **Trang chính**: phần **Cần bạn làm*
 
 **Vân tay hoặc khuôn mặt:** vài bước quan trọng cần chắc chắn chính bạn đang làm. Trên trang **Tài khoản và mật khẩu**, bấm **Cài đặt trên máy này** một lần cho mỗi máy hoặc điện thoại bạn dùng.
 
-**Nhập số và ngày:** gõ số tiền như bạn quen viết, ví dụ 1.200.000. Gõ ngày theo thứ tự ngày/tháng/năm, ví dụ 05/01/2027, hoặc bấm biểu tượng lịch. Ngày chưa đủ hoặc không có thật thì ô báo ngay bên dưới.
+**Nhập số và ngày:** gõ số tiền như bạn quen viết, ví dụ 1.200.000 hoặc 80 triệu. Gõ ngày theo thứ tự ngày/tháng/năm, ví dụ 05/01/2027, hoặc bấm biểu tượng lịch. Ngày chưa đủ hoặc không có thật thì ô báo ngay bên dưới.
 
 ## Gửi đề nghị
 
-1. Bấm **Tạo đề nghị**, chọn thứ bạn muốn gửi. Mỗi mục cho biết ai duyệt và bạn nhận được văn bản gì.
+1. Bấm **Tạo đề nghị**, chọn thứ bạn muốn gửi. Mỗi mục cho biết ai có thể duyệt và bạn nhận được văn bản gì.
 2. Điền biểu mẫu. Khi tổ chức có bật AI, bạn có thể mở **Mô tả bằng lời để AI điền giúp**, viết nhu cầu rồi bấm **Điền giúp**. Trợ lý chỉ điền ô còn trống; bạn đọc lại trước khi gửi.
-3. Đọc dòng **Hay bị trả lại vì** nếu có: đó là những lỗi người gửi trước hay gặp.
-4. Bấm **Gửi đề nghị**. Hệ thống kiểm tra điều kiện rồi mới gửi. Có chỗ cần xem lại thì trang nói rõ chỗ nào; bạn chọn **Sửa lại** hoặc **Vẫn gửi**.
+3. Ô nhà cung cấp: gõ tên hoặc mã số thuế rồi chọn trong danh sách. Không có thì bấm **Không thấy trong danh sách** và ghi tên; người duyệt sẽ được báo.
+4. Đọc phần **Trước đây hay bị trả lại vì** dưới biểu mẫu nếu có: đó là những lỗi người gửi trước hay gặp.
+5. Bấm **Gửi đề nghị**. Hệ thống kiểm tra điều kiện rồi mới gửi. Có chỗ cần xem lại thì trang nói rõ chỗ nào; bấm **Sửa lại** để tới đúng mục đó, hoặc **Vẫn gửi**.
 
 Đang điền dở mà rời trang, lần sau mở lại biểu mẫu bạn chọn **Tiếp tục nội dung đang điền** hoặc **Bỏ và điền từ đầu**.
 
@@ -47,7 +48,7 @@ Nếu bạn là người duyệt duy nhất của một bước, đề nghị c�
 
 ## Theo dõi đề nghị của bạn
 
-Mở **Đề nghị của tôi** rồi bấm vào một đề nghị. Đầu trang cho biết đề nghị đang ở đâu, ai đang xem và bạn có cần làm gì không. Bên dưới là **Các bước**, **Nội dung đã gửi** và **Lịch sử xử lý**.
+Mở **Đề nghị của tôi** rồi bấm vào một đề nghị. Đầu trang cho biết đề nghị đang ở đâu, ai đang xem và bạn có cần làm gì không. Bên dưới là **Các bước**, **Nội dung đã gửi** và **Lịch sử xử lý**. Bước nào được bỏ qua thì có dòng ghi lý do. Trong danh sách, bấm **Đang xử lý**, **Đã duyệt** hoặc **Từ chối** để lọc.
 
 | Trang ghi | Bạn làm gì |
 |---|---|
@@ -67,33 +68,35 @@ Việc điền thêm thông tin thì điền xong và bấm nút ở cuối tran
 
 ## Duyệt hồ sơ
 
-1. Mở **Việc cần làm**. Việc chờ lâu nhất đứng đầu. Có việc mới trong lúc bạn đang xem thì trang hiện nút báo số việc mới; bấm để xem.
-2. Bấm một hồ sơ. Đọc phần **Cần xem trước khi quyết định** trước, rồi đến nội dung và **Dữ liệu đối chiếu**. Bấm **Căn cứ** để biết một dòng lấy từ đâu.
+1. Mở **Việc cần làm**. Việc chờ lâu nhất đứng đầu; ai nhắc bạn thì lời nhắc hiện ngay trên việc đó. Có việc mới trong lúc bạn đang xem thì trang hiện nút báo số việc mới; bấm để xem.
+2. Bấm một hồ sơ. Đọc phần **Cần xem trước khi quyết định** trước: ba điểm nặng nhất và dòng ngân sách; bấm **Xem thêm … điểm** để đọc phần còn lại. Rồi đọc nội dung và **Dữ liệu đối chiếu**. Dòng **Chưa có** cho biết người gửi để trống mục nào. Bấm **Căn cứ** để biết một dòng lấy từ đâu.
 3. Bấm một trong ba nút:
    - **Duyệt**;
    - **Yêu cầu bổ sung**: ghi người gửi cần bổ sung gì. Khi có AI, **Soạn giúp tôi** viết nháp câu này;
    - **Từ chối**: phải ghi lý do. Người gửi sẽ đọc lý do này.
 
-Quyết định được ghi lại và không rút lại được. Bạn không tự duyệt được đề nghị do chính mình gửi.
+Quyết định được ghi lại và không rút lại được. Bạn không tự duyệt được đề nghị do chính mình gửi. Quyết định xong, trang cho biết hồ sơ đi tiếp tới ai; **Mở việc tiếp theo** mở hồ sơ chờ lâu nhất.
+
+**Câu gợi ý ở đầu trang:** "Cần xem kỹ" nghĩa là có điểm nặng phải đọc trước, hệ thống không gợi ý duyệt. "Nên yêu cầu bổ sung" nghĩa là nên hỏi lại người gửi.
 
 **Nhận xét trên hồ sơ** có bốn mức: Không thấy vấn đề, Cần xem kỹ, Không đủ điều kiện, Chưa có nhận xét. Nhận xét do quy tắc hoặc AI đưa ra để bạn tham khảo; người quyết định là bạn. Chưa bật AI thì quy tắc vẫn kiểm tra hồ sơ.
 
-**Hồ sơ chi tiền** cho biết ngân sách của đơn vị sẽ dùng đến đâu nếu bạn duyệt, giá so với những lần mua trước và những dấu hiệu cần kiểm tra. Người gửi không thấy phần này.
+**Hồ sơ chi tiền** cho biết ngân sách của đơn vị sẽ dùng đến đâu nếu bạn duyệt, giá so với những lần mua trước và những dấu hiệu cần kiểm tra. "Chưa tính … bạn vừa duyệt" là khoản bạn mới duyệt mà số ngân sách chưa kịp cộng. Người gửi không thấy phần này.
 
 **Duyệt nhiều hồ sơ cùng lúc:** bấm **Duyệt nhiều hồ sơ**, bỏ chọn hồ sơ bạn muốn xem riêng, rồi bấm **Duyệt … hồ sơ**. Chỉ những hồ sơ đã đạt kiểm tra và ảnh hưởng không lớn mới có trong danh sách. Hệ thống cộng dồn ngân sách của các hồ sơ vừa duyệt; hồ sơ nào làm mức dùng lên từ 90% trở lên được để lại cho bạn xem riêng.
 
-**Đã xử lý** hiện những hồ sơ gần nhất; bấm **Xem thêm hồ sơ cũ hơn** để đọc tiếp.
+**Đã xử lý** xếp theo lúc bạn quyết định, mới nhất ở trên; bấm **Xem thêm hồ sơ cũ hơn** để đọc tiếp.
 
 ## Theo dõi tiến độ
 
 Trang này có cho ban giám đốc, người quản trị quy trình và người duyệt.
 
-- **Theo dõi tiến độ** liệt kê mọi hồ sơ đang mở của các quy trình bạn theo dõi, chờ lâu nhất ở trên, kèm bước hiện tại và người đang giữ. Bấm **Quá hạn** để chỉ xem hồ sơ trễ.
+- **Theo dõi tiến độ** liệt kê mọi hồ sơ đang mở của các quy trình bạn theo dõi, chờ lâu nhất ở trên, kèm bước hiện tại và người đang giữ. Phần **Chậm nhất hiện giờ** cho biết mỗi quy trình đang kẹt ở bước nào. Bấm **Quá hạn** để chỉ xem hồ sơ trễ. Hồ sơ có ổ khóa là hồ sơ bạn chỉ theo dõi, không mở được nội dung.
 - Tab **Lý do hay bị trả lại** cho biết vì sao hồ sơ hay bị trả về hoặc từ chối. Người quản trị quy trình bấm **Sửa để không lặp lại** để sửa biểu mẫu hoặc thêm quy tắc.
 
-**Tổng quan** mở đầu bằng **Cần bạn xử lý**: việc gấp nhất đứng đầu và đã mở sẵn, kèm nút như **Nhắc người duyệt** hoặc **Giao người khác**. Phần **Số liệu** ở dưới tính theo 7, 30 hoặc 90 ngày; bấm một con số để xem danh sách làm nên nó.
+**Tổng quan** mở đầu bằng **Cần bạn xử lý**: việc gấp nhất đứng đầu và đã mở sẵn, kèm nút như **Nhắc người duyệt** hoặc **Giao người khác**. Lời nhắc hiện trên việc của người được nhắc, mỗi người một lần mỗi ngày cho một bước. Hồ sơ không giao được cho chính người đã gửi nó; muốn đổi người làm thay thì bấm **Đổi người**, người trước không còn thấy hồ sơ đó. Phần **Số liệu** ở dưới tính theo 7, 30 hoặc 90 ngày; bấm một con số để xem danh sách làm nên nó.
 
-**Nhật ký quyết định** (ban giám đốc, quản trị quy trình) ghi ai đã quyết định gì, lúc nào và đã thấy gì lúc đó. Tìm theo nội dung, người quyết định hoặc ngày. Dòng "Bản ghi còn nguyên, chưa ai sửa từ lúc quyết định" nghĩa là nội dung chưa bị thay đổi; nó không nói quyết định đúng hay sai. Bấm **In tờ căn cứ** để in một bản ghi.
+**Nhật ký quyết định** (ban giám đốc, quản trị quy trình) ghi ai đã quyết định gì, lúc nào và đã thấy gì lúc đó. Mỗi dòng có số tiền; mức ảnh hưởng cao có kèm lý do ngắn. Tìm theo nội dung, người quyết định hoặc ngày. Dòng "Bản ghi còn nguyên, chưa ai sửa từ lúc quyết định" nghĩa là nội dung chưa bị thay đổi; nó không nói quyết định đúng hay sai. Bấm **In tờ căn cứ** để in một bản ghi.
 
 **Dữ liệu tổ chức** (ban giám đốc, quản trị quy trình): ở tab **Tra cứu tổ chức**, gõ tên đơn vị, người hoặc nhà cung cấp để mở trang của mục đó và xem mọi thứ liên quan. Ô **Xem tại ngày** cho xem tổ chức như vào một ngày đã qua. Tab **Thiết bị** chỉ hiện khi có thiết bị gửi số đo.
 
@@ -101,7 +104,7 @@ Trang này có cho ban giám đốc, người quản trị quy trình và ngư�
 
 **Nhận văn bản:** mở đề nghị đã duyệt trong **Đề nghị của tôi**, bấm **Xem văn bản** hoặc **Tải PDF**.
 
-**Tìm văn bản đã cấp:** người của nhóm cấp văn bản mở **Văn bản đã cấp**, tìm bằng tên, mã số hoặc mã in trên dòng, ví dụ VB-2026-5CD1A0B2. Các tab **Cần xem lại**, **Còn hiệu lực**, **Hết hạn**, **Đã thu hồi** lọc danh sách.
+**Tìm văn bản đã cấp:** người của nhóm cấp văn bản mở **Văn bản đã cấp**, tìm bằng nội dung đề nghị, tên người hoặc mã in trên dòng, ví dụ VB-2026-5CD1A0B2. Các tab **Cần xem lại**, **Còn hiệu lực**, **Hết hạn**, **Đã thu hồi** lọc danh sách.
 
 **Thu hồi:**
 
@@ -111,11 +114,11 @@ Trang này có cho ban giám đốc, người quản trị quy trình và ngư�
 
 **Cấp lại:** văn bản thu hồi vì sai thông tin có nút **Cấp lại bản đúng**. Bạn chỉ sửa được lời văn. Muốn đổi nhà cung cấp, số tiền, đơn vị chịu chi hoặc loại chi, hãy gửi đề nghị mới.
 
-**Kiểm tra một văn bản (ai cũng làm được, không cần tài khoản):** quét mã QR trên giấy, hoặc mở trang đầu của PlacetFlow và nhập mã 36 ký tự in cạnh mã QR. Trang trả lời: Còn hiệu lực, Hết hạn, Đã thu hồi, Không tìm thấy, Chưa xác minh được hoặc Đường dẫn chưa đủ, kèm việc cần làm. Có tệp PDF thì chọn tệp trên trang đó để so với bản gốc.
+**Kiểm tra một văn bản (ai cũng làm được, không cần tài khoản):** quét mã QR trên giấy, hoặc mở trang đầu của PlacetFlow, bấm **Kiểm tra một văn bản bạn đang cầm** và nhập mã 36 ký tự in cạnh mã QR. Gõ sai thì trang chỉ ra ký tự sai và giữ nguyên mã để bạn sửa. Trang trả lời: Còn hiệu lực, Hết hạn, Đã thu hồi, Không tìm thấy, Chưa xác minh được hoặc Đường dẫn chưa đủ, kèm việc cần làm. Trang này không hiện số tiền và người duyệt; cần chắc về những điều đó thì chọn tệp PDF trên trang để so với bản gốc, hoặc hỏi đơn vị cấp.
 
 ## Sổ dữ liệu
 
-Sổ dữ liệu giữ những thứ bạn tra cứu nhiều lần: thiết bị, khách hàng, hợp đồng.
+Sổ dữ liệu giữ những thứ bạn tra cứu nhiều lần: thiết bị, khách hàng, hợp đồng. Quản trị quy trình và trưởng đơn vị tạo được sổ; sổ của trưởng đơn vị chỉ chia sẻ được trong nhóm mình phụ trách.
 
 **Tạo sổ từ Excel:**
 
@@ -139,7 +142,9 @@ Trưởng đơn vị (và người được giao tải tệp) đưa số liệu 
 
 1. Mở **Dữ liệu của phòng**, bấm **Tải tệp lên**, chọn tệp Excel hoặc CSV. Hệ thống đọc trang tính đầu tiên, tối đa 5.000 dòng và 40 cột.
 2. Xem lại các dòng, đặt tên dữ liệu, bấm **Tiếp tục**.
-3. Đọc phần **Tệp này nói về gì?**, sửa cột nào hiểu sai, rồi bấm **Đúng rồi, dùng dữ liệu này**.
+3. Đọc phần **Tệp này nói về gì?**: trang nói rõ số liệu sẽ dùng vào việc gì, và báo trước nếu tệp chỉ để xem lại. Sửa cột nào hiểu sai, rồi bấm **Đúng rồi, lưu dữ liệu này**. Muốn sửa từng dòng hoặc được nhắc ngày kiểm tra thì bấm **Tạo sổ từ tệp này**.
+
+**Xem lại số đã đưa vào:** bấm tên dữ liệu hoặc **Xem**. Chỉ trưởng đơn vị và người đã tải bản đang dùng xem được các dòng.
 
 **Tải bản mới:** bấm **Tải bản mới** ở dòng của dữ liệu. Bạn thấy trước dòng nào thêm, bớt, đổi rồi mới bấm **Cập nhật dữ liệu**. Nút **⋯** có **Người tải bản mới** để giao việc này cho một người trong phòng, **Tải tệp mẫu** và **Các lần đã tải**.
 
@@ -152,13 +157,19 @@ Dành cho người có vai trò Quản trị quy trình. Sửa quy trình cần 
 ### Tạo một quy trình
 
 1. Mở **Quản lý quy trình**, bấm **Tạo quy trình**.
-2. Gõ việc bạn muốn làm rồi chọn một mẫu gần nhất. Không có mẫu hợp thì chọn **Để AI vẽ theo mô tả**, **Tự tạo từng bước** hoặc **Mở từ tệp**.
+2. Tìm một mẫu gần giống, ví dụ nghỉ phép, rồi chọn mẫu đó. Không có mẫu hợp thì chọn **Để AI vẽ theo mô tả**, **Tự tạo từng bước** hoặc **Mở từ tệp**.
 3. Trả lời ai được gửi, ai duyệt, ai làm từng bước, rồi bấm **Tạo bản nháp**. Trang báo trước nếu có đơn vị chưa có trưởng hoặc người chưa thuộc đơn vị nào.
 4. Quy trình mở ra ở mục **Các bước**. Bấm **Thêm bước** để thêm, **Sửa** để đổi. Chỗ còn thiếu được hỏi ngay trên bước đó, và dòng dưới cùng ghi còn mấy việc phải làm.
-5. Bấm **Chạy thử** rồi **Chạy hết** để xem hồ sơ sẽ đi qua những bước nào. Chạy thử không tạo hồ sơ thật.
+5. Bấm **Chạy thử** rồi **Chạy hết** để xem từng trường hợp đi qua những bước nào và ai làm bước đó. Chạy thử không tạo hồ sơ thật.
 6. Bấm **Đưa vào sử dụng**, đọc lại quy trình bằng lời, rồi bấm **Đưa vào sử dụng** lần nữa. Trước lúc này chưa ai gửi được.
 
-**Sơ đồ** là cùng một quy trình, vẽ thành hình; dùng khi có nhiều đường đi khác nhau. **Hoàn tác** (Ctrl+Z) dùng được ở mọi mục. Bản nháp được giữ trong trình duyệt; bấm **Lưu** để giữ trên máy chủ.
+**Sơ đồ** là cùng một quy trình, vẽ thành hình; dùng khi có nhiều đường đi khác nhau. **Hoàn tác** (Ctrl+Z) dùng được ở mọi mục. Bản nháp được giữ trong trình duyệt; bấm **Lưu bản nháp** để giữ trên máy chủ.
+
+**Bước chỉ dành cho một số hồ sơ:** dưới **Chia trường hợp** có hai chỗ thêm bước. **Thêm bước cho trường hợp …** chỉ chạy cho trường hợp đó, **Thêm bước cho mọi trường hợp** chạy cho tất cả. Bước nào không dành cho mọi hồ sơ luôn có chữ "chỉ khi …" trong hộp kiểm tra và trong danh sách quy trình.
+
+**Báo cho một nhóm biết kết quả:** ở **Các bước**, phần **Khi có kết quả**, bấm **Báo cho** và chọn nhóm. Người trong nhóm không phải làm gì; họ đọc được những gì người gửi đã điền và kết quả trong 30 ngày, trừ mục đã giới hạn người xem ở một bước.
+
+**Số ngày tự tính:** trong biểu mẫu, chọn loại **Số ngày, tính từ hai ngày** để người gửi không phải tự đếm. Hệ thống tính cả ngày đầu, ngày cuối, thứ Bảy và Chủ nhật.
 
 **Các bước có thể thêm:** Tra dữ liệu, Quy tắc, Chia trường hợp, Duyệt, Điền thêm thông tin, Trả lại người gửi sửa, Nhận xét trước khi duyệt, Cấp văn bản, Ghi vào dữ liệu phòng ban, và các tiện ích mở rộng đã cài.
 
@@ -170,7 +181,7 @@ Dành cho người có vai trò Quản trị quy trình. Sửa quy trình cần 
 
 Nút **⋯** ở mỗi dòng có **Sửa quy trình**, **Sửa giao diện**, **Xem lần thay đổi gần nhất** và **Ngừng nhận hồ sơ mới** (hồ sơ đang mở vẫn chạy tiếp; mở lại lúc nào cũng được). Dòng ghi **Có việc bị kẹt** thì bấm **Xem việc bị kẹt** để đọc lỗi và cho chạy lại.
 
-Trong lúc soạn, nút **⋯** có **Phiên bản** (dùng lại một bản trước), **Nhập và xuất** và **Sửa JSON** (dành cho kỹ thuật).
+Trong lúc soạn, nút **⋯** có **Phiên bản** (dùng lại một bản trước) và **Nhập và xuất** (phần **Chi tiết kỹ thuật** có **Sửa JSON**).
 
 ### Sửa giao diện
 
@@ -199,15 +210,15 @@ Người quản trị hệ thống mở **Tiện ích mở rộng** để thêm 
 
 Dành cho người có vai trò Quản trị hệ thống.
 
-- **Thêm người:** bấm **Thêm người**, điền họ tên, email, đơn vị và vai trò, bấm **Tạo tài khoản**. Bấm **Sao chép để gửi** để gửi mật khẩu tạm; mật khẩu chỉ hiện một lần.
-- **Sửa một người:** bấm tên người đó. Ở đây cũng có **Cấp lại mật khẩu** và **Khóa tài khoản**. Khi khóa một người đang là người duyệt duy nhất, trang nhắc bạn đổi người duyệt trước.
-- **Thêm đơn vị:** bấm **Thêm đơn vị** dưới danh sách đơn vị.
+- **Thêm người:** bấm **Thêm người**, điền họ tên, email, đơn vị và vai trò, bấm **Tạo tài khoản**. Bấm **Sao chép để gửi** để gửi địa chỉ trang, tên đăng nhập và mật khẩu tạm; mật khẩu chỉ hiện một lần.
+- **Sửa một người:** bấm tên người đó. Ở đây cũng có **Cấp lại mật khẩu** và **Khóa tài khoản**. Khi khóa người đang duyệt cho một đơn vị, trang hỏi chọn người thay rồi đưa bạn trở lại để khóa. Dòng đỏ **Chưa khóa** nghĩa là người đó vẫn đăng nhập được.
+- **Thêm đơn vị:** bấm **Thêm đơn vị** dưới danh sách đơn vị. Đưa người đã có tài khoản vào: mở đơn vị, bấm **Chọn người đã có tài khoản**.
 - **Đổi người duyệt:** chọn đơn vị rồi bấm **Đổi người duyệt**.
-- **Vai trò** quyết định một người thấy trang nào và duyệt hồ sơ nào. Bấm **Các vai trò** để thêm hoặc đổi tên.
+- **Vai trò** quyết định một người thấy trang nào và duyệt hồ sơ nào. Bấm **Các vai trò** để xem mỗi vai trò mở được trang nào, làm bước nào, và để thêm hoặc đổi tên.
 
 ## Thiết lập tổ chức
 
-**Tên và cách gọi:** ban giám đốc mở **Tổ chức** để đặt tên in trên văn bản, số điện thoại hiện cho khách ở biểu mẫu đăng ký, và bấm **Đổi cách gọi** để đổi các từ dùng trên mọi trang. Bấm **Lưu**. Văn bản đã cấp giữ nguyên tên cũ.
+**Tên và cách gọi:** ban giám đốc hoặc quản trị hệ thống mở **Tổ chức** để đặt tên in trên văn bản, số điện thoại hiện cho khách ở biểu mẫu đăng ký, và bấm **Đổi cách gọi** để đổi các từ dùng trên mọi trang. Bấm **Lưu**. Văn bản đã cấp giữ nguyên tên cũ.
 
 **Thiết lập từ tệp:** tạo đơn vị, tài khoản nhân viên và định mức cùng lúc từ bảng Excel. Việc này cần một tài khoản có đủ ba vai trò Ban Giám đốc, Quản trị quy trình và Quản trị hệ thống. Từ trang **Tổ chức**, bấm **Mở thiết lập** rồi đi qua bốn bước: chọn tệp, kiểm tra, quy trình gợi ý (khi có AI), cài. Mật khẩu lần đầu chỉ hiện ở thẻ vừa cài: bấm **Tải danh sách mật khẩu** ngay.
 
@@ -241,7 +252,7 @@ Trợ lý không tự duyệt và không tự gửi thay bạn.
 
 ### Kết nối Claude hoặc ChatGPT
 
-Khi tổ chức có bật, bấm tên bạn › **Kết nối trợ lý AI** và làm theo các bước trên trang. Trợ lý bên ngoài làm việc bằng tài khoản của bạn và chỉ thấy những gì bạn được xem.
+Khi tổ chức có bật, bấm tên bạn › **Kết nối trợ lý AI** và làm theo các bước trên trang. Trợ lý bên ngoài làm việc bằng tài khoản của bạn và chỉ thấy những gì bạn được xem. Claude và ChatGPT chỉ nối được khi trang có địa chỉ https công khai; chưa có thì trang báo **Chưa nối được**.
 
 - Việc hằng ngày (gửi, duyệt, trả lại, bổ sung): trợ lý đưa ra một thẻ ghi rõ sẽ làm gì. Đọc kỹ rồi mới đồng ý; thẻ có hiệu lực 5 phút.
 - Việc quan trọng (người dùng, quy chế, thu hồi văn bản): trợ lý đưa đường dẫn để bạn mở PlacetFlow, đọc lại và tự bấm xác nhận. Đường dẫn có hiệu lực 30 phút.

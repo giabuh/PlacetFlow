@@ -107,7 +107,7 @@ Xem từng cái ở mọi trạng thái trong trang trưng bày (mục Xem thử
 | `UiPanel` | Khung của một khối. `flush` khi bên trong là danh sách hoặc bảng |
 | `UiActionBar` | Thanh nút ở cuối cột nội dung, mỗi trang một thanh. Nó đứng ngoài thẻ `<form>` nên nút gửi cần thuộc tính `form`. `narrow` khi trang chỉ có một cột ô nhập. Dùng cho quyết định duyệt, gửi và lưu |
 | `UiTabs` | Các phần của một trang |
-| `UiFilterTabs` | Lọc một danh sách, có số đếm; cuộn ngang trên điện thoại |
+| `UiFilterTabs` | Lọc một danh sách, có số đếm; cuộn ngang trên điện thoại, hoặc xuống dòng khi có `wrap` |
 | `UiSegment` | Cùng một thứ, xem cách khác (2 đến 4 lựa chọn) |
 | `UiDisclosure` | Chi tiết gập lại |
 
@@ -124,7 +124,7 @@ Xem từng cái ở mọi trạng thái trong trang trưng bày (mục Xem thử
 
 | Component | Khi nào dùng |
 |---|---|
-| `UiRow` | Một dòng trong `<ul>`: tên, trạng thái, thông tin phụ, một nút |
+| `UiRow` | Một dòng trong `<ul>`: tên, trạng thái, thông tin phụ, một nút. `locked` khi người đọc chỉ theo dõi, không mở được; ai mở được thì nói một lần ở đầu danh sách |
 | `UiTable`, `UiPager` | Bảng có tìm, sắp xếp, phân trang; trên điện thoại mỗi dòng thành một khối |
 | `UiEmpty` | Danh sách rỗng: nói vì sao rỗng và làm gì tiếp |
 | `UiBadge`, `UiCount` | Trạng thái bằng chữ; số đếm |
@@ -142,6 +142,7 @@ Sơ đồ quan hệ ở **Tra cứu tổ chức** (`features/ban-sao/QuanHe.vue`
 | `UiField` | Nhãn, gợi ý và lỗi quanh một ô có cùng `id`; cũng hiện lỗi do chính ô bên trong báo. Ô gốc dùng class `input`, `textarea` của `ui/classes.ts` |
 | `UiDate` | Mọi ngày người dùng nhập: gõ và đọc ngày/tháng/năm, giá trị là `YYYY-MM-DD`. Không dùng `type="date"`. Kiểm bằng `dateError()` trước khi gửi |
 | `UiSelect` | Danh sách chọn, gõ chữ đầu để tìm, không cần dấu |
+| `UiCombobox` | Ô gõ có gợi ý khi danh sách quá dài để chọn: gõ tên, chọn một dòng. Luôn có một lối ra khi không tìm thấy |
 | `UiFormSteps` | Các bước của một biểu mẫu dài |
 
 ### Trên trang
@@ -153,6 +154,7 @@ Sơ đồ quan hệ ở **Tra cứu tổ chức** (`features/ban-sao/QuanHe.vue`
 | `UiAlert` | Thông báo ở lại trên trang: `error`, `wait`, `good`, `info` |
 | `toast()` | Việc vừa xong. Lỗi thì dùng `UiAlert` |
 | `UiInfo`, `UiNotice` | Giải thích sau nút ⓘ; ghi chú ngắn của trợ lý |
+| `UiWordDiff` | Một câu trước và sau khi sửa, đánh dấu chữ khác nhau |
 
 Hộp thoại và ngăn giữ focus bên trong, đóng bằng Esc, trả focus về chỗ cũ, và không đóng khi đang gửi. Danh sách dùng chung tải lỗi thì hiện `layout/ListProblem.vue` phía trên.
 
