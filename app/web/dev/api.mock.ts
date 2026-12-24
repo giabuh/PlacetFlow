@@ -16,7 +16,7 @@ import { inUse, studioMock, receptionMock } from './studio.mock.ts'
 import { registerMock } from './registers.mock.ts'
 import { ACCOUNTS, GROUPS, needReason, withdrawnTooLate, workspacesMock } from './workspaces.mock.ts'
 import { figuresMock } from './figures.mock.ts'
-import { purchaseMock } from './purchase.mock.ts'
+import { purchaseMock, SUPPLIER } from './purchase.mock.ts'
 import { noteAction } from '../src/core/account-action.ts'
 import type { HandledRequestItem } from '../../server/requests/types.ts'
 import { apiError, noAnswer } from '../src/core/api-error.ts'
@@ -389,6 +389,8 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
   if (get && route === '/tasks') return [...list(workspaces.tasks()), ...state.tasks]
   if (get && route === '/handled') {
     const q = new URLSearchParams(query), offset = Number(q.get('offset') ?? 0)
+    // The system needs a moment to issue the paper of what was just approved.
+    for (const h of decidedNow) if (h.paper === 'issuing' && Date.now() - Date.parse(h.decidedAt!) > 8000) Object.assign(h, { paper: 'issued', waitingFor: null, ending: 'Đã duyệt', endedAt: new Date().toISOString() })
     const all = list([...decidedNow, ...workspaces.handled(), ...(who === 'sv' ? [] : F.handled())]).sort((a, b) => String(b.decidedAt).localeCompare(String(a.decidedAt)))
     const end = offset + Number(q.get('limit') ?? 20)
     return { rows: all.slice(offset, end), total: all.length, next: end < all.length ? end : null }
@@ -464,7 +466,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     const own = samples.find((s) => s.row.id === asked)
     if (own) return own.detail
     if (open && asked.startsWith('task-moi-')) return { ...F.taskDetail('task-hc1'), id: asked, details: [{ id: 'title', name: 'Nội dung', value: open.title }] }
-    const detail = F.taskDetail(route.split('/')[2])
+    const found = F.taskDetail(route.split('/')[2]), detail = params.has('mua') && 'expense' in found && found.expense ? { ...found, details: [...found.details, SUPPLIER] } : found
     const afterSubmit = params.get('afterSubmit')
     if (route.includes('task-staff-') && isDestination(afterSubmit)) return { ...detail, page: { ...defaultPage(), afterSubmit } }
     return detail
@@ -517,7 +519,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     finished.add(id!)
     const row = state.tasks.find((t) => t.id === id), decision = (body as { values?: { decision?: string } } | undefined)?.values?.decision
     if (row && decision) decidedNow.unshift({ processInstanceId: samples.some((s) => s.row.id === id) ? 'ho-so-' + id : F.taskDetail(id!).processInstanceId, process: row.process!, title: row.title!, initiatorName: row.initiatorName ?? null, amount: samples.some((s) => s.row.id === id) ? null : F.taskDetail(id!).amount, decision, decidedAt: new Date().toISOString(),
-      waitingFor: decision === 'tu-choi' ? null : decision === 'duyet' ? 'Đang xử lý tự động' : 'Bổ sung hồ sơ', holder: null, ending: decision === 'tu-choi' ? 'Từ chối' : null, endedAt: decision === 'tu-choi' ? new Date().toISOString() : null, escalation: null, issueError: null, href: null })
+      waitingFor: decision === 'tu-choi' ? null : decision === 'duyet' ? 'Đang xử lý tự động' : 'Bổ sung hồ sơ', holder: null, ending: decision === 'tu-choi' ? 'Từ chối' : null, endedAt: decision === 'tu-choi' ? new Date().toISOString() : null, escalation: null, issueError: null, paper: decision === 'duyet' ? 'issuing' : null, href: null })
     state.tasks = state.tasks.filter((t) => t.id !== id)
     return { ok: true }
   }

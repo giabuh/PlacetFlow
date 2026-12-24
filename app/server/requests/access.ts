@@ -18,6 +18,7 @@ import { canStart } from './catalog.ts'
 import { validateDraft, revisionVariables, parseRevisions } from './assistance.ts'
 import { isReview, parseTrail } from './instances.ts'
 import { levelUpOf, whoDecides } from './level-up.ts'
+import { ruleOf } from '../sources/linked.ts'
 import { KEY } from '../infra/pdftext.ts'
 import { ownedBy } from '../infra/platform.ts'
 import { ATTEMPT_VAR } from '../ekg/hop-den-outbox.ts'
@@ -255,6 +256,7 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
   }
   const decidedAt = hopDenOutbox?.nowIso ? hopDenOutbox.nowIso() : new Date().toISOString()
   // Whoever signs is named by the staff list. Their own word for themself stays out of the trail and the seal.
+  let said: Record<string, unknown> = {}
   const signer = isReview(props) || passkey ? { ...user, name: await recordName(user.username) } : user
   if (!isReview(props)) {
     // A called-in-line step has no sender (a public case has no initiator): allowedTask already limited it to the person who called it.
@@ -287,13 +289,19 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
     }
     // A stand-in decides with the authority of the task's group.
     const group = (task.groups ?? []).find((g) => user.roles.includes(g)) ?? ((task.users ?? []).includes(user.username) ? task.groups?.[0] ?? '' : '')
+    const comment = String(draft.values.comment ?? '').trim(), exception = draft.values.decision === 'duyet' ? String(draft.values.exceptionNote ?? '').trim() : ''
     const trail = [...parseTrail(previous.approvalTrail), {
-      step: task.name, by: user.username, byName: signer.name, group, at: decidedAt, decision: draft.values.decision, comment: draft.values.comment ?? '',
+      step: task.name, by: user.username, byName: signer.name, group, at: decidedAt, decision: draft.values.decision, comment: draft.values.comment ?? '', ...(exception && { exception }),
     }].slice(-50)
+    // Sealed with the decision: what the decider wrote, and what the rules had said (D70).
+    const rule = ruleOf(previous)
+    said = { yKien: comment, ...(exception && { ngoaiLe: exception }), ...(rule && { quyTac: { dat: rule.ok, lyDo: rule.reasons } }) }
     variables = [...variables,
       { name: 'lastApprover', type: 'string', value: user.username },
       { name: 'lastApproverGroup', type: 'string', value: group },
       { name: 'approvalTrail', type: 'string', value: JSON.stringify(trail) },
+      // Why the paper could not be issued before this decision; what happens after it is told anew (documents/issuing.ts).
+      ...(previous.issueError ? [{ name: 'issueError', type: 'string', value: '' }] : []),
       { name: 'approvers', type: 'string', value: (previous.approvers as string || ',').includes(`,${user.username},`) ? previous.approvers : `${previous.approvers || ','}${user.username},` },
     ]
   }
@@ -320,7 +328,7 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
     quy_trinh: keyOf(task.processDefinitionId) ?? task.processDefinitionId,
     quyet_dinh: draft.values.decision as string ?? 'duyet',
     nguoi: user.username,
-    noi_dung: { ...seal, ...(troLy && { troLy }), decidedAt },
+    noi_dung: { ...seal, ...said, ...(troLy && { troLy }), decidedAt },
   } : null
   let stageId: string | null = null
   if (sealPayload && hopDenOutbox) {

@@ -29,7 +29,7 @@ export const ACCOUNTS = {
 // The names behind the logins and the groups of these invented cases (GET /api/roles carries the groups).
 export const GROUPS = [{ ma: MINE, ten: 'Tổ Kho', phong_ban: '' }, { ma: OTHERS, ten: 'Tổ Vận hành', phong_ban: '' }]
 const PEOPLE: Record<string, string> = { 'nv.minhanh': 'Đỗ Minh Anh', 'nv.khac': 'Lê Quốc Khánh' }
-type Case = { id: string; title: string; by: string; at: number; since: number; step: number; outcome: RecordRow['outcome']; values: Record<string, RecordValue>; past: { at: number; step: string; by: string }[] }
+type Case = { id: string; title: string; by: string; at: number; since: number; step: number; outcome: RecordRow['outcome']; values: Record<string, RecordValue>; past: { at: number; step: string; by: string; comment?: string; exception?: string }[] }
 
 // A page of one's own for the first application, so the mock shows what an administrator can add.
 const report = (number: string): Block[] => [
@@ -134,7 +134,8 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
       return { id: `${t.id}-${i + 1}`, title: `${app.subject} ${String(i + 1).padStart(3, '0')}${long ? ' cần kiểm tra lại số lượng, tình trạng và người nhận trước khi chuyển sang bước sau, mã LO-2026-12-CHI-NHANH-MIEN-TRUNG-0001' : ''}`, by: i % 3 || toldOnly ? 'nv.khac' : me, at, since: at + 0.1 * DAY, step,
         outcome: step < flow.steps.length ? 'open' : rejects ? 'rejected' : i % 13 === 11 ? 'cancelled' : 'approved',
         values: counted(start, Object.fromEntries([...start, ...handled.flatMap((s) => inputs(s.id))].filter((f) => f.id !== 'title').map((f) => [f.id, valueOf(f, i, now)])), i),
-        past: handled.map((s, k) => ({ at: at + (k + 1) * 0.02 * DAY, step: s.name, by: k % 2 || toldOnly ? 'nv.khac' : me })) }
+        past: handled.map((s, k) => ({ at: at + (k + 1) * 0.02 * DAY, step: s.name, by: k % 2 || toldOnly ? 'nv.khac' : me,
+          ...(s.kind === 'review' && { comment: 'Đồng ý, nhớ giữ lại hóa đơn.', ...(i % 2 === 0 && { exception: 'Máy cũ hỏng, không chờ báo giá thứ ba được.' }) }) })) }
     })
     return { ...made, cases }
   }) : []
@@ -191,7 +192,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
   function advance(a: App, c: Case, values: Record<string, RecordValue>, by: string) {
     const step = a.flow.steps[c.step]!
     for (const f of a.inputs(step.id)) if (Object.hasOwn(values, f.id)) c.values[f.id] = f.type === 'long' ? Number(values[f.id]) : values[f.id]!
-    c.past.push({ at: Date.now(), step: step.name, by })
+    c.past.push({ at: Date.now(), step: step.name, by, ...(values.comment && { comment: String(values.comment) }) })
     c.since = Date.now()
     if (values.decision === 'tu-choi') c.outcome = 'rejected'
     else if (++c.step >= a.flow.steps.length) c.outcome = 'approved'
@@ -208,7 +209,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
       form: [...a.inputs(step.id).map(formField), ...(review ? [{ id: 'decision', name: 'Quyết định', type: 'enum', required: true, writable: true, enumValues: [{ id: 'duyet', name: 'Duyệt' }, { id: 'tu-choi', name: 'Từ chối' }] },
         { id: 'comment', name: 'Ý kiến', type: 'string', required: false, writable: true }] : [])],
       details: described(a.start), empty: a.start.filter((f) => f.type !== 'photo' && [null, undefined, ''].includes(shown[f.id] as string)).map((f) => ({ id: f.id, name: f.name, ...(f.required && { asked: true as const }) })), expense: false, staffData: a.flow.steps.slice(0, c.step).map((s) => ({ step: s.name, fields: described(a.inputs(s.id)) })).filter((s) => s.fields.length),
-      ai: null, ruleReasons: null, issueError: null, escalation: null, lastComment: null, changes: [], revisions: [], linked: [], rule: null, mode: review ? 'review' : 'staff', ghi: [], needsPasskey: false } as TaskDetailResponse
+      ai: null, ruleReasons: null, issueError: null, approvedAt: null, escalation: null, lastComment: null, changes: [], revisions: [], linked: [], rule: null, mode: review ? 'review' : 'staff', ghi: [], needsPasskey: false } as TaskDetailResponse
   }
 
   const caseOf = (id: string) => { for (const a of apps) for (const c of a.cases) if (c.id === id && c.by === me) return { a, c }; return null }
@@ -238,7 +239,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
     handled: (): HandledRequestItem[] => apps.flatMap((a) => a.cases.filter((c) => c.past.some((p) => p.by === me)).map((c) => {
       const k = c.past.findLastIndex((p) => p.by === me)
       return { processInstanceId: c.id, process: a.app.name, title: c.title, initiatorName: PEOPLE[c.by] ?? null, amount: null, decision: a.flow.steps[k]?.kind === 'review' ? c.outcome === 'rejected' && k === c.past.length - 1 ? 'tu-choi' : 'duyet' : null, decidedAt: iso(c.past[k]!.at),
-        waitingFor: c.outcome === 'open' ? a.flow.steps[c.step]!.name : null, holder: holderOf(a, c), ending: endingOf(a, c), endedAt: c.outcome === 'open' ? null : iso(c.since), escalation: null, issueError: null, href: `#/ung-dung/${a.id}/ho-so/${c.id}` }
+        waitingFor: c.outcome === 'open' ? a.flow.steps[c.step]!.name : null, holder: holderOf(a, c), ending: endingOf(a, c), endedAt: c.outcome === 'open' ? null : iso(c.since), escalation: null, issueError: null, paper: null, href: `#/ung-dung/${a.id}/ho-so/${c.id}` }
     })),
     requests: (): RequestListItem[] => apps.flatMap((a) => a.cases.filter((c) => c.by === me).slice(0, 4).map((c) => ({ owner: me, process_instance_id: c.id, process_key: a.id, title: c.title, created_at: iso(c.at), process: a.app.name, status: statusOf(a, c),
       amount: null, done: c.outcome !== 'open', running: false, comment: null, taskId: null, escalation: null, guidance: guidanceOf(a, c), revisions: [] }) as RequestListItem)),
@@ -338,9 +339,10 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
         return { row: { ...row, values: Object.fromEntries(Object.entries(row.values).filter(([id]) => own.includes(id))) }, events: [{ at: iso(c.at), text: a.app.create }, { at: iso(c.since), text: row.ending! }], done: [], steps: [],
           told: { sender: PEOPLE[c.by] ?? c.by, read: read.has(c.id) } } satisfies RecordDetail
       }
-      return { row: rowOf(a, c), events: [{ at: iso(c.at), text: a.app.create }, ...c.past.map((p) => ({ at: iso(p.at), text: p.step + (p.by === me ? ' (bạn)' : '') })), ...takenBack(c)], done: c.past.flatMap((p, i) => p.by === me ? [`wt-${c.id}-${i}`] : []),
+      const decided = c.outcome === 'approved' && c.past.some((p, i) => p.by === me && a.flow.steps[i]!.kind === 'review')
+      return { row: rowOf(a, c), ...(decided && { paper: { id: 'vb-' + c.id, issuedAt: iso(c.since), revoked: false } }), events: [{ at: iso(c.at), text: a.app.create }, ...c.past.map((p) => ({ at: iso(p.at), text: p.step + (p.by === me ? ' (bạn)' : '') })), ...takenBack(c)], done: c.past.flatMap((p, i) => p.by === me ? [`wt-${c.id}-${i}`] : []),
         steps: [...c.past.map((p, i) => ({ id: a.flow.steps[i]!.id, name: p.step, state: 'done' as const, at: iso(p.at), ...(a.flow.steps[i]!.kind === 'review' && { decision: c.outcome === 'rejected' && i === c.past.length - 1 ? 'tu-choi' : 'duyet' }),
-          ...(p.by === me ? { byName: 'Bạn' } : (manager || c.by === me) && a.flow.steps[i]!.kind === 'review' && { byName: PEOPLE[p.by] ?? p.by }) })),
+          ...(p.by === me ? { byName: 'Bạn', ...(p.comment && { comment: p.comment }), ...(p.exception && { exception: p.exception }) } : (manager || c.by === me) && a.flow.steps[i]!.kind === 'review' && { byName: PEOPLE[p.by] ?? p.by }) })),
         ...(c.outcome === 'open' ? a.flow.steps.slice(c.step).map((s, i) => ({ id: s.id, name: s.name, state: i ? 'next' as const : 'current' as const })) : [])] } satisfies RecordDetail
     },
   }

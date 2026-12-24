@@ -24,7 +24,7 @@ import { checkKind } from '../infra/file-kind.ts'
 import { verdictBy, verdictFrom } from './verdict.ts'
 import { linkedData, ruleOf, staffData } from '../sources/linked.ts'
 import { runLookups, loadSources } from '../sources/lookup.ts'
-import { findSuppliers, lookupsOf, looksUp, registrations, supplierFields, withSuppliers, type Registration } from '../sources/suppliers.ts'
+import { findSuppliers, lookupsOf, looksUp, registrations, supplierFields, supplierNames, withSuppliers, type Registration } from '../sources/suppliers.ts'
 import { dmnXml } from '../ekg/dmn-cache.ts'
 import type { LinkedBlock, RuleResult, SourceRegistry } from '../sources/types.ts'
 import { executeDecision, reasonFields } from '../workflow/rules.ts'
@@ -34,6 +34,7 @@ import { OVERDUE_HOURS } from '../insights/operations.ts'
 import { loadConfig } from '../org/config.ts'
 import { t, T } from '../org/terms.ts'
 import type { Terms } from '../org/types.ts'
+import type { DescribedField } from '../workflow/types.ts'
 import { requestHistory } from './history.ts'
 import { resendForm, submittedFields } from './submitted.ts'
 import { caseAddress } from '../workspaces/access.ts'
@@ -120,6 +121,8 @@ const { gw, bffToken, putFile, getFile, aiLimit, words, w, W, draftForm, suggest
 // Without the registrations a form asks for the tax code itself, as before: they must not take the form away.
 const suppliersKnown = (svc: string, log: FastifyBaseLogger): Promise<Registration[]> =>
   registrations(gw, svc).catch((err) => { log.warn({ err }, 'supplier lists unreadable'); return [] })
+
+const namedBy = (names: Map<string, string>) => (f: DescribedField): DescribedField => { const named = names.get(f.id); return named ? { ...f, named } : f }
 
 // The catalog: what each startable process is, who may send it, its review steps from the start and what it issues.
 // managers (quanLyNhom) stays on the server: it only decides who administers the process.
@@ -422,7 +425,8 @@ app.get('/api/requests/:pid/timeline', async (req): Promise<RequestTimelineRespo
   let sent: RequestTimelineResponse['sent'] = null, resend: RequestTimelineResponse['resend'] = null
   try {
     const def = readDefinition(doc)
-    sent = submittedFields(def, v)
+    const names = await supplierNames(dataObjects(doc), def.flow.start.fields.map((f) => ({ id: f.id, type: f.type, writable: !f.readOnly })), v, () => suppliersKnown(svc, req.log))
+    sent = submittedFields(def, v).map(namedBy(names))
     // A public case is started at the ticket page only.
     if (outcome && (outcome !== 'approved' || paper?.revoked) && !def.public) resend = resendForm(hist.processDefinitionId, def, v)
   } catch (err) {
@@ -542,11 +546,13 @@ app.get('/api/tasks/:id', async (req): Promise<TaskDetailResponse> => {
       req.log.warn({ err: e, task: task.id }, 'linked data unavailable')
     }
   }
+  let suppliers = new Map<string, string>()
   let hints = new Map<string, string>(), editable: ProcessCatalogField[] = access.editable(form), meanings: ReturnType<typeof parseMeanings> = {}
   try {
     const objects = dataObjects(await docOf())
     hints = fieldHints(objects)
     meanings = parseMeanings(objects.fieldMeanings)
+    suppliers = await supplierNames(objects, start, v, () => suppliersKnown(svc, req.log), review || staff ? access.canRead : undefined)
     // Only the requester's supplement step asks for a supplier again.
     if (!review && !staff && looksUp(objects, editable)) editable = withSuppliers(editable, objects, await suppliersKnown(svc, req.log))
   } catch (e) { req.log.warn({ err: e, task: task.id }, 'field hints unavailable') }
@@ -578,6 +584,7 @@ app.get('/api/tasks/:id', async (req): Promise<TaskDetailResponse> => {
   const [names, reminders] = await Promise.all([staffNames(gw, svc, [v.initiator]), remindersOf(gw, svc, req.user.username, req.log)])
   const recorded = names.size ? null : await Promise.all([docOf(), sourcesOf()]).then(([doc, sources]) => recordedName(dataObjects(doc), v, sources, access.canRead), () => null)
   const spent = expenseConfig(v)?.amount
+  const own = review ? parseTrail(v.approvalTrail).findLast((r) => r.by === req.user.username) : undefined
   return {
     id: task.id,
     taskDefinitionKey: task.taskDefinitionKey,
@@ -601,12 +608,13 @@ app.get('/api/tasks/:id', async (req): Promise<TaskDetailResponse> => {
     form: withHints(editable.map((p) => ({ ...p,
       ...(captions.get(p.id) && { name: captions.get(p.id) }),
       value: review && p.writable ? '' : p.value ?? v[p.id] ?? '' })), review ? new Map() : hints),
-    details: describe(start.filter((p) => access.canRead(p.id)), vars),
+    details: describe(start.filter((p) => access.canRead(p.id)), vars).map(namedBy(suppliers)),
     empty: review || staff ? leftEmpty(start.filter((p) => access.canRead(p.id)), v, { hints, money: !!spent, meanings }) : [],
     // The AI label helps whoever decides; the sender never sees it, at their supplement step or at one of their own group.
     ai: !access.restricted && (review || staff) && v.initiator !== req.user.username && v.aiVerdict ? { verdict: v.aiVerdict, review: v.aiReview, by: verdictBy(v), ...(v.aiNgoai as boolean && { aiNgoai: true as const }) } : null,
     ruleReasons: access.restricted ? null : v.ruleReasons || null,
     issueError: access.restricted ? null : v.issueError || null,
+    approvedAt: own?.decision === 'duyet' ? own.at ?? null : null,
     escalation: access.restricted ? null : escalationOf(v, task),
     lastComment: access.canRead('approvalTrail') ? v.comment ?? null : null,
     changes: visibleChanges(v.supplementChanges ? JSON.parse(v.supplementChanges as string) : []),
@@ -863,6 +871,10 @@ app.get('/api/handled', async (req): Promise<HandledResponse> => {
   const names = await staffNames(gw, svc, found.map(({ v }) => v.initiator))
   const open = await Promise.all(found.map(async ({ h }) => (h.endTime ? null : (await gw<{ data: FlowableTask[] }>(svc, `/workflow/runtime/tasks?processInstanceId=${enc(h.id!)}`)).data[0] ?? null)))
   const holderOf = await readHolders(gw, svc, open.filter((x) => x !== null), req.log)
+  // While no person has it: is the paper being issued right now? Not knowing costs only that word.
+  const issuing = (h: FlowableHistoricInstance) => Promise.all([
+    gw<{ data?: { activityId?: string; endTime?: string | null }[] }>(svc, `/workflow/history/historic-activity-instances?processInstanceId=${enc(h.id!)}&finished=false`), definitionXml(svc, h.processDefinitionId),
+  ]).then(([{ data }, doc]) => { const { nodes } = flowGraph(doc); return (data ?? []).some((a) => !a.endTime && nodes.get(a.activityId ?? '')?.issue) }, () => false)
   const rows = await Promise.all(found.map(async ({ h, v }, i) => {
     const ended = Boolean(h.endTime), current = open[i]!
     const seen = await shown.forPerson(h.processDefinitionId, { username, vars: v })
@@ -872,7 +884,8 @@ app.get('/api/handled', async (req): Promise<HandledResponse> => {
     return { processInstanceId: h.id!, process: instanceProcess(h), title: seen.title(v.title ?? null, h.id!), initiatorName: names.get(v.initiator as string) ?? null, amount: amount > 0 ? amount : null, decision: own?.decision ?? null, decidedAt: own?.at ?? null,
       waitingFor: ended ? null : current?.name ?? 'Đang xử lý tự động',
       holder: current && await definitionXml(svc, h.processDefinitionId).then((doc) => holderOf({ task: current, vars: v, named: false, canRead: seen.canRead, ...stepIn(doc, current.taskDefinitionKey) }), () => null), ending: ended ? endWord(h.endActivityId, v, h.deleteReason) : null, endedAt: h.endTime ?? null,
-      escalation: seen.restricted ? null : escalationOf(v, current), issueError: seen.restricted ? null : v.issueError || null,
+      escalation: seen.restricted ? null : escalationOf(v, current), issueError: seen.restricted || !current ? null : v.issueError || null,
+      paper: ended ? v.issued === true && outcomeOf(h.endActivityId) === 'approved' ? 'issued' as const : null : !current && await issuing(h) ? 'issuing' as const : null,
       href: key && !isSystemProcess(key) ? caseAddress(key, h.id!) : null }
   }))
   return { rows, total, next: at < order.length ? at : null }

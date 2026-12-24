@@ -15,6 +15,11 @@ const SOURCES = {
 const ITEMS = quickItems(SOURCES)
 const labels = (groups: QuickGroup[]) => groups.flatMap((g) => g.items.map((it) => it.label))
 
+test('a request is found by what this person decided on it, which its line does not repeat', () => {
+  const items = quickItems({ handled: [{ processInstanceId: 'a', title: 'Tạm ứng', decision: 'tu-choi', waitingFor: 'x', process: 'P', href: '#/ung-dung/p/ho-so/a' }, { processInstanceId: 'b', title: 'Mua ghế', decision: 'duyet', waitingFor: 'x', process: 'P', href: '#/ung-dung/p/ho-so/b' }] })
+  assert.deepEqual(['đã duyệt', 'da tu choi'].map((q) => quickSearch(items, q).flatMap((g) => g.items.map((x) => x.label))), [['Mua ghế'], ['Tạm ứng']])
+})
+
 test('every source becomes items that open the right page; a row without an id or key is left out', () => {
   const to = Object.fromEntries(ITEMS.map((it) => [it.label + '|' + it.group, it.to]))
   const [, TASK, DONE, REQUEST, PROCESS, DOCUMENT] = GROUPS()
@@ -26,6 +31,11 @@ test('every source becomes items that open the right page; a row without an id o
   assert.deepEqual(to[`Giấy xác nhận vay vốn|${DOCUMENT}`], { name: 'docs', params: {}, query: { q: '2280600001' } })
   assert.ok(!ITEMS.some((it) => it.label === 'Chưa có mã'))
   assert.equal(ITEMS.find((it) => it.to.params.key === 'k-trong')!.label, 'k-trong', 'a process with no name shows its key')
+})
+
+test('a paper is found by what it was asked for, and opens the list narrowed to it', () => {
+  const [found] = quickSearch(quickItems({ documents: [{ id: 'd-2', title: 'Mua máy chủ cho phòng kỹ thuật', doc_type_label: 'Đề nghị mua sắm', full_name: 'Trần Bình', holder_id: 'nv.1' }] }), 'may chu')
+  assert.deepEqual([found!.group, found!.items[0]!.label, found!.items[0]!.sub, found!.items[0]!.to.query], [GROUPS()[5], 'Mua máy chủ cho phòng kỹ thuật', 'Đề nghị mua sắm · Trần Bình · nv.1', { q: 'Mua máy chủ cho phòng kỹ thuật' }])
 })
 
 test('sources not loaded yet (null) or missing add nothing and break nothing', () => {

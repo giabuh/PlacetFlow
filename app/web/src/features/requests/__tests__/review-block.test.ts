@@ -19,6 +19,24 @@ test('three points stand open, the budget with them, the rest is folded with its
   assert.equal(few.el('diem-khac'), null)
 })
 
+test('what is missing is never behind "Xem thêm"', async () => {
+  const page = await mount([point('kiem-tra-luat', { tone: 'bad' }), point('kiem-tra-luat-1', { tone: 'bad' }), point('kiem-tra-luat-2', { tone: 'bad' }), point('con-thieu'), point('a')])
+  assert.deepEqual(['con-thieu', 'a'].map((id) => inside(page.need(id), 'diem-khac')), [false, true])
+})
+
+test('around the content: what is grave before it with a way to the rest, the lighter points under it', async () => {
+  const points = [point('a'), point('b', { grave: false }), point('chuoi-budget.usage', { tone: 'neutral', grave: false })], checked = [{ id: 'kiem-tra-luat', text: 'Đúng quy tắc' }]
+  const part = (part: string, more: Point[] = points) => mountSfc('features/requests/ReviewPoints.vue', { review: { ...review(more), checked }, part } as Parameters<typeof mountSfc>[1])
+  const first = await part('first'), later = await part('later')
+  assert.deepEqual(['a', 'b', 'chuoi-budget.usage'].map((id) => [!!first.el(id), !!later.el(id)]), [[true, false], [false, true], [false, true]])
+  assert.match(first.text, /Xem thêm 1 điểm ở dưới nội dung/)
+  assert.deepEqual([/Đúng quy tắc/.test(first.text), /Đúng quy tắc/.test(later.text)], [false, true], 'said once')
+  const alone = await part('first', [point('a')])
+  assert.equal(alone.el('toi-diem-sau'), null)
+  assert.match(alone.text, /Đúng quy tắc/)
+  assert.equal((await part('later', [point('a')])).text.trim(), '')
+})
+
 test('"nothing to see" waits for the figures, and is not said when they could not be read', async () => {
   const good = { ...review([]), conclusion: { tone: 'good', text: 'Đủ điều kiện, không có điểm cần lưu ý' } }
   const said = async (props: object) => (await mountSfc('features/requests/ReviewPoints.vue', { review: good, ...props } as Parameters<typeof mountSfc>[1])).text

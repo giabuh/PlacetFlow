@@ -45,6 +45,19 @@ export function withSuppliers<F extends { id: string; type?: string; writable?: 
   return fields.map((f) => { const s = found.get(f.id); return s ? { ...f, supplier: { department: s.department, ...(nameField && { nameField }) } } : f })
 }
 
+// The suppliers of a case by name, with the number behind it (field id -> "Tên (số)"), from the look-up the case made itself: nothing is asked
+// again. A number no list knew has none, and neither has one that changed since. canRead: what of the look-up this reader's step shows.
+export async function supplierNames(objects: Record<string, unknown>, fields: ReadonlyArray<{ id: string; type?: string; writable?: boolean }>, vars: Record<string, unknown>,
+  registered: () => Promise<Registration[]>, canRead: (id: string) => boolean = () => true): Promise<Map<string, string>> {
+  const made = lookupsOf(objects).filter((l) => fields.some((f) => f.id === l.from) && String(vars[`${l.name}_found`]) === 'true' && String(vars[l.from] ?? '') !== '' && String(vars[`${l.name}_${l.column}`]) === String(vars[l.from]))
+  if (!made.length) return new Map()
+  const lists = supplierFields(objects, fields, await registered())
+  return new Map(made.flatMap((l): [string, string][] => {
+    const s = lists.get(l.from), id = s?.view === l.view ? `${l.name}_${s.name}` : '', name = id && canRead(id) ? String(vars[id] ?? '').trim() : ''
+    return name ? [[l.from, `${name} (${vars[l.from]})`]] : []
+  }))
+}
+
 // Every word of the question begins a word of the name, or its digits are in the number. The start of the name or number comes first.
 const wordsOf = (text: string): string => ` ${plain(text).replace(/[^a-z0-9]+/g, ' ').trim()}`
 export async function findSuppliers(gw: SourceGw, svc: string, s: SupplierSource, question: string): Promise<Supplier[]> {

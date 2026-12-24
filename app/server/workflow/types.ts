@@ -119,6 +119,7 @@ export type DescribedField = {
   id: string
   name: string | undefined
   value: unknown
+  named?: string // a supplier by name, with the number the field holds behind it
   device?: DeviceKind
 }
 
@@ -205,6 +206,7 @@ export type ApprovalTrailRow = {
   at?: string
   decision?: string
   comment?: string
+  exception?: string // why it was approved although a rule failed: for whoever wrote it, never for the sender (D70)
 }
 
 export type StepState = 'done' | 'current' | 'next' | 'maybe'
