@@ -5,7 +5,7 @@ import { impact } from '../../../../dev/fixtures.ts'
 import { ruleVerdict } from '../../../ui/status.ts'
 import { goiYOf } from '../../../../../server/tro-ly/goi-y.ts'
 import { barOf, type Choice } from '../decision.ts'
-import { reviewOf, type ReviewInput } from '../review-points.ts'
+import { isFirst, reviewOf, type ReviewInput } from '../review-points.ts'
 
 const nothing: ReviewInput = { rule: null, impact: null, ai: null }
 const good = ruleVerdict({ ok: true }), bad = ruleVerdict({ ok: false, reasons: ['Vượt định mức', 'Thiếu báo giá'] })
@@ -25,7 +25,7 @@ test('points stand worst first, each with where it comes from; what weighs nothi
   assert.deepEqual(weight, [...weight].sort())
   assert.ok(r.points.every((p) => p.source && p.text))
   assert.equal(r.points.at(-1)!.id, 'da-bo-sung')
-  assert.match(r.points.find((p) => p.id === 'chuoi-budget.usage')!.text, /dùng từ .+ lên .+ trên .+ \(\d+%\)\.$/)
+  assert.match(r.points.find((p) => p.id === 'chuoi-budget.usage')!.text, /sẽ dùng \d+% nếu duyệt: từ .+ lên .+ trên .+\.$/)
   assert.equal(r.points.filter((p) => p.id === 'chuoi-budget.usage').length, 1)
   assert.ok(r.rest.every((f) => !f.level || f.level === 'thap'))
   assert.equal(r.points.length + r.rest.length >= base.factors.length, true, 'no factor is lost')
@@ -49,7 +49,7 @@ test('a grave warning never stands beside "Nên duyệt", and never makes Duyệ
   const choices: Choice[] = [{ id: 'duyet', name: 'Duyệt', kind: 'approve' }, { id: 'tu-choi', name: 'Từ chối', kind: 'refuse' }, { id: 'bo-sung', name: 'Yêu cầu bổ sung', kind: 'ask' }]
   const table: [string, Partial<ReviewInput>, string, string | undefined][] = [
     ['none', { impact: seen([]), rule: good }, 'Đủ điều kiện, không có điểm cần lưu ý', 'duyet'],
-    ['light', { impact: seen([fresh]) }, 'Nên duyệt, nhưng xem lại nhà cung cấp', 'duyet'],
+    ['light', { impact: seen([fresh]) }, 'Xem lại nhà cung cấp', 'duyet'],
     ['grave', { impact: seen([refused, fresh]) }, 'Cần xem kỹ: 16/19 khoản tương tự bị trả', undefined],
     ['two grave ones', { impact: seen([split, refused]) }, 'Cần xem kỹ: có thể chia nhỏ, cộng lại 55 tr', undefined],
     ['own request', { impact: seen([own]) }, 'Đề nghị này do bạn gửi, người khác phải duyệt', undefined],
@@ -67,11 +67,12 @@ test('a grave warning never stands beside "Nên duyệt", and never makes Duyệ
 test('what the process asks for and is missing is said before the decision; what may be empty is no warning', () => {
   const empty = [{ id: 'note', name: 'Thuyết minh' }, { id: 'attachment', name: 'Báo giá (nếu có)', asked: true as const }]
   const r = reviewOf({ ...nothing, rule: good, empty })
-  assert.deepEqual(r.points.map((p) => p.text), ['Người gửi chưa gửi kèm: Báo giá.'])
+  assert.deepEqual(r.points.map((p) => p.text), ['Người gửi chưa gửi kèm: Báo giá.', 'Người gửi để trống: Thuyết minh.'])
   assert.deepEqual([r.conclusion!.text, r.lead], ['Cần xem kỹ: chưa có Báo giá', 'none'])
-  assert.equal(r.checked[0]!.text, 'Người gửi để trống: Thuyết minh')
-  const fineCase = reviewOf({ ...nothing, rule: good, empty: empty.slice(0, 1) })
-  assert.deepEqual([fineCase.points, fineCase.conclusion!.tone, fineCase.lead], [[], 'good', 'approve'])
+  const bare = reviewOf({ ...nothing, rule: good, empty: empty.slice(0, 1) })
+  assert.deepEqual([bare.points.map((p) => p.id), bare.conclusion, bare.lead], [['chua-giai-thich'], { tone: 'wait', text: 'Cần xem: chưa có Thuyết minh' }, 'approve'], 'nobody said why: a point of its own')
+  const fineCase = reviewOf({ ...nothing, rule: good, empty: [{ id: 'maSoThue', name: 'Mã số thuế' }] })
+  assert.deepEqual([fineCase.points, fineCase.conclusion!.tone, fineCase.lead, fineCase.checked[0]!.text], [[], 'good', 'approve', 'Người gửi để trống: Mã số thuế'])
 })
 
 test('the way to a point does not begin with the case that is open, and an unread text is a quiet line', () => {
@@ -85,11 +86,36 @@ test('what this person approved a moment ago is told with the budget, and weighs
   const base = impact('task-tp1') as NonNullable<ReviewInput['impact']>
   const line = (amount: number) => { const r = reviewOf({ ...nothing, rule: good, impact: { ...base, factors: [], goiY: goiYOf({ budget: null, price: null, factors: [] }), budget: { ...base.budget!, justApproved: { count: 1, amount } } } }); return [r.points.find((p) => p.id === 'chuoi-budget.usage')!, r] as const }
   const [few, open] = line(10e6)
-  assert.match(few.text, /\(62%\)\. Chưa tính 10 tr bạn vừa duyệt, cộng vào là 82%\.$/)
-  assert.deepEqual([few.tone, open.lead], ['wait', 'approve'])
+  assert.match(few.text, /^Ngân sách sẽ dùng 62% nếu duyệt: .+\. Chưa tính 10 tr bạn vừa duyệt, cộng vào là 82%\.$/)
+  assert.deepEqual([few.tone, open.lead], ['neutral', 'approve'], 'most of it is still there')
+  assert.equal(line(16e6)[0].tone, 'wait', 'little is left')
   const [over, closed] = line(30e6)
   assert.match(over.text, /cộng vào là 122%\.$/)
   assert.deepEqual([over.tone, closed.lead, closed.conclusion!.text], ['bad', 'none', 'Cần xem kỹ trước khi quyết định'])
+})
+
+test('what is missing comes directly after the failed rules, before any other grave point', () => {
+  const base = impact('task-tp2') as NonNullable<ReviewInput['impact']>
+  const r = reviewOf({ ...nothing, rule: bad, impact: base, empty: [{ id: 'attachment', name: 'Hóa đơn', asked: true }] })
+  assert.deepEqual(r.points.slice(0, 3).map((p) => p.id), ['kiem-tra-luat', 'kiem-tra-luat-1', 'con-thieu'])
+  assert.equal(reviewOf({ ...nothing, impact: base, empty: [{ id: 'attachment', name: 'Hóa đơn', asked: true }] }).points[0]!.id, 'con-thieu')
+})
+
+test('the budget calls for attention only near its limit, and stands under the content until then', () => {
+  const base = impact('task-tp1') as NonNullable<ReviewInput['impact']>
+  const line = (approved: number) => reviewOf({ ...nothing, rule: good, impact: { ...base, factors: [], goiY: goiYOf({ budget: null, price: null, factors: [] }), budget: { ...base.budget!, limit: 100e6, amount: 10e6, approved } } }).points.find((p) => p.id === 'chuoi-budget.usage')!
+  assert.deepEqual([70e6, 79e6, 80e6, 90e6, 91e6].map((n) => line(n).tone), ['neutral', 'neutral', 'wait', 'wait', 'bad'])
+  assert.deepEqual([line(70e6), line(91e6)].map(isFirst), [false, true])
+})
+
+test('a case that came back says first that this person approved it, when, and why it is here again', () => {
+  const approvedAt = '2026-12-24T09:10:00.000Z', first = (more: Partial<ReviewInput>) => reviewOf({ ...nothing, rule: bad, approvedAt, ...more }).points[0]!.text
+  assert.equal(first({ issueError: 'Đơn vị chưa có định mức.' }), 'Bạn đã duyệt lúc 24/12/2026 16:10; quay lại vì chưa cấp được văn bản: Đơn vị chưa có định mức.')
+  assert.equal(first({ revisedAt: '2026-12-24T10:00:00.000Z' }), 'Bạn đã duyệt lúc 24/12/2026 16:10; quay lại vì người gửi phải bổ sung.')
+  assert.equal(first({ revisedAt: '2026-12-24T08:00:00.000Z' }), 'Vượt định mức', 'the supplement was before that')
+  const up = reviewOf({ ...nothing, rule: good, approvedAt, escalation: 'Vượt định mức còn lại' })
+  assert.deepEqual([up.points.map((p) => p.text), up.conclusion!.tone], [['Bạn đã duyệt lúc 24/12/2026 16:10; lên bước này vì: Vượt định mức còn lại'], 'good'])
+  assert.match(reviewOf({ ...nothing, issueError: 'Hết số' }).points[0]!.text, /^Chưa cấp được văn bản: Hết số$/, 'somebody else approved it')
 })
 
 test('the word of the sender with a supplement stands among the points', () => {

@@ -436,6 +436,9 @@ const IMPACT_REQUESTS: Record<string, { title: string; submitter: string; amount
 }
 const SUPPLIER = { key: 'Vendor:mst:0109876543', label: 'Công ty Điện lạnh Mẫu', props: { taxCodes: ['0109876543'], bankAccounts: [] as string[] } }
 
+// A larger request on the same budget, handed past the head of the unit.
+const WAITING_BESIDE = (year: number) => ({ key: 'Request:pi:hd-cho', label: 'Mua 6 máy tính xách tay cho phòng', props: { unit: 'hcth', year, process: 'mua-may', category: null, vendor: null, vendorName: null, submitter: 'nv.hcth', status: 'pending' as const, sentBack: false,
+  reasons: [] as string[], amount: 45_000_000, submittedAt: vnToday(), decidedAt: null, title: '' } })
 export function impactSlice(id: string) {
   const known = IMPACT_REQUESTS[id]?.vendor === SUPPLIER.props.taxCodes[0]
   const year = Number(vnToday().slice(0, 4))
@@ -450,7 +453,7 @@ export function impactSlice(id: string) {
     submitter: null,
     vendor: known ? SUPPLIER : null,
     category: null,
-    peers: [peer(1, 8_000_000, '01-15', known ? SUPPLIER.key : null), peer(2, 6_000_000, '03-10'), peer(3, 4_500_000, '04-02')],
+    peers: [...(id === 'task-tp3' ? [WAITING_BESIDE(year)] : []), peer(1, 8_000_000, '01-15', known ? SUPPLIER.key : null), peer(2, 6_000_000, '03-10'), peer(3, 4_500_000, '04-02')],
     vendorRecords: known ? [record('mh_ncc', '0109876543', 'Nhà cung cấp', 'Phòng Quản trị - Vật tư'), record('kt_doi_tuong', 'DT-0042', 'Đối tượng thanh toán', 'Phòng Kế hoạch - Tài chính')] : [],
     contacts: known ? [{ via: 'phone' as const, tail: '217', record: { key: 'Record:ns_lien_he:NV-QT-07', label: 'Liên hệ cá nhân: NV-QT-07' },
       person: { key: 'Person:cb:NV-QT-07', label: 'Vũ Thu Trang', props: { id: 'NV-QT-07', username: 'nv.qtvt', unit: 'qtvt', position: 'Chuyên viên' }, unitLabel: 'Phòng Quản trị - Vật tư' } }] : [],
@@ -512,7 +515,7 @@ export function impact(id: string, viewer = 'tp.hcth') {
   const request = { key: `Request:pi:${id}`, label: r.title, amount: r.amount, unit: 'hcth', year: Number(today.slice(0, 4)), submitter: r.submitter,
     process: 'duyet-to-trinh', category: null, vendorTaxCode: r.vendor, submittedAt: today }
   const slice = impactSlice(id)
-  const i = impactOf({ request, slice, viewer: { username: viewer }, today })
+  const i = impactOf({ request, slice, viewer: { username: viewer }, today, held: new Map([['Request:pi:hd-cho', { who: 'Ban Giám đốc đang xem', opens: false }]]) })
   const top = i.factors.find((f) => f.level === i.level)
   const rest = i.factors.filter((f) => f.level && f !== top).length
   // The BFF's fixed sentence (server/ekg/narrate.ts templateSummary, which the parity test holds this to); importing
@@ -712,9 +715,9 @@ function inboxOf(who: string): MockTask[] {
 }
 
 export const handled = () => [
-  { processInstanceId: 'pi-h1', process: NAME['duyet-to-trinh'], title: 'Tờ trình mua máy chiếu phòng B2.04', initiatorName: 'Đỗ Minh Hải' as string | null, amount: 12_500_000 as number | null, decision: 'duyet', decidedAt: ago(5), waitingFor: 'Ban Giám đốc duyệt' as string | null, holder: { name: 'Ban Giám đốc' } as Holder | null, ending: null as string | null, endedAt: null as string | null, escalation: 'Số tiền vượt định mức còn lại của đơn vị.', issueError: null, href: null as string | null },
-  { processInstanceId: 'pi-h2', process: NAME['xac-nhan-sinh-vien'], title: 'Giấy xác nhận vay vốn', initiatorName: 'Nguyễn Văn An', amount: null, decision: 'duyet', decidedAt: ago(30), waitingFor: 'Kiểm tra lại trước khi cấp', holder: { name: 'Phòng CTSV', work: true }, ending: null, endedAt: null, href: null, escalation: null, issueError: 'Chưa cấp được văn bản: hồ sơ sinh viên vừa thay đổi.' },
-  { processInstanceId: 'pi-h3', process: NAME['duyet-to-trinh'], title: 'Tờ trình thuê xe đưa đón đoàn khảo sát', initiatorName: 'Đỗ Minh Hải', amount: 18_000_000, decision: 'tu-choi', decidedAt: ago(75), waitingFor: null, holder: null, ending: 'Từ chối', endedAt: ago(75), escalation: null, issueError: null, href: null },
+  { processInstanceId: 'pi-h1', process: NAME['duyet-to-trinh'], title: 'Tờ trình mua máy chiếu phòng B2.04', initiatorName: 'Đỗ Minh Hải' as string | null, amount: 12_500_000 as number | null, decision: 'duyet', decidedAt: ago(5), waitingFor: 'Ban Giám đốc duyệt' as string | null, holder: { name: 'Ban Giám đốc' } as Holder | null, ending: null as string | null, endedAt: null as string | null, escalation: 'Số tiền vượt định mức còn lại của đơn vị.', issueError: null, paper: null as 'issuing' | 'issued' | null, href: null as string | null },
+  { processInstanceId: 'pi-h2', process: NAME['xac-nhan-sinh-vien'], title: 'Giấy xác nhận vay vốn', initiatorName: 'Nguyễn Văn An', amount: null, decision: 'duyet', decidedAt: ago(30), waitingFor: 'Kiểm tra lại trước khi cấp', holder: { name: 'Phòng CTSV', work: true }, ending: null, endedAt: null, href: null, escalation: null, issueError: 'Chưa cấp được văn bản: hồ sơ sinh viên vừa thay đổi.', paper: null },
+  { processInstanceId: 'pi-h3', process: NAME['duyet-to-trinh'], title: 'Tờ trình thuê xe đưa đón đoàn khảo sát', initiatorName: 'Đỗ Minh Hải', amount: 18_000_000, decision: 'tu-choi', decidedAt: ago(75), waitingFor: null, holder: null, ending: 'Từ chối', endedAt: ago(75), escalation: null, issueError: null, paper: null, href: null },
 ]
 
 const AI_REVIEW: Record<string, string> = {
@@ -769,7 +772,8 @@ function instanceVars(row: MockTask): Record<string, unknown> {
   }
   if (row.taskDefinitionKey === 'bgdReview') {
     const unit = row.initiator === 'nv.qtvt' ? 'qtvt' : 'hcth'
-    return { ...own, hangMuc: 'dich-vu', soTien: 84000000, note: '', attachment: 'f3/bao-gia.pdf',
+    // task-bgd2 was approved once and came back, because its paper could not be issued.
+    return { ...own, ...(row.id === 'task-bgd2' && { issueError: 'Đơn vị chưa có định mức năm nay. Muốn cấp vẫn phải ghi lý do duyệt ngoại lệ.', approvedAt: ago(1) }), hangMuc: 'dich-vu', soTien: 84000000, note: '', attachment: 'f3/bao-gia.pdf',
       ...staff(row.initiator, unit, null, 'Chuyên viên', `tp-${unit}`), ...budget(unit), ...rule(row.aiVerdict === 'hop-le' ? null : 'Số tiền vượt định mức còn lại của đơn vị') }
   }
   if (row.taskDefinitionKey === 'hcthReview') {
@@ -792,7 +796,7 @@ export function taskDetail(id: string) {
     ...row, id, processInstanceId: 'ho-so-' + id, details: [{ id: 'title', name: 'Học viên', value: row.title }, { id: 'phone', name: 'Số điện thoại gia đình', value: '0900000000' }], empty: [],
     form: [{ id: 'lop', name: 'Tên lớp', type: 'string', required: true, readable: true, writable: true, value: '' },
       { id: 'soBuoi', name: 'Số buổi mỗi tuần', type: 'long', required: true, readable: true, writable: true, value: '' }],
-    amount: null, ownRequestNote: whoDecides(undefined), reminder: null, staffData: [], linked: [], ghi: [], rule: null, needsPasskey: false, ai: null, revisions: [], changes: [], expense: false,
+    amount: null, ownRequestNote: whoDecides(undefined), reminder: null, staffData: [], linked: [], ghi: [], rule: null, needsPasskey: false, ai: null, revisions: [], changes: [], expense: false, approvedAt: null,
   }
   const v = instanceVars(row)
   const review = row.taskDefinitionKey !== 'supplement'
@@ -802,7 +806,7 @@ export function taskDetail(id: string) {
     details: details(row.processKey, v),
     empty: review ? leftEmpty(START_FORM[row.processKey], v, { hints: new Map(), money: row.processKey === 'duyet-to-trinh' }) : [],
     ai: review && v.aiVerdict ? { verdict: v.aiVerdict as string, review: v.aiReview as string, by: byOf(v.aiVerdict) } : null,
-    ruleReasons: (v.ruleReasons as string) || null, issueError: (v.issueError as string) || null,
+    ruleReasons: (v.ruleReasons as string) || null, issueError: (v.issueError as string) || null, approvedAt: (v.approvedAt as string | undefined) ?? null,
     escalation: v.approvers && v.lyDoChuyenCap ? v.lyDoChuyenCap as string : null,
     lastComment: (v.comment as string | undefined) ?? null,
     changes: shownChanges(row.processKey, v.supplementChanges ? JSON.parse(v.supplementChanges as string) as MockChange[] : []),
@@ -1373,7 +1377,7 @@ type MockBlackBox = {
 }
 const BLACK_BOX: MockBlackBox[] = [
   { seq: 128, ago: 5, decision: 'duyet', who: 'tp', level: 'trung-binh', title: 'In ấn tài liệu sự kiện cuối năm', amount: 21_000_000, ok: true, hienThi: 'da-hien',
-    goiY: { muc: 'luu-y', ketLuan: 'Nên duyệt, nhưng xem lại ngân sách', chips: [{ ma: 'budget.after', muc: 'luu-y', nhan: 'Ngân sách 85% sau khoản này' }, { ma: 'precedent.price', muc: 'ok', nhan: 'Giá như thường lệ' }] } },
+    goiY: { muc: 'luu-y', ketLuan: 'Xem lại ngân sách', chips: [{ ma: 'budget.after', muc: 'luu-y', nhan: 'Ngân sách 85% sau khoản này' }, { ma: 'precedent.price', muc: 'ok', nhan: 'Giá như thường lệ' }] } },
   { seq: 121, ago: 30, decision: 'bo-sung', who: 'tp', level: 'cao', title: 'Mua máy chiếu cho phòng họp lớn', amount: 64_000_000, ok: true, hienThi: 'chua-hien',
     goiY: { muc: 'ok', ketLuan: 'Có thể duyệt', chips: [{ ma: 'budget.after', muc: 'ok', nhan: 'Ngân sách 62% sau khoản này' }] } },
   { seq: 117, ago: 80, decision: 'tu-choi', who: 'lead', level: 'nghiem-trong', title: 'Thuê đơn vị tổ chức hội nghị khách hàng', amount: 240_000_000, ok: false,

@@ -1,18 +1,27 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- What to look at before deciding (review-points.ts): one conclusion, the three gravest points with their source and proof, the others one
-     press away, and in one quiet line what was checked and found in order. The budget is always told: it is what an expense is weighed against. -->
+     press away, and in one quiet line what was checked and found in order. What is missing and the budget are always told: nobody should have to
+     open something to learn of them. Around the content of a request it stands twice: `part="first"` with what is grave, `part="later"` under it. -->
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { Review } from './review-points.ts'
+import { isFirst, type Review } from './review-points.ts'
+import UiButton from '../../ui/UiButton.vue'
 import UiDisclosure from '../../ui/UiDisclosure.vue'
 import UiIcon from '../../ui/UiIcon.vue'
 import NhanAiNgoai from '../../ui/NhanAiNgoai.vue'
 import { card } from '../../ui/classes.ts'
 
-const props = defineProps<{ review: Review; loading?: boolean; error?: string }>()
-const SHOWN = 3, BUDGET = 'chuoi-budget.usage'
+const props = defineProps<{ review: Review; loading?: boolean; error?: string; part?: 'first' | 'later' }>()
+const SHOWN = 3, ALWAYS = ['con-thieu', 'chua-giai-thich', 'chuoi-budget.usage']
+const later = computed(() => props.part === 'later')
+const below = computed(() => props.review.points.filter((p) => !isFirst(p)))
+const mine = computed(() => (later.value ? below.value : props.part ? props.review.points.filter(isFirst) : props.review.points))
+// What is still worth a look under the content, for whoever would stop at the buttons.
+const ahead = computed(() => (props.part === 'first' ? below.value.filter((p) => p.tone !== 'neutral').length : 0))
+const go = () => { const to = document.getElementById('diem-sau'); to?.scrollIntoView({ block: 'center' }); to?.focus({ preventScroll: true }) }
+const checked = computed(() => (props.part === 'first' && below.value.length ? [] : props.review.checked))
 const lists = computed(() => {
-  const { points } = props.review, seen = points.filter((p, i) => i < SHOWN || p.id === BUDGET), others = points.filter((p) => !seen.includes(p))
+  const points = mine.value, seen = points.filter((p, i) => i < SHOWN || ALWAYS.includes(p.id)), others = points.filter((p) => !seen.includes(p))
   return [{ points: seen, more: '' }, { points: others, more: `Xem thêm ${others.length} điểm` }].filter((l) => l.points.length)
 })
 const ICON: Record<string, [string, string]> = { bad: ['circle-alert', 'text-red'], wait: ['triangle-alert', 'text-amber'], good: ['circle-check', 'text-green'], neutral: ['info', 'text-steel'] }
@@ -20,8 +29,9 @@ const TEXT: Record<string, string> = { bad: 'text-red-deep', wait: 'text-amber',
 </script>
 
 <template>
-  <section v-if="review.conclusion || review.points.length || loading || error" id="goi-y-tro-ly" aria-labelledby="goi-y-title" :class="card">
-    <header class="flex flex-col gap-1 px-4.5 py-3.5">
+  <section v-if="later ? mine.length : review.conclusion || review.points.length || loading || error" :id="later ? 'diem-sau' : 'goi-y-tro-ly'" :tabindex="later ? -1 : undefined" :aria-labelledby="later ? 'diem-sau-title' : 'goi-y-title'" :class="card">
+    <h2 v-if="later" id="diem-sau-title" class="px-4.5 py-3.5 font-display text-title font-bold">Điểm khác nên biết</h2>
+    <header v-else class="flex flex-col gap-1 px-4.5 py-3.5">
       <h2 id="goi-y-title" class="font-display text-title font-bold">Cần xem trước khi quyết định</h2>
       <!-- "Nothing to see" is not said while the figures are still out, or could not be read. -->
       <p v-if="review.conclusion && !(review.conclusion.tone === 'good' && (loading || error))" id="ket-luan" class="flex items-start gap-2 text-body font-semibold" :class="TEXT[review.conclusion.tone] ?? 'text-charcoal'">
@@ -30,7 +40,7 @@ const TEXT: Record<string, string> = { bad: 'text-red-deep', wait: 'text-amber',
       <p v-if="loading" role="status" class="text-small text-steel">Đang tính ảnh hưởng của khoản này…</p>
       <p v-else-if="error" class="text-small text-steel">Chưa tính được ảnh hưởng: {{ error }}</p>
     </header>
-    <component :is="l.more ? UiDisclosure : 'div'" v-for="l in lists" :id="l.more ? 'diem-khac' : undefined" :key="l.more" :summary="l.more || undefined" class="border-t border-ash" :class="l.more && 'px-4.5 py-1'">
+    <component :is="l.more ? UiDisclosure : 'div'" v-for="l in lists" :id="l.more ? later ? 'diem-khac-sau' : 'diem-khac' : undefined" :key="l.more" :summary="l.more || undefined" class="border-t border-ash" :class="l.more && 'px-4.5 py-1'">
       <ul class="divide-y divide-ash" :class="l.more && '-mx-4.5 border-t border-ash'">
         <li v-for="p in l.points" :id="p.id" :key="p.id" class="px-4.5 py-3">
           <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
@@ -43,8 +53,9 @@ const TEXT: Record<string, string> = { bad: 'text-red-deep', wait: 'text-amber',
         </li>
       </ul>
     </component>
-    <p v-if="review.checked.length" class="flex flex-wrap gap-x-4 gap-y-1 border-t border-ash px-4.5 py-2.5 text-small text-fog">
-      <span v-for="c in review.checked" :id="c.id" :key="c.id">{{ c.text }} <NhanAiNgoai v-if="c.aiNgoai" /></span>
+    <div v-if="ahead" class="border-t border-ash px-4.5 py-1.5"><UiButton id="toi-diem-sau" variant="quiet" size="sm" icon="arrow-down" @click="go">Xem thêm {{ ahead }} điểm ở dưới nội dung</UiButton></div>
+    <p v-if="checked.length" class="flex flex-wrap gap-x-4 gap-y-1 border-t border-ash px-4.5 py-2.5 text-small text-fog">
+      <span v-for="c in checked" :id="c.id" :key="c.id">{{ c.text }} <NhanAiNgoai v-if="c.aiNgoai" /></span>
     </p>
   </section>
 </template>
