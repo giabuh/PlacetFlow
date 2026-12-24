@@ -267,6 +267,7 @@ export type OverviewQuota = {
   left: number | undefined
 }
 
+  noUnit?: true // finance keeps a budget under a code that no unit has
 export type OverviewActivityItem = {
   at: string
   text: string

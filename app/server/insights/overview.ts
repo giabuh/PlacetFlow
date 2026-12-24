@@ -224,7 +224,8 @@ function figures(input: OverviewInput) {
 }
 
 // Finance may keep a budget for a unit that the organization has not added yet.
-const unitName = (code: string, labels: OverviewInput['unitLabels']): string => (labels && !Object.hasOwn(labels, code) ? `Đơn vị chưa có trong danh sách (mã ${code})` : codeLabel(code, labels))
+const noUnit = (code: string, labels: OverviewInput['unitLabels']): boolean => !!labels && !Object.hasOwn(labels, code)
+const unitName = (code: string, labels: OverviewInput['unitLabels'], terms: Partial<Terms>): string => (noUnit(code, labels) ? `Mã “${code}”, chưa có ${t(terms, 'donVi')} nào mang mã này` : codeLabel(code, labels))
 
 export function summarize(input: OverviewInput): OverviewResponse {
   const f = figures(input)
@@ -268,7 +269,7 @@ export function summarize(input: OverviewInput): OverviewResponse {
     progress: view === 'requester' ? input.progress ?? null : null,
     table: view === 'requester' ? null : table,
     quotas: view === 'leader' && Array.isArray(input.quotas)
-      ? input.quotas.map((q) => ({ code: q.don_vi, unit: unitName(q.don_vi, input.unitLabels), used: q.da_duyet, limit: q.han_muc, left: q.con_lai }))
+      ? input.quotas.map((q) => ({ code: q.don_vi, unit: unitName(q.don_vi, input.unitLabels, terms), used: q.da_duyet, limit: q.han_muc, left: q.con_lai, ...(noUnit(q.don_vi, input.unitLabels) && { noUnit: true as const }) }))
       : null,
     activity: activityOf(view, f.instances, f.scopeDocuments, input.docEvents ?? [], f.names, terms),
   }

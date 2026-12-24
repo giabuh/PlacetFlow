@@ -44,7 +44,7 @@ import UiSegment from '../../ui/UiSegment.vue'
 
 type ApiCall = <T = unknown>(path: string) => Promise<T>
 type StripCard = Omit<OverviewCard, 'note'> & { note?: string; shortLabel?: string; mobileLabel?: string }
-type QuotaRow = { code?: string; unit: string; used: number; limit: number; left: number }
+type QuotaRow = { code?: string; noUnit?: true; unit: string; used: number; limit: number; left: number }
 type ActivityIcon = { icon: string; cls: string }
 type ActivityRow = OverviewActivityItem & { index: number; item: { icon: ActivityIcon | null; line: string } }
 type SourceLoaded = { label: string; loading: false; error: null; answer: LineageResponse; text: SourceText }
@@ -217,8 +217,8 @@ const perApp = computed(() => `Hoàn thành, từ chối và thời gian xử l�
 
 const chart = computed(() => data.value?.chart ?? null)
 
-// The unit nearest to its limit first.
-const quotas = computed(() => (data.value?.quotas ? [...data.value.quotas].sort((a, b) => b.used / (b.limit || 1) - a.used / (a.limit || 1)) as QuotaRow[] : null))
+// The unit nearest to its limit first; a budget under a code that no unit has stands last.
+const quotas = computed(() => (data.value?.quotas ? [...data.value.quotas].sort((a, b) => Number(!!a.noUnit) - Number(!!b.noUnit) || b.used / (b.limit || 1) - a.used / (a.limit || 1)) as QuotaRow[] : null))
 
 // Recent activity: max 5 rows initially, consecutive rows with the same ago() string grouped under one micro heading.
 const ACTIVITY_PAGE = 5
@@ -365,6 +365,7 @@ function onBulletinOpen(l: BulletinLink) {
       </UiPanel>
 
       <UiPanel v-if="data.progress" :title="`${T('deNghi')} đang xử lý`" flush>
+        <p v-if="quotas.some((q) => q.noUnit)" id="dinh-muc-chua-co" class="mt-4 text-small text-steel">Hạn mức này được lập cho một mã không có trong danh sách {{ t('donVi') }}. Nhờ người lập hạn mức kiểm tra lại mã, hoặc nhờ quản trị hệ thống thêm {{ t('donVi') }}.</p>
     <UiTable :columns="progressColumns" :rows="data.progress" row-key="processInstanceId" :page-size="5"
       :empty="`Không có ${t('deNghi')} nào đang xử lý.`">
       <template #cell-title="{ row }">
