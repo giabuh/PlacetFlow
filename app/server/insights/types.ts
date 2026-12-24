@@ -33,6 +33,7 @@ export type BoardCase = {
   since: string | null
   hours: number | null
   overdue: boolean
+  href?: string | null // where the viewer reads the case
 }
 
 export type BoardColumn = {
@@ -52,9 +53,45 @@ export type BoardInstance = {
 export type BoardTask = {
   id: string
   processInstanceId: string
+  processDefinitionId?: string
   taskDefinitionKey: string
   name: string
   createTime: string
+  assignee?: string | null
+  category?: string | null
+}
+
+// An open request and the task it waits on; task null: an automated step is running.
+export type StandingCase = { instance: BoardInstance; task: BoardTask | null; hours: number | null; late: boolean }
+
+// GET /api/progress: the open requests of every process the viewer watches, the longest wait first.
+export type ProgressRow = {
+  id: string
+  processKey: string
+  process: string
+  title: string | null
+  initiator: string | null
+  initiatorName: string | null
+  step: string | null // null: an automated step is running
+  waitsFor: 'group' | 'sender' | 'system'
+  holders: string[] // role codes of the groups that hold it, as far as the process and the viewer's read rules tell
+  startTime: string | null
+  since: string | null
+  hours: number | null
+  overdue: boolean
+  taskId: string | null // the viewer may do this step now
+  href: string | null // where the viewer reads the case; null when they may not
+  remind: string | null // the item of the bulletin a reminder about this step belongs to; null when the viewer cannot send one
+}
+export type ProgressResponse = {
+  processes: OperationsProcessResponse
+  counts: { open: number; overdue: number; sender: number } // of the chosen process and step
+  step: string | null // the name of the step asked for
+  rows: ProgressRow[]
+  total: number // of the chosen filter
+  page: number
+  size: number
+  limited: boolean // a process has more open requests than one read gives
 }
 
 export type OperationsBoardResult = {

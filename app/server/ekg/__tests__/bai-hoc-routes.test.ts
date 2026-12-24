@@ -79,6 +79,8 @@ async function harness(t: TestContext, { deXuatBaiHoc }: { deXuatBaiHoc?: AppDep
       state.states = [...state.states.filter((s) => s.khoa !== p.khoa), row]
       return row
     }
+    if (path === '/workflow/query/historic-process-instances') return { data: ((opts.body as { processInstanceIds: string[] }).processInstanceIds).map((id) => ({ id, processDefinitionId: 'mua-sam:3:9', startTime: '2026-05-01T00:00:00Z', endTime: id === 'p2' ? '2026-05-02T00:00:00Z' : null, endActivityId: 'end-rejected',
+      variables: [{ name: 'title', value: 'Mua máy ' + id }] })) }
     throw new Error(`Unexpected gateway request: ${path}`)
   }
   const users: Record<string, string[]> = { admin: ['quan-tri-quy-trinh', 'ban-giam-doc'], lonely: ['quan-tri-quy-trinh'], staff: ['nv-mkt'], reviewer: ['tp-ktoan', 'nhan-vien'] }
@@ -91,7 +93,7 @@ async function harness(t: TestContext, { deXuatBaiHoc }: { deXuatBaiHoc?: AppDep
     } } as AppDeps)
   t.after(() => app.close())
   const call = (method: 'GET' | 'POST', url: string, payload?: unknown, as = 'admin') => app.inject({ method, url, headers: { authorization: `Bearer ${as}` }, ...((payload && { payload }) as { payload?: string | object }) })
-  return { state, call }
+  return { state, call, app }
 }
 
 const GOOD = { quyTrinh: 'mua-sam', ma: 'thiet bi can bao gia', version: 3, text: REASON, category: 'thiet-bi', min: 21_000_000 }
@@ -134,6 +136,26 @@ test('the page lists managed processes and the full item', async (t) => {
     first: '2026-05-01', last: '2026-05-01', hidden: false, rule: null,
     proposal: { category: { field: 'loaiChi', id: 'thiet-bi', label: 'Thiết bị' }, amount: { field: 'soTien', min: 25_000_000 }, text: REASON, matched: 5, hits: 3 },
   }])
+})
+
+test('the cases behind a reason: those the reader may open, the newest first, and how many there are in all', async (t) => {
+  const { state, call, app } = await harness(t)
+  state.rows = [req('Request:pi:p1', { at: '2026-04-01' }), req('Request:pi:p2', { at: '2026-05-01' }), req('Request:pi:p3', { at: '2026-03-01' }), req('Request:import:7')]
+  const asked: string[][] = []
+  app.caseLinks = async (_user, ids) => { asked.push(ids); return { cases: new Map([['p1', '#/ung-dung/mua-sam/ho-so/p1'], ['p2', '#/de-nghi/p2']]), tasks: new Set() } }
+  const url = (ma: string, key = 'mua-sam') => `/api/bai-hoc/ho-so?quyTrinh=${key}&ma=${encodeURIComponent(ma)}`
+  const res = await call('GET', url(GOOD.ma))
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(asked, [['p2', 'p1', 'p3']], 'a request from the old ledger has no page')
+  assert.deepEqual(res.json(), { total: 4, rows: [
+    { id: 'p2', title: 'Mua máy p2', at: '2026-05-01T00:00:00Z', state: 'Từ chối', href: '#/de-nghi/p2' },
+    { id: 'p1', title: 'Mua máy p1', at: '2026-05-01T00:00:00Z', state: 'Đang xử lý', href: '#/ung-dung/mua-sam/ho-so/p1' }] })
+  app.caseLinks = async () => ({ cases: new Map(), tasks: new Set() })
+  assert.deepEqual((await call('GET', url(GOOD.ma))).json(), { total: 4, rows: [] })
+  assert.equal((await call('GET', url('khong co'))).statusCode, 404)
+  assert.equal((await call('GET', url(GOOD.ma), null, 'reviewer')).statusCode, 404, 'not a process they review')
+  assert.equal((await call('GET', url(GOOD.ma), null, 'staff')).statusCode, 403)
+  assert.equal((await call('GET', '/api/bai-hoc/ho-so?quyTrinh=mua-sam')).statusCode, 400)
 })
 
 test('a platform failure reads as 502', async (t) => {

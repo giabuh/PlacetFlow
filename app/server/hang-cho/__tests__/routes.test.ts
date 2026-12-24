@@ -54,6 +54,14 @@ test('calling the next claims the pick, writes the counter and time, and the nex
   assert.equal((await goi('/api/hang-cho/goi', { quay: 'Quầy 4' })).json().task.taskId, 't1')
 })
 
+test('with several lines the first of the list is the one the next call takes', async () => {
+  h.state.user = { username: 'can-bo-1', roles: ['quay-b', 'quay-a'] }
+  h.setPicture([viec('a1', { so: 'A-001', nhom: ['quay-a'], taoLuc: '2026-12-07T02:00:00.000Z' }), viec('b1', { so: 'B-001', nhom: ['quay-b'], taoLuc: '2026-12-07T01:00:00.000Z' })])
+  const res = await h.app.inject({ method: 'GET', url: '/api/hang-cho', headers: { authorization: 'Bearer test' } })
+  assert.deepEqual(res.json().cho.map((c: { so: string }) => c.so), ['B-001', 'A-001'])
+  assert.equal((await goi('/api/hang-cho/goi', { quay: 'Quầy 3' })).json().task.so, 'B-001')
+})
+
 test('one number at a time: a counter that holds a called number cannot call the next', async () => {
   h.setPicture([viec('t1', { nguoi: 'can-bo-1', quay: 'Quầy 3', so: 'A-001' }), viec('t2', { so: 'A-002' })])
   const res = await goi('/api/hang-cho/goi', { quay: 'Quầy 3' })
