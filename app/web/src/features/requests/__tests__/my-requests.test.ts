@@ -82,6 +82,24 @@ test('the approved, the refused and the rest each have their filter, an old addr
   const shown = async (loc?: string) => { const { page } = await mount({ requests: list }, loc ? { loc } : {}); return { text: page.text, ids: ['a', 'b', 'c', 'd', 'e'].filter((id) => page.el('case-' + id)).join('') } }
   assert.match((await shown()).text, /96\.000\.000 đ/)
   assert.deepEqual([(await shown('da-duyet')).ids, (await shown('tu-choi')).ids, (await shown('khac')).ids, (await shown('dang-xu-ly')).ids, (await shown('da-xong')).ids], ['ab', 'c', 'd', 'e', 'abcd'])
-  assert.doesNotMatch((await mount({ requests: list.slice(0, 3) })).page.text, /Khác/)
+  assert.doesNotMatch((await mount({ requests: list.slice(0, 3) })).page.text, /Đã rút, đã hủy/)
+  assert.match((await shown()).text, /Đã rút, đã hủy/)
+  assert.doesNotMatch((await shown()).text, /thu hồi|Khác/)
+  assert.match((await mount({ requests: [...list, row('g', 'Đã thu hồi')] })).page.text, /Đã rút, đã hủy, đã thu hồi/)
   assert.match((await mount({ requests: [list[4]!] }, { loc: 'da-duyet' })).page.text, /Không có đề nghị nào được duyệt/)
+})
+
+test('a row says how long somebody else has had it; the late one comes before the rest and says so', async () => {
+  const ago = (h: number) => new Date(Date.now() - h * 3600e3).toISOString()
+  const base = requests().find((r) => !r.done && !r.taskId && !r.running)!
+  const row = (id: string, over = {}) => ({ ...base, process_instance_id: id, title: 'Mua ' + id, waitingSince: ago(30), overdue: false, ...over })
+  const { page } = await mount({ requests: [row('moi'), row('lau', { waitingSince: ago(150), overdue: true }), row('chay', { running: true, waitingSince: null }), row('toi', { taskId: 't', guidance: { ...base.guidance, nextAction: 'supplement' } })] })
+  assert.match(page.text, /Mua toi[\s\S]*Mua lau[\s\S]*chờ 6 ngày, chậm hơn thường lệ[\s\S]*Mua moi[\s\S]*chờ 1 ngày/)
+  assert.deepEqual([page.el('waits-chay'), page.el('waits-toi')], [null, null])
+})
+
+test('an empty page says what belongs here and leads to the work of others', async () => {
+  const { page } = await mount({ requests: [] })
+  assert.match(page.text, /Trang này chỉ có đề nghị bạn gửi\. Việc người khác gửi tới bạn ở Việc cần làm/)
+  assert.equal(page.need('to-tasks').props.href, '#/viec')
 })

@@ -15,10 +15,11 @@ const VENDORS = [['9900100003', 'Công ty CP Thiết bị An Phát (mẫu)'], ['
   ...Array.from({ length: 12 }, (_, i) => ['88001000' + (10 + i), 'Hộ kinh doanh ' + (i + 1)])].map(([mst, ten]) => ({ mst, ten, ma_ncc: 'NCC', stk: '1903 5555 0001' }))
 const REGISTERED = [{ view: 'mh_ncc', khai_niem: { mst: 'Vendor.taxCode', ten: 'Vendor.name', stk: 'Vendor.bankAccount' }, phong_ban: 'Phòng Mua hàng', ca_nhan: false }]
 
-async function site(t: TestContext, over: { xml?: string; registered?: unknown[] | Error; group?: string; reasons?: string[]; form?: unknown[] } = {}) {
+async function site(t: TestContext, over: { xml?: string; registered?: unknown[] | Error; group?: string; reasons?: string[]; form?: unknown[]; heads?: string[] } = {}) {
   const paths: string[] = []
   const app = await buildApp({ logger: false,
-    verifyUser: async () => ({ username: 'nv.mkt', name: 'Lan', roles: ['nhan-vien'], token: 'user' }), bffToken: async () => 'svc',
+    verifyUser: async () => ({ username: 'nv.mkt', name: 'Lan', roles: ['nhan-vien', ...(over.heads?.includes('nv.mkt') ? ['tp-mkt'] : [])], token: 'user' }), bffToken: async () => 'svc',
+    idp: async (path: string) => ({ status: 200, body: (path.startsWith('/roles/tp-mkt/') ? over.heads ?? [] : ['giamdoc']).map((username) => ({ username })) }),
     reviewContent: async () => ({ flag: false, reason: '' }),
     ekgSync: { run: async () => ({}), touch() {}, start() {} }, live: { publish() {} },
     gw: async (_: string | null, path: string, opts: { raw?: boolean } = {}) => {
@@ -35,12 +36,13 @@ async function site(t: TestContext, over: { xml?: string; registered?: unknown[]
       if (path.startsWith('/data/ekg_nguon?')) { if (over.registered instanceof Error) throw over.registered; return over.registered ?? REGISTERED }
       if (path.startsWith('/data/mh_ncc_mst?select=mst,ten&')) return VENDORS
       if (path.startsWith('/data/mh_ncc_mst?mst=eq.')) return []
-      if (path.startsWith('/data/can_bo?')) return [{ ma_cb: 'nv.mkt', don_vi: 'mkt' }]
+      if (path.startsWith('/data/can_bo?')) return [{ ma_cb: 'nv.mkt', don_vi: 'mkt', nhom_truong_don_vi: 'tp-mkt' }]
       if (path.startsWith('/data/dinh_muc_con_lai?')) return []
       if (path === '/data/nguon_du_lieu') return Object.values(ENTERPRISE_SOURCES)
       if (path === '/data/rpc/mh_ncc_mst_loi') return null
       if (path === '/workflow-dmn/dmn-rule/execute') return { resultVariables: (over.reasons ?? []).map((value) => [{ name: 'reason', value }]) }
       if (path.startsWith('/data/cau_hinh?')) return []
+      if (path === '/data/vai_tro?ma=eq.ban-giam-doc&select=ten') return [{ ten: 'Ban Giám đốc' }]
       if (path === '/data/vai_tro?select=ma,ten') return [{ ma: 'ban-giam-doc', ten: 'Ban Giám đốc' }]
       throw new Error('unexpected ' + path)
     } } as unknown as AppDeps)
@@ -102,6 +104,13 @@ test('before sending, the catalog names who may be asked: the head of the own un
   assert.deepEqual(await steps(), [{ id: 'tpReview', name: 'Trưởng phòng duyệt', state: 'maybe', who: 'Trưởng đơn vị của bạn', review: true }, { id: 'bgdReview', name: 'Ban Giám đốc duyệt', state: 'maybe', who: 'Ban Giám đốc', review: true }, { id: 'issue', name: 'Cấp phiếu phê duyệt', state: 'next' }])
   const other = await steps(PURCHASE.replaceAll('can_bo:ma_cb=initiator', 'can_bo:ma_cb=title').replaceAll('candidateGroups="ban-giam-doc"', 'candidateGroups="nhom-la"'))
   assert.deepEqual(other.map((s: { who?: string }) => s.who), [undefined, undefined, undefined])
+})
+
+test('a head who sends reads who decides instead of them; with a second head it stays with their unit', async (t) => {
+  const who = async (heads: string[]) => (await (await site(t, { heads })).call('GET', '/api/processes')).json()[0].steps.map((s: { who?: string }) => s.who)
+  assert.deepEqual(await who(['nv.mkt']), ['Ban Giám đốc', 'Ban Giám đốc', undefined])
+  assert.deepEqual(await who(['nv.mkt', 'pho.mkt']), ['Trưởng đơn vị của bạn', 'Ban Giám đốc', undefined])
+  assert.deepEqual(await who(['tp.mkt']), ['Trưởng đơn vị của bạn', 'Ban Giám đốc', undefined])
 })
 
 test('a purchase without a supplier passes the check of its form, and the reason names the field it is about', async (t) => {

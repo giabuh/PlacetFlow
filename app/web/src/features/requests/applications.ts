@@ -53,6 +53,8 @@ export function pathOf(p: { steps?: PathStep[]; document?: string | null; fields
     const some = steps.slice(i, end)
     const depends = p.fields?.some((f) => isMoney({ type: f.type, name: f.name ?? '' })) ? 'số tiền và nội dung' : 'nội dung'
     if (!some.length) people.push(said(steps[end++]!))
+    // The head of a unit who sends: whichever step it is, the same people decide.
+    else if (some.every((s) => s.who && s.review && s.who === some[0]!.who) && some.length > 1) people.push(said(some[0]!))
     else if (some.length === 1) people.push(`có thể ${some[0]!.who ? '' : 'qua '}${said(some[0]!)}`)
     else if (some.every((s) => s.who && s.review)) people.push(`${some.map((s) => s.who).join(' hoặc ')} duyệt, tùy ${depends}`)
     else people.push(`${some.map(said).join(' hoặc ')}, tùy ${depends}`)

@@ -54,7 +54,8 @@ import { checkDeviceFiles, headFrom } from './device.ts'
 import { ownedBy, ownFile } from '../infra/platform.ts'
 import { papersOf, paperEvents, paperNews, paperNote, type Paper } from '../documents/papers.ts'
 import { levelUpOf, levelUps, whoDecides } from './level-up.ts'
-import { readHolders, stepIn, willAsk } from './holders.ts'
+import { readHolders, stepIn, willAsk, type OwnHead } from './holders.ts'
+import { reasonWithLimit, whenAsked } from './levels.ts'
 import { sendStored } from '../infra/stored-file.ts'
 import { startLinked } from '../registers/cases.ts'
 import { sealsOf } from '../ekg/hop-den-routes.ts'
@@ -108,6 +109,11 @@ const caseTerms = (terms: Terms, doc: Document): Terms => {
 }
 
 const enc = encodeURIComponent
+// How long the open step has waited; a task without a readable createTime has no waiting line.
+const waiting = (task: FlowableTask | null): { waitingSince: string | null; overdue: boolean } => {
+  const since = Date.parse(task?.createTime ?? '')
+  return Number.isFinite(since) ? { waitingSince: new Date(since).toISOString(), overdue: Date.now() - since >= OVERDUE_HOURS * 3600_000 } : { waitingSince: null, overdue: false }
+}
 // What a case asks for, when its process says which field is the amount.
 const amountOf = (v: Record<string, unknown>): number | null => { const n = Number(v[expenseConfig(v)?.amount ?? '']); return n > 0 ? n : null }
 // The case was approved, but what its sender reads first is that the paper no longer counts.
@@ -122,6 +128,22 @@ const { gw, bffToken, putFile, getFile, aiLimit, words, w, W, draftForm, suggest
 const suppliersKnown = (svc: string, log: FastifyBaseLogger): Promise<Registration[]> =>
   registrations(gw, svc).catch((err) => { log.warn({ err }, 'supplier lists unreadable'); return [] })
 
+// The names of the groups. Without them a step is called by its own name.
+const groupNames = (svc: string, log: FastifyBaseLogger): Promise<Map<string, string | null>> =>
+  gw<{ ma: string; ten: string | null }[]>(svc, '/data/vai_tro?select=ma,ten').then((rows) => new Map(rows.map((r) => [r.ma, r.ten])))
+    .catch((err) => { log.warn({ err }, 'names of the groups unavailable'); return new Map() })
+// The head of the sender's own unit, by title. A sender who is that head, and the only one, reads who decides instead (D55).
+function ownHeadOf(svc: string, user: AuthUser, log: FastifyBaseLogger): OwnHead {
+  const read = new Map<string, ReturnType<OwnHead>>()
+  const find = async ({ view, column }: Parameters<OwnHead>[0], field: string): ReturnType<OwnHead> => {
+    const above = await gw<Record<string, unknown>[]>(svc, `/data/${view}?${column}=eq.${enc(user.username)}&select=${field}&limit=1`).then((rows) => {
+      const groups = String(rows?.[0]?.[field] ?? '').split(',').filter(Boolean)
+      return groups.some((g) => user.roles.includes(g)) ? selfApproval.above(svc, groups, user.username) : null
+    }).catch((err) => { log.warn({ err }, 'not known whether the sender is the head of their unit'); return null })
+    return above ? { who: above, when: 'thay bạn' } : { who: `Trưởng ${await w('donVi')} của bạn` }
+  }
+  return (lookup, field) => { const key = `${lookup.view} ${lookup.column} ${field}`; return read.get(key) ?? read.set(key, find(lookup, field)).get(key)! }
+}
 const namedBy = (names: Map<string, string>) => (f: DescribedField): DescribedField => { const named = names.get(f.id); return named ? { ...f, named } : f }
 
 // The catalog: what each startable process is, who may send it, its review steps from the start and what it issues.
@@ -132,10 +154,8 @@ async function processCatalog(user: AuthUser, log: FastifyBaseLogger): Promise<P
   const defs = await newestDefinitions(gw, svc)
   let vendors: Promise<Registration[]> | undefined
   const vendorsOf = () => (vendors ??= suppliersKnown(svc, log))
-  // Without the names of the groups a step is called by its own name.
-  let groups: Promise<Map<string, string | null>> | undefined
-  const groupsOf = () => (groups ??= gw<{ ma: string; ten: string | null }[]>(svc, '/data/vai_tro?select=ma,ten').then((rows) => new Map(rows.map((r) => [r.ma, r.ten])))
-    .catch((err) => { log.warn({ err }, 'names of the groups unavailable'); return new Map() }))
+  let groups: ReturnType<typeof groupNames> | undefined
+  const groupsOf = () => (groups ??= groupNames(svc, log)), ownHead = ownHeadOf(svc, user, log)
   // shortcut: a few calls per definition; fine for a handful of processes.
   const rows = await Promise.all((await startableNow(gw, svc, defs, log)).filter((d) => !isSystemProcess(d.key)).map(async (d) => {
     // Gateway calls fail the request (an outage must not look like an empty catalog); only a definition that cannot be
@@ -157,9 +177,12 @@ async function processCatalog(user: AuthUser, log: FastifyBaseLogger): Promise<P
       const { description, department } = processMeta(objects)
       const starters = links.filter((l) => l.type === 'candidate' && l.group).map((l) => l.group!)
       const steps = planSteps(flowGraph(doc)).filter((s) => s.state !== 'current')
-      const roles = steps.some((s) => !s.issue) ? await groupsOf() : new Map(), ownHead = `Trưởng ${await w('donVi')} của bạn`
+      const roles = steps.some((s) => !s.issue) ? await groupsOf() : new Map()
       const workspace = workspaceOf(objects)
-      return { ...(workspace && { workspace }), id: d.id, key: d.key, name: processName(d), fields: withHints(looksUp(objects, fields) ? withSuppliers(fields, objects, await vendorsOf()) : fields, fieldHints(objects)), description, department, starters, steps: steps.map(({ id, name, state, issue }) => ({ id, name, state, ...(!issue && willAsk(doc, id, lookupsOf(objects), roles, ownHead)) })), document: templateLabel(objects.documentTemplate), congKhai: congKhaiOf(objects)?.ma ?? null }
+      return { ...(workspace && { workspace }), id: d.id, key: d.key, name: processName(d), fields: withHints(looksUp(objects, fields) ? withSuppliers(fields, objects, await vendorsOf()) : fields, fieldHints(objects)), description, department, starters, steps: await Promise.all(steps.map(async ({ id, name, state, issue }) => {
+        const { who, review } = issue ? {} : await willAsk(doc, id, lookupsOf(objects), roles, ownHead)
+        return { id, name, state, ...(who && { who }), ...(review !== undefined && { review }) }
+      })), document: templateLabel(objects.documentTemplate), congKhai: congKhaiOf(objects)?.ma ?? null }
     } catch (err) {
       // One definition whose BPMN cannot be read must not empty the whole catalog.
       log.warn({ err, definition: d.id }, 'process skipped in the catalog')
@@ -366,7 +389,7 @@ app.get('/api/requests', async (req): Promise<RequestsResponse> => {
   }))).filter((x) => x !== null)
   const holderOf = await readHolders(gw, svc, found.flatMap((x) => x.currentTask ?? []), req.log)
   return found.map(({ r, paper, hist, v, caseWords, issue, doc, status, currentTask }): RequestListItem => ({ ...r, title: v.title as string ?? r.title, process: instanceProcess(hist), amount: amountOf(v), status, done: Boolean(hist.endTime), running: !hist.endTime && !currentTask, comment: v.comment,
-    taskId: currentTask && currentTask.assignee === req.user.username ? currentTask.id : null,
+    taskId: currentTask && currentTask.assignee === req.user.username ? currentTask.id : null, ...waiting(currentTask),
     escalation: escalationOf(v, currentTask),
     guidance: requestGuidance(hist, v, currentTask, caseWords, { hasIssue: issue, paper, holder: currentTask && doc && holderOf({ task: currentTask, vars: v, named: true, ...stepIn(doc, currentTask.taskDefinitionKey) }) }), revisions: parseRevisions(v.revisionHistory, caseWords),
   }))
@@ -398,6 +421,15 @@ app.get('/api/requests/:pid/timeline', async (req): Promise<RequestTimelineRespo
   const graph = flowGraph(doc)
   const outcome = done ? outcomeOf(hist.endActivityId, hist.deleteReason) : null
   const steps = planSteps(graph, { trail, current: task?.taskDefinitionKey ?? null, ended: done, approved: outcome === 'approved' })
+  // Who comes next, and when, for the steps still ahead.
+  const ahead = steps.filter((s) => !s.issue && (s.state === 'maybe' || s.state === 'next'))
+  if (ahead.length) {
+    const roles = await groupNames(svc, req.log), ownHead = ownHeadOf(svc, req.user, req.log), lookups = lookupsOf(dataObjects(doc))
+    await Promise.all(ahead.map(async (s) => {
+      const { who, when } = await willAsk(doc, s.id, lookups, roles, ownHead), only = s.state === 'maybe' ? whenAsked(doc, s.id, v) : undefined
+      Object.assign(s, who && { who }, (when ?? only) && { when: when ?? only })
+    }))
+  }
   // A re-issued document replaces the one the process recorded: the newest of the request is the one to open.
   const id = (req.params as { pid: string }).pid
   const papers = v.documentId ? (await papersOf(gw, svc, [id])).get(id) ?? [] : []
@@ -417,10 +449,6 @@ app.get('/api/requests/:pid/timeline', async (req): Promise<RequestTimelineRespo
   const status = done ? paper?.revoked ? REVOKED : endWord(hist.endActivityId, v, hist.deleteReason) : task?.name ?? `${T(caseWords, 'hoSo')} đang được xử lý`
   // Said only when the process says why.
   const over = v.lyDoChuyenCap && !levelUpOf(v, task) ? passedOver(graph, steps) : []
-  // How long the open step has waited; a task without a readable createTime has no waiting line.
-  const since = Date.parse(task?.createTime!)
-  const waitingSince = Number.isFinite(since) ? new Date(since).toISOString() : null
-  const overdue = waitingSince !== null && Date.now() - since >= OVERDUE_HOURS * 3600_000
   const holder = task && (await readHolders(gw, svc, [task], req.log))({ task, vars: v, named: true, ...stepIn(doc, task.taskDefinitionKey) })
   let sent: RequestTimelineResponse['sent'] = null, resend: RequestTimelineResponse['resend'] = null
   try {
@@ -436,9 +464,9 @@ app.get('/api/requests/:pid/timeline', async (req): Promise<RequestTimelineRespo
   // An outage leaves the action out; the page itself still reads.
   const canWithdraw = !done && !trail.length && await untouched(svc, (req.params as { pid: string }).pid, hist.processDefinitionId)
     .catch((err) => { req.log.warn({ err, pid: (req.params as { pid: string }).pid }, 'finished steps unreadable for the timeline'); return false })
-  return { processInstanceId: (req.params as { pid: string }).pid, process: instanceProcess(hist), processKey: keyOf(hist.processDefinitionId) || null, title: v.title ?? null, status, done, running: !done && !task, waitingSince, overdue,
+  return { processInstanceId: (req.params as { pid: string }).pid, process: instanceProcess(hist), processKey: keyOf(hist.processDefinitionId) || null, title: v.title ?? null, status, done, running: !done && !task, ...waiting(task),
     taskId: task && task.assignee === req.user.username ? task.id : null, documentId, paper: paper && { revoked: paper.revoked, note: paperNote(paper, terms) }, steps, progress: progressOf(steps, graph), events, seals, sent, canWithdraw,
-    guidance: requestGuidance(hist, v, task, caseWords, { hasIssue: [...graph.nodes.values()].some((n) => n.issue), paper, holder }), resend, passedOver: over.length ? { steps: over, reason: v.lyDoChuyenCap as string } : null }
+    guidance: requestGuidance(hist, v, task, caseWords, { hasIssue: [...graph.nodes.values()].some((n) => n.issue), paper, holder }), resend, passedOver: over.length ? { steps: over, reason: reasonWithLimit(doc, v.lyDoChuyenCap as string, v) } : null }
 })
 
 // The sender takes the request back (withdraw.ts). Asking again after a lost answer finds it done.

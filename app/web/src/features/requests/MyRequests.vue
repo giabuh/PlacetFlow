@@ -7,8 +7,9 @@ import type { RequestListItem, RequestTimelineResponse } from '../../../../serve
 import { api, type ApiOptions } from '../../core/api.ts'
 import { NAVIGATE, ROUTE } from '../../core/run.ts'
 import { routeOf } from '../../core/router.ts'
-import { t } from '../../core/terms.ts'
+import { t, T } from '../../core/terms.ts'
 import { nounOf, startHref, useApplications } from './applications.ts'
+import { waited } from './inbox.ts'
 import { unfinished } from './start.ts'
 import { toneOf, requestStatus } from '../../ui/status.ts'
 import { money, shortDateTime } from '../../core/format.ts'
@@ -62,13 +63,16 @@ const tab = computed<Tab>({ get: () => (Object.keys(LOC) as Tab[]).find((id) => 
 const endOf = (r: RequestListItem): Tab => (!r.done ? 'running' : ['Đã duyệt', 'Hoàn thành'].includes(r.status) ? 'approved' : r.status === 'Từ chối' ? 'refused' : 'other')
 const isIn = (r: RequestListItem, id: Tab) => id === 'all' || (id === 'done' ? r.done : endOf(r) === id)
 const page = computed({ get: () => Number(route.value.query.trang) || 1, set: (n) => go({ trang: n > 1 ? n : undefined }) })
-const LABEL: Record<Tab, string> = { all: 'Tất cả', running: 'Đang xử lý', approved: 'Đã duyệt', refused: 'Từ chối', other: 'Khác', done: 'Đã xong' }
-// "Khác" only when there is one, "Đã xong" only for an address kept from before.
-const tabs = computed(() => (Object.keys(LABEL) as Tab[]).map((id) => ({ id, label: LABEL[id], count: mine.value.filter((r) => isIn(r, id)).length }))
+const LABEL: Record<Tab, string> = { all: 'Tất cả', running: 'Đang xử lý', approved: 'Đã duyệt', refused: 'Từ chối', other: 'Đã rút, đã hủy', done: 'Đã xong' }
+// "Đã rút, đã hủy" only when there is one, "Đã xong" only for an address kept from before.
+const tabs = computed(() => (Object.keys(LABEL) as Tab[]).map((id) => ({ id, label: id === 'other' && mine.value.some((r) => r.status === 'Đã thu hồi') ? 'Đã rút, đã hủy, đã thu hồi' : LABEL[id], count: mine.value.filter((r) => isIn(r, id)).length }))
   .filter((x) => !['other', 'done'].includes(x.id) || x.id === tab.value || (x.id === 'other' && x.count)))
-const NONE: Record<Tab, string> = { all: '', running: 'đang xử lý', approved: 'được duyệt', refused: 'bị từ chối', other: 'kết thúc theo cách khác', done: 'đã xong' }
-// What waits for the sender comes first.
-const rows = computed(() => mine.value.filter((r) => isIn(r, tab.value)).sort((a, b) => Number(isSupplement(b)) - Number(isSupplement(a))))
+const NONE: Record<Tab, string> = { all: '', running: 'đang xử lý', approved: 'được duyệt', refused: 'bị từ chối', other: 'đã rút, đã hủy hoặc đã thu hồi', done: 'đã xong' }
+// What waits for the sender comes first, then what waits too long for somebody else.
+const rank = (r: RequestListItem) => (isSupplement(r) ? 2 : r.overdue ? 1 : 0)
+const rows = computed(() => mine.value.filter((r) => isIn(r, tab.value)).sort((a, b) => rank(b) - rank(a)))
+// How long somebody else has had it; the page of the request says whom to ask.
+const waits = (r: RequestListItem) => (r.waitingSince && !isSupplement(r) ? waited(r.waitingSince).toLocaleLowerCase('vi') : '')
 // One sentence, only when the state does not say it all: what somebody wrote, or what went wrong.
 const LEAD: Record<string, string> = { 'Từ chối': 'Lý do' }
 const note = (r: RequestListItem): string => r.guidance?.problem || r.guidance?.holder?.instead ? r.guidance.summary : r.comment ? `${isSupplement(r) ? 'Cần bổ sung' : LEAD[r.status] ?? 'Ý kiến'}: ${r.comment}` : ''
@@ -103,8 +107,8 @@ async function openPaper(id: string) {
       </div>
     </UiPanel>
     <UiPanel v-else-if="loaded && !requests.length">
-      <UiEmpty icon="file-text" :title="`Bạn chưa gửi ${noun} nào.`" :text="processes.length ? 'Khi gửi, bạn theo dõi kết quả ở đây.' : undefined">
-        <template v-if="processes.length" #action><UiButton id="create-first" variant="primary" icon="plus" :href="routeOf('catalog')">Tạo {{ t('deNghi') }}</UiButton></template>
+      <UiEmpty icon="file-text" :title="`Bạn chưa gửi ${noun} nào.`" :text="`Trang này chỉ có ${noun} bạn gửi. Việc người khác gửi tới bạn ở ${T('hopViec')}.`">
+        <template #action><UiButton v-if="processes.length" id="create-first" variant="primary" icon="plus" :href="routeOf('catalog')">Tạo {{ t('deNghi') }}</UiButton><UiButton id="to-tasks" :href="routeOf('tasks')">Mở {{ T('hopViec') }}</UiButton></template>
       </UiEmpty>
     </UiPanel>
     <UiPanel v-else-if="loaded" flush>
@@ -119,7 +123,7 @@ async function openPaper(id: string) {
             <UiRow v-for="r in shown" :key="r.process_instance_id">
               <template #title><a :id="`case-${r.process_instance_id}`" :href="caseHref(r)" class="min-w-0 py-0.5 font-semibold text-charcoal wrap-anywhere hover:text-blue hover:underline">{{ r.title || r.process }}</a></template>
               <template #status><UiBadge :tone="toneOf('request', r)">{{ requestStatus(r) }}</UiBadge></template>
-              <template #meta><template v-if="r.process && r.process !== r.title">{{ r.process }} · </template><template v-if="r.amount">{{ money(r.amount) }} · </template>gửi <time class="tabular-nums" :datetime="r.created_at">{{ shortDateTime(r.created_at) }}</time></template>
+              <template #meta><template v-if="r.process && r.process !== r.title">{{ r.process }} · </template><template v-if="r.amount">{{ money(r.amount) }} · </template>gửi <time class="tabular-nums" :datetime="r.created_at">{{ shortDateTime(r.created_at) }}</time><template v-if="waits(r)"> · <span :id="`waits-${r.process_instance_id}`" :class="r.overdue && 'font-semibold text-amber'">{{ waits(r) }}{{ r.overdue ? ', chậm hơn thường lệ' : '' }}</span></template></template>
               <p v-if="note(r)" class="mt-1 line-clamp-2 max-w-prose text-body text-charcoal wrap-anywhere">{{ note(r) }}</p>
               <p v-if="r.escalation && !r.guidance?.holder?.instead" class="mt-1 text-small text-amber">Tự động chuyển cấp: {{ r.escalation }}</p>
               <UiAlert v-if="paper?.id === r.process_instance_id" tone="error" class="mt-2">Chưa mở được {{ t('vanBan') }}: {{ paper.problem }}</UiAlert>

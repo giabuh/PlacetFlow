@@ -222,6 +222,8 @@ export type PlannedStep = {
   at?: string
   decision?: string
   comment?: string
+  who?: string // of a step still ahead: who will be asked, and when, as far as it is known
+  when?: string
 }
 
 export type StepProgress = {

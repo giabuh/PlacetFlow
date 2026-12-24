@@ -2,7 +2,7 @@
 // Where a request stands, told to its sender: one sentence, what it means for them, and the words of whoever decided. Pure, so the
 // wording is tested without a page.
 import { ref } from 'vue'
-import type { RequestGuidance } from '../../../../server/requests/types.ts'
+import type { RequestGuidance, RequestTimelineResponse } from '../../../../server/requests/types.ts'
 import type { PlannedStep } from '../../../../server/workflow/types.ts'
 import { t, T } from '../../core/terms.ts'
 import type { RecordRow } from '../../../../server/workspaces/types.ts'
@@ -47,6 +47,15 @@ export function caseState(row: Pick<RecordRow, 'outcome' | 'step' | 'holder' | '
   if (!row.step || automatic) return { tone: 'system', title: 'Hệ thống đang xử lý', text: 'Thường xong trong ít phút.' }
   if (row.taskId) return { tone: 'wait', icon: 'bell', title: `Đang chờ bạn: ${row.step.name}`, text: from && `Chờ${from}.` }
   return { tone: 'current', title: standsAt(row.step.name, row.holder, from) }
+}
+
+// The lists read a request at another moment than its page does. Another holder is news too: a review nobody else could decide goes to the
+// next level while its status stays the same.
+type Standing = Pick<RequestTimelineResponse, 'status' | 'done' | 'running' | 'taskId'> & { guidance?: RequestGuidance }
+const standing = (r: Standing) => JSON.stringify([r.status, r.done, r.running, r.taskId ?? null, r.guidance?.holder ?? null])
+export const keepsUp = (list: () => (Standing & { process_instance_id: string })[], refresh: () => unknown) => (found: Standing & { processInstanceId: string }): void => {
+  const row = list().find((r) => r.process_instance_id === found.processInstanceId)
+  if (row && standing(row) !== standing(found)) refresh()
 }
 
 // The request this person sent a moment ago: its page says so once, until they leave it.
