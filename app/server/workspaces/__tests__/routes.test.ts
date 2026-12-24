@@ -64,7 +64,8 @@ for (const [person, want] of Object.entries(MATRIX) as [Person, Row][]) test(per
     const one = await get<RecordDetail>(person, at + '/records/' + id)
     if (!(id in want.cases)) assert.deepEqual([one.status, one.text], [404, missing.text], id)
     else assert.deepEqual(one.body.row, records.body.rows.find((r) => r.id === id), id)
-    for (const secret of [...Object.values(SECRETS), 'ý kiến riêng', '0b6f3c1e']) assert.ok(!one.text.includes(secret), id + ' ' + secret)
+    // Whoever wrote the comment reads it again (D70).
+    for (const secret of [...Object.values(SECRETS), ...(person === 'sep.cu' ? [] : ['ý kiến riêng']), '0b6f3c1e']) assert.ok(!one.text.includes(secret), id + ' ' + secret)
   }
   for (const secret of [...Object.values(SECRETS), 'ý kiến riêng', '0b6f3c1e', 'approvalTrail', '_by']) assert.ok(!records.text.includes(secret), secret)
   // A search answers only from what this person reads: the price is there for some and not for others.
@@ -135,7 +136,7 @@ test('a sender in the reviewing group reads the case but is not offered the deci
   assert.equal((await get<WorkspaceSummary[]>('sep')).body[0].waiting, 0)
 })
 
-test('events: names only for those who read them elsewhere, comments for nobody', async (t) => {
+test('events: names only for those who read them elsewhere, comments not at all', async (t) => {
   const { get, state } = await engine(t)
   const text = async (person: Person) => (await get<RecordDetail>(person, at + '/records/c3')).body.events.map((e) => e.text)
   const whole = ['Xin thiết bị', 'Duyệt cấp: Sếp Cũ đã duyệt', 'Đã cập nhật vào dữ liệu Kho']
@@ -193,6 +194,62 @@ test('steps: done, where it stands and what is ahead; who did them and what was 
   state.cases[1].task = undefined
   assert.deepEqual(await steps('binh', 'c2'), ['Kiểm kho · done', 'Duyệt cấp · next', 'Bàn giao · next'])
   assert.ok(!(await get('an', at + '/records/c3')).text.includes('ý kiến riêng'))
+})
+
+test('whoever decided reads their own comment and exception reason again; nobody else gets either', async (t) => {
+  const { app, get, state } = await engine(t)
+  const c3 = state.cases[2]
+  const row = (by: string, step: string, comment: string, exception?: string) => ({ step, by, byName: by, at: '2026-12-02T02:00:00Z', decision: 'duyet', comment, exception })
+  c3.vars.check_by = 'kho.cu'
+  c3.vars.approvers = ',sep.cu,sep,'
+  c3.vars.approvalTrail = JSON.stringify([row('sep.cu', 'Duyệt cấp', 'ý kiến riêng', 'máy cũ hỏng'), row('sep', 'Duyệt cấp', 'lời của sếp')])
+  const words = async (person: Person) => (await get<RecordDetail>(person, at + '/records/c3')).body.steps.map((s) => [s.comment, s.exception]).filter(([a, b]) => a || b)
+  assert.deepEqual(await words('sep.cu'), [['ý kiến riêng', 'máy cũ hỏng']])
+  assert.deepEqual(await words('sep'), [['lời của sếp', undefined]])
+  for (const person of ['an', 'quan.ly', 'kho.cu'] as Person[]) assert.doesNotMatch((await get(person, at + '/records/c3')).text, /ý kiến riêng|máy cũ hỏng|lời của sếp/, person)
+  // The sender's own page keeps the comments it always had, and learns nothing of the exception.
+  state.as = 'an'
+  const sent = (await app.inject({ method: 'GET', url: '/api/requests/c3/timeline', headers: { authorization: 'Bearer x' } })).body
+  assert.match(sent, /ý kiến riêng/)
+  assert.doesNotMatch(sent, /máy cũ hỏng/)
+})
+
+test('the paper of a case is named to whoever the page of the papers shows it to, and to nobody else', async (t) => {
+  const PAPER = '1b4e28ba-2fa1-11d2-883f-0016d3cca427'
+  let may = true
+  const asked: string[] = []
+  const { get, state } = await engine(t, { first: async (path, _, token) => {
+    if (path.startsWith('/data/documents?')) return [{ id: PAPER, process_instance_id: 'c3', issued_at: '2026-12-02T05:00:00Z', replaces: null }]
+    if (path.startsWith('/data/document_list?')) { asked.push(token); return may ? [{ id: PAPER }] : [] }
+  } })
+  const paper = async (id = 'c3') => (await get<RecordDetail>('sep.cu', at + '/records/' + id)).body.paper
+  assert.equal(await paper(), undefined, 'none was issued')
+  state.cases[2].vars.documentId = PAPER
+  assert.deepEqual(await paper(), { id: PAPER, issuedAt: '2026-12-02T05:00:00Z', revoked: false })
+  assert.deepEqual(asked, ['user'], 'the ledger decides, asked in the name of the reader')
+  may = false
+  assert.equal(await paper(), undefined)
+  state.down = (path) => path.startsWith('/data/document_list')
+  assert.equal((await get('sep.cu', at + '/records/c3')).status, 200, 'the case still reads')
+})
+
+test('a supplier is named with the number behind it, for whoever reads the number and may read the look-up', async (t) => {
+  const registered = [{ view: 'mh_ncc', khai_niem: { mst: 'Vendor.taxCode', ten: 'Vendor.name' }, phong_ban: 'Mua hàng', ca_nhan: false }]
+  const { app, get, state } = await engine(t, { first: async (path) => (path.startsWith('/data/ekg_nguon?') ? registered : undefined) })
+  state.xml[KEY + ':1:a'] = state.xml[KEY + ':1:a']!.replace('<startEvent', '<dataObject id="lookup_1_ncc"><extensionElements><flowable:value>mh_ncc_mst:mst=item</flowable:value></extensionElements></dataObject><startEvent')
+  const c3 = state.cases[2]
+  Object.assign(c3.vars, { item: '9900100003', ncc_found: true, ncc_mst: '9900100003', ncc_ten: 'Công ty An Phát', ncc_stk: 'SECRET', check_by: 'kho.cu' })
+  const names = async (person: Person) => (await get<RecordDetail>(person, at + '/records/c3')).body.names
+  const named = 'Công ty An Phát (9900100003)'
+  for (const person of ['an', 'sep.cu', 'quan.ly'] as Person[]) assert.deepEqual(await names(person), { item: named }, person)
+  assert.equal(await names('kho.cu'), undefined, 'their step reads the number, not the look-up')
+  const sent = async () => { state.as = 'an'; return (await app.inject({ method: 'GET', url: '/api/requests/c3/timeline', headers: { authorization: 'Bearer x' } })).json().sent.find((f: { id: string }) => f.id === 'item') }
+  assert.deepEqual(await sent(), { id: 'item', name: 'Thiết bị', value: '9900100003', named })
+  // Nobody in the list, or a number changed since it was looked up: the number stands alone.
+  for (const change of [{ ncc_found: false }, { ncc_found: true, item: '9900100004' }]) {
+    Object.assign(c3.vars, change)
+    assert.deepEqual([await names('an'), (await sent()).named], [undefined, undefined])
+  }
 })
 
 test('who has a case is said the same on its page and in the list, by the name of the group, and never for a closed case', async (t) => {

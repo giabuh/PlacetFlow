@@ -36,8 +36,8 @@ function xmlOf(step: Step, reads?: string[]): string {
   return graphToPackage(g, { sources: SOURCES }).bpmn
 }
 
-async function fixture(t: TestContext, step: Step, reads?: string[], ekg?: AppDeps['ekg'], without: string[] = []) {
-  const xml = xmlOf(step, reads)
+async function fixture(t: TestContext, step: Step, reads?: string[], ekg?: AppDeps['ekg'], without: string[] = [], supplier = false) {
+  const xml = supplier ? xmlOf(step, reads).replace('<startEvent', '<dataObject id="lookup_9_ncc" name="x" itemSubjectRef="xsd:string"><extensionElements><flowable:value>mh_ncc_mst:mst=note</flowable:value></extensionElements></dataObject><startEvent') : xmlOf(step, reads)
   const doc = parseXml(xml)
   const form = (tag: string, id: string) => ({ processDefinitionId: DEF, formProperties: byTag(byTag(doc, NS.bpmn, tag).find((x) => x.getAttribute('id') === id)!, NS.flowable, 'formProperty').map((p) => ({
     id: p.getAttribute('id'), name: p.getAttribute('name'), type: p.getAttribute('type'), required: p.getAttribute('required') === 'true', readable: true, writable: true, value: null,
@@ -46,6 +46,7 @@ async function fixture(t: TestContext, step: Step, reads?: string[], ekg?: AppDe
     cb_found: true, cb_ho_ten: 'SECRET-name', cb_don_vi: 'SECRET-unit', buocTruoc: 'SECRET-earlier', staff0_by: 'nv0', comment: 'SECRET-comment', decision: 'duyet',
     ruleOk: false, ruleReasons: 'SECRET-reason', aiVerdict: 'hop-le', aiReview: 'SECRET-review', issueError: 'SECRET-issue', approvers: ',x,', lyDoChuyenCap: 'SECRET-escalation',
     supplementChanges: JSON.stringify([{ id: 'note', before: 'SECRET-before', after: 'SECRET-after' }]), revisionHistory: JSON.stringify([{ at: '2026-01-01T00:00:00Z', by: 'sv1', question: 'SECRET-question', changes: [] }]) }
+  if (supplier) Object.assign(vars, { note: '9900100003', ncc_found: true, ncc_mst: '9900100003', ncc_ten: 'Công ty An Phát' })
   for (const id of without) delete vars[id]
   const list = Object.entries(vars).map(([name, value]) => ({ name, value }))
   const task = { id: 't1', taskDefinitionKey: step, processInstanceId: 'p1', processDefinitionId: DEF, assignee: null, name: 'Bước', createTime: '2026-01-02T00:00:00Z' }
@@ -67,6 +68,7 @@ async function fixture(t: TestContext, step: Step, reads?: string[], ekg?: AppDe
         if (path === '/workflow/runtime/process-instances/p1/variables') return list
         if (path === '/workflow/runtime/process-instances/p1') return { id: 'p1', processDefinitionId: DEF, processDefinitionName: 'Mẫu thử' }
         if (path === '/workflow/query/tasks') return { data: (opts.body as { candidateGroupIn?: unknown }).candidateGroupIn ? [{ ...task, variables: list }] : [] }
+        if (path.startsWith('/data/ekg_nguon?') && supplier) return [{ view: 'mh_ncc', khai_niem: { mst: 'Vendor.taxCode', ten: 'Vendor.name' }, phong_ban: 'Mua hàng', ca_nhan: false }]
         if (path.startsWith('/data/nguon_du_lieu')) return Object.entries(SOURCES).map(([view, s]) => ({ ...s, view }))
         return []
       }
@@ -194,4 +196,27 @@ test('a decision on a restricted step is sealed whole, with what the step showed
   assert.deepEqual(limited.impact, { level: 'cao' }, 'the audit record is not cut')
   assert.deepEqual((await decide(['anh'])).gioiHan, { title: false, thietBi: ['anh'] })
   assert.equal('gioiHan' in await decide(), false)
+})
+
+test('a decision keeps its words: sealed with the rule that failed, and the exception only with an approval', async (t) => {
+  const ekg = { sealFor: async () => ({ v: 1 }) } as unknown as AppDeps['ekg']
+  const decide = async (values: Record<string, string>, without: string[] = []) => {
+    const { call, state } = await fixture(t, 'approval1', undefined, ekg, without)
+    const res = await call('POST', '/api/tasks/t1', { values })
+    assert.equal(res.statusCode, 200, res.body)
+    const { yKien, ngoaiLe, quyTac } = state.sealed[0]!
+    const trail = JSON.parse((state.completed[0] as { name: string; value: string }[]).find((v) => v.name === 'approvalTrail')!.value) as { comment: string; exception?: string }[]
+    return [yKien, ngoaiLe, quyTac, trail.at(-1)!.comment, trail.at(-1)!.exception]
+  }
+  const failed = { dat: false, lyDo: ['SECRET-reason'] }
+  assert.deepEqual(await decide({ decision: 'duyet', comment: 'Mua đi', exceptionNote: 'Máy cũ hỏng' }), ['Mua đi', 'Máy cũ hỏng', failed, 'Mua đi', 'Máy cũ hỏng'])
+  assert.deepEqual(await decide({ decision: 'tu-choi', comment: 'Thiếu', exceptionNote: 'x' }), ['Thiếu', undefined, failed, 'Thiếu', undefined])
+  assert.deepEqual(await decide({ decision: 'duyet' }, ['ruleOk']), ['', undefined, undefined, '', undefined], 'no rule ran, nothing was said')
+})
+
+test('whoever decides reads the supplier by name, unless their step hides the look-up; the value stays the number', async (t) => {
+  const note = async (reads?: string[]) => (await (await fixture(t, 'approval1', reads, undefined, [], true)).call('GET', '/api/tasks/t1')).json().details.find((d: { id: string }) => d.id === 'note')
+  assert.deepEqual([(await note()).value, (await note()).named], ['9900100003', 'Công ty An Phát (9900100003)'])
+  assert.equal((await note(['note'])).named, undefined)
+  assert.equal((await note(['note', 'ncc_ten'])).named, 'Công ty An Phát (9900100003)')
 })

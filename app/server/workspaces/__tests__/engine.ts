@@ -95,7 +95,7 @@ export type Engine = {
 const def = (key: string, version: number, tag: string): FlowableProcessDefinition => ({ id: `${key}:${version}:${tag}`, key, version, name: key, deploymentId: 'd' + version })
 
 // first: answers a call before this engine does; undefined leaves it to the engine.
-export async function engine(t: TestContext, { first, deps }: { first?: (path: string, options: GwOptions) => Promise<unknown>; deps?: object } = {}) {
+export async function engine(t: TestContext, { first, deps }: { first?: (path: string, options: GwOptions, token: string) => Promise<unknown>; deps?: object } = {}) {
   const state: Engine = { as: 'an', cases: CASES(), calls: [], active: [], books: [], grants: [],
     deployed: [def(KEY, 2, 'b'), def('khac', 1, 'x'), def('xac-nhan-lien-thong', 1, 's'), def('pfapp-0123456789abcdef', 1, 'e')],
     xml: { [KEY + ':1:a']: xmlOf(V1), [KEY + ':2:b']: xmlOf(V2), 'khac:1:x': xmlOf(V1).replace('id="' + KEY + '"', 'id="khac"').replace('Cấp thiết bị', 'Việc khác') },
@@ -117,13 +117,13 @@ export async function engine(t: TestContext, { first, deps }: { first?: (path: s
     && ((b.variables ?? []) as { name?: string; value: string; operation: string }[]).every((q) => Object.entries(c.vars).some(([name, value]) => (q.name === undefined || q.name === name)
       && (q.operation === 'like' ? state.looseLike || String(value).includes(q.value.slice(1, -1)) : value === q.value))))
 
-  const gw = async (_token: string, path: string, options: GwOptions = {}): Promise<unknown> => {
+  const gw = async (token: string, path: string, options: GwOptions = {}): Promise<unknown> => {
     const { body, raw } = options
     state.before?.(path)
     const b = (body ?? {}) as Record<string, unknown>
     state.calls.push({ path, ...(body !== undefined && { body: b }) })
     if (state.down?.(path)) throw new HttpError(502, 'Nền tảng từ chối yêu cầu')
-    const answer = await first?.(path, options)
+    const answer = await first?.(path, options, token)
     if (answer !== undefined) return answer
     const gone = () => new HttpError(404, 'Nền tảng từ chối yêu cầu')
     const url = new URL(path, 'http://x')

@@ -161,7 +161,7 @@ async function drawQrFooter(pdf: PDFDocument, page: PDFPage, regular: PDFFont, b
 
 // Any process: every start-form field in BPMN order, the approval trail and the QR. No per-process code.
 // shortcut: characters outside Noto Serif (emoji, CJK) print as boxes; add a fallback font if users need them.
-export async function renderRecord({ id, orgName = ORG_NAME, printNationalHeader = true, terms = DEFAULT_TERMS, title, processName, fields, trail, sourceSha256, issuedAt, expiresAt, requester, anchor }: RecordInput): Promise<Uint8Array> {
+export async function renderRecord({ id, orgName = ORG_NAME, printNationalHeader = true, terms = DEFAULT_TERMS, title, processName, fields, trail, exception, sourceSha256, issuedAt, expiresAt, requester, anchor }: RecordInput): Promise<Uint8Array> {
   const pdf = await PDFDocument.create()
   pdf.registerFontkit(fontkit)
   const [regular, bold] = await embedFonts(pdf)
@@ -208,6 +208,7 @@ export async function renderRecord({ id, orgName = ORG_NAME, printNationalHeader
     const who = [s.byName || s.by, s.byTitle].filter(Boolean).join(', ')
     row(`${s.step}:`, `${DECISIONS[s.decision] ?? s.decision} · ${who} · ${formatDateTime(s.at)}${s.comment ? ` · ${s.comment}` : ''}`)
   }
+  if (exception) row('Lý do duyệt ngoại lệ:', exception)
   row('Ngày cấp:', formatDate(issuedAt))
   row('Có giá trị đến hết ngày:', formatDate(expiresAt))
 

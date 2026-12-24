@@ -5,12 +5,10 @@
 import { computed, inject, ref } from 'vue'
 import type { ProcessCatalogItem, RequestTimelineResponse } from '../../../../server/requests/types.ts'
 import type { CallApi } from '../workspace/live.ts'
-import { NAVIGATE, ROUTE, RUN } from '../../core/run.ts'
+import { NAVIGATE, ROUTE } from '../../core/run.ts'
 import { t, T } from '../../core/terms.ts'
 import UiButton from '../../ui/UiButton.vue'
-import BlockedTab from '../documents/BlockedTab.vue'
-import { useOpenFile } from '../documents/open-file.ts'
-import { pdfFilename, saveBlob } from '../documents/pdf.ts'
+import PaperButtons from '../documents/PaperButtons.vue'
 import { useApplications } from './applications.ts'
 import CaseState from './CaseState.vue'
 import type { FormFieldView } from './Fields.vue'
@@ -23,20 +21,14 @@ type TimelineView = Pick<RequestTimelineResponse, 'status' | 'documentId' | 'pap
 // processes: those the person may start.
 const props = defineProps<{ id: string; timeline: TimelineView; state: RequestState; processes: Startable[]; busy?: string; callApi: CallApi }>()
 const emit = defineEmits<{ withdrawn: [] }>()
-const run = inject(RUN)!
 const navigate = inject(NAVIGATE)!
 const route = inject(ROUTE, null)
 const apps = useApplications()
 const title = computed(() => String(props.timeline.title || props.timeline.process || T('deNghi')))
 
 // The holder's paper opens or downloads here: the Văn bản page is for the groups that issue papers.
-const { blocked, open } = useOpenFile()
 const revoked = computed(() => !!props.timeline.paper?.revoked)
-const issuedAt = () => props.timeline.events?.findLast?.((e) => e.text?.startsWith('Đã cấp'))?.at ?? props.timeline.events?.at(-1)?.at
-const pdf = () => props.callApi<Blob>(`/documents/${props.timeline.documentId}/pdf`)
-const name = () => pdfFilename(props.timeline.documentId!, issuedAt(), revoked.value)
-const openPaper = () => run('Đang mở PDF…', () => open(props.timeline.documentId!, name(), pdf))
-const downloadPaper = () => run('Đang tải PDF…', async () => { saveBlob(await pdf(), name()) })
+const issuedAt = computed(() => props.timeline.events?.findLast?.((e) => e.text?.startsWith('Đã cấp'))?.at ?? props.timeline.events?.at(-1)?.at)
 
 // The form of a refused or withdrawn request, filled as it was sent, when the person may still start the process.
 const startable = computed(() => props.processes.find((p) => p.key === props.timeline.resend?.definition.split(':')[0]))
@@ -53,11 +45,7 @@ defineExpose({ arrive: () => panel.value?.arrive() })
 <template>
   <CaseState ref="panel" :state="state">
     <template v-if="timeline.documentId || startable || timeline.canWithdraw" #footer>
-      <template v-if="timeline.documentId">
-        <UiButton id="open-paper" :variant="revoked ? 'secondary' : 'primary'" :disabled="!!busy" @click="openPaper">{{ revoked ? 'Xem bản đã thu hồi' : `Xem ${t('vanBan')}` }}</UiButton>
-        <UiButton :disabled="!!busy" icon="download" @click="downloadPaper">{{ revoked ? 'Tải bản đã thu hồi' : 'Tải PDF' }}</UiButton>
-        <BlockedTab v-if="blocked?.id === timeline.documentId" :url="blocked.url" />
-      </template>
+      <PaperButtons v-if="timeline.documentId" :id="timeline.documentId" :issued-at="issuedAt" :revoked="revoked" :busy="busy" :call-api="callApi" />
       <UiButton v-if="startable" id="send-again" variant="primary" :disabled="!!busy" @click="correct">{{ timeline.status === 'Từ chối' || revoked ? 'Sửa và gửi lại' : apps.get(startable.key)?.create ?? `Tạo ${t('deNghi')} mới` }}</UiButton>
       <WithdrawRequest v-if="timeline.canWithdraw" :id="id" :title="title" :disabled="!!busy" :call-api="callApi" @changed="emit('withdrawn')" />
     </template>

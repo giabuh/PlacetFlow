@@ -44,7 +44,7 @@ export function fieldsOf(form: FormFieldView[], choice: Choice, { failed, confir
   const read = `${T('nguoiGui')} sẽ đọc ${choice.kind === 'ask' ? 'câu này' : 'lý do này'}.`
   return [
     // Only a case that failed its rules needs a word on why it is approved all the same.
-    ...(failed && choice.kind === 'approve' ? of('exceptionNote', { name: 'Vì sao vẫn duyệt?', required: true, hint: `${T('hoSo')} không đạt quy tắc của ${t('quyTrinh')}. Lý do được lưu cùng quyết định.` }) : []),
+    ...(failed && choice.kind === 'approve' ? of('exceptionNote', { name: 'Vì sao vẫn duyệt?', required: true, hint: `${T('hoSo')} không đạt quy tắc của ${t('quyTrinh')}. Lý do được lưu cùng quyết định và in trên ${t('vanBan')} được cấp.` }) : []),
     ...(choice.kind === 'ask' ? of('comment', { name: `Bạn cần ${t('nguoiGui')} bổ sung gì?`, required: true, hint: read })
       : choice.kind === 'refuse' ? of('comment', { name: 'Lý do từ chối', required: true, hint: read })
         : form.filter((f) => f.id === 'comment' && f.writable).map((f) => ({ ...f, name: f.required ? 'Ý kiến' : 'Ý kiến (không bắt buộc)' }))),

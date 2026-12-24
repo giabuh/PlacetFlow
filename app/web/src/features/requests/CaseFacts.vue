@@ -19,7 +19,7 @@ import { fileUrl } from './device/capture.ts'
 import { namesOf } from './review-points.ts'
 import StepNotes from './StepNotes.vue'
 
-type Detail = { id: string; name?: string | null; value: unknown; device?: DeviceKind }
+type Detail = { id: string; name?: string | null; value: unknown; named?: string; device?: DeviceKind }
 const props = defineProps<{ task: string; title: string; details: Detail[]; empty?: EmptyField[]; changes?: RevisionChange[]; staffData?: { step: string | null; fields: Detail[] }[]; layout?: PageLayout; callApi: CallApi }>()
 // A list of outcomes or recent titles is unreadable in half a card at 390 px.
 const long = (value: unknown) => String(value).length > 60
@@ -47,7 +47,7 @@ const show = (key: string) => {
           <dd class="font-medium wrap-anywhere">
             <UiButton v-if="d.id === 'attachment' && d.value && d.value !== '—'" variant="quiet" icon="paperclip" @click="show(String(d.value))">{{ String(d.value).split('/').pop() }}</UiButton>
             <DeviceValue v-else-if="d.device" :kind="d.device" :value="String(d.value ?? '')" :task="task" />
-            <span v-else class="whitespace-pre-line">{{ d.value }}</span>
+            <span v-else class="whitespace-pre-line">{{ d.named ?? d.value }}</span>
             <BlockedTab v-if="blocked && blocked.id === d.value" :url="blocked.url" />
             <small v-if="before.has(d.id)" class="mt-0.5 block text-small font-normal text-amber">{{ T('nguoiGui') }} vừa sửa. Trước: {{ before.get(d.id) || '(trống)' }}</small>
           </dd>

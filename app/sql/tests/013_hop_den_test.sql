@@ -27,7 +27,13 @@ BEGIN
   ASSERT api.kiem_hop_den('{"seq": 999999999}') IS NULL AND api.kiem_hop_den('{}') IS NULL, 'no such record';
   -- A second seal chains after the first.
   r := api.ghi_hop_den('{"process_instance_id": "pi-t2", "task_id": "task-t2", "quy_trinh": "chi-t1", "quyet_dinh": "tu-choi",
-    "nguoi": "gd", "noi_dung": {"v": 1}}');
+    "nguoi": "gd", "noi_dung": {"v": 1, "yKien": "Chưa cần", "quyTac": {"dat": false, "lyDo": ["Thiếu báo giá"]}}}');
+  k := api.kiem_hop_den(jsonb_build_object('seq', r -> 'seq'));
+  ASSERT (k ->> 'bam_khop')::boolean AND (k ->> 'so_khop')::boolean AND (k ->> 'chuoi_khop')::boolean, 'a record that also holds the reason: ' || k::text;
+  -- The one before it holds none of that, and is neither rewritten nor broken.
+  k := api.kiem_hop_den(jsonb_build_object('seq', l.seq));
+  ASSERT (k ->> 'bam_khop')::boolean AND (k ->> 'so_khop')::boolean AND (k ->> 'chuoi_khop')::boolean, 'the older record: ' || k::text;
+  ASSERT (SELECT NOT noi_dung ? 'yKien' FROM api.hop_den WHERE seq = l.seq), 'the older record keeps its bytes';
   ASSERT (SELECT prev_hash = l.hash FROM api.document_events WHERE seq = (r ->> 'seq')::bigint), 'chained';
   -- 2b. Idempotent retry: when a seal was already committed (e.g. caller missed the response), repeating the exact same task_id
   -- returns the original seal without adding a duplicate hop_den row or a new ledger line; a conflicting payload for the same

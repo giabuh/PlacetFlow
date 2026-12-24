@@ -3,6 +3,6 @@
 // __tests__/theo-goi-y.test.ts holds it equal to server/tro-ly/goi-y.ts theoGoiY.
 export function theoGoiY(muc: string | null | undefined, quyetDinh: string | null | undefined): boolean | null {
   if (muc === 'ok' || muc === 'luu-y') return quyetDinh === 'duyet'
-  if (muc === 'chan') return quyetDinh === 'bo-sung' || quyetDinh === 'tu-choi'
+  if (muc === 'chan') return quyetDinh === 'bo-sung'
   return null
 }
