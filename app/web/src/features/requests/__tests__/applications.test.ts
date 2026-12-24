@@ -6,7 +6,7 @@ import { ref } from 'vue'
 import { mountSfc } from '../../../../dev/mount-sfc.mts'
 import { defaultWorkspace } from '../../../../../server/studio/workspace.ts'
 import type { WorkspaceSummary } from '../../../../../server/workspaces/types.ts'
-import { APPLICATIONS, applicationsOf, nounOf } from '../applications.ts'
+import { APPLICATIONS, applicationsOf, nounOf, pathOf } from '../applications.ts'
 import { NAVIGATE, REFRESH, RELOAD, ROUTE, RUN } from '../../../core/run.ts'
 import { taskDetail } from '../../../../dev/fixtures.ts'
 
@@ -54,7 +54,7 @@ test('catalog: an application begins with its own verb, inside it', async () => 
   const { page } = await mount('Catalog.vue', { processes: [store, leave], loaded: true })
   assert.equal(page.need('create-nhap-kho').props.href, '#/ung-dung/nhap-kho/create')
   assert.match(page.text, /Tạo phiếu nhập/)
-  assert.match(page.text, /Kiểm đếm, rồi Duyệt/)
+  assert.match(page.text, /bước “Kiểm đếm”, rồi bước “Duyệt”/)
   assert.equal(page.need('create-nghi-phep').props.href, '#/quy-trinh/nghi-phep')
 })
 
@@ -120,4 +120,14 @@ test('what the person handled opens where the server says it may, finished or no
   assert.equal(more, 1)
   const { page: whole } = await mount('Tasks.vue', { tasks: [], handled: [row('a')], handledTotal: 30, handledMore: false }, { query: { xem: 'da-xu-ly' } })
   assert.equal(whole.el('handled-more'), null, 'nothing older to read')
+})
+
+test('who a request goes to is a sentence: a choice for steps only some pass, never "nếu cần"; a step nobody is known for has its name', () => {
+  const step = (name: string, state: string, who?: string, review = true, id = name) => ({ id, name, state, ...(who && { who }), review })
+  const TP = step('Trưởng phòng duyệt', 'maybe', 'Trưởng đơn vị của bạn'), BGD = step('Duyệt', 'maybe', 'Ban Giám đốc'), money = [{ type: 'long', name: 'Số tiền (đồng)' }]
+  assert.deepEqual(pathOf({ steps: [TP, BGD, step('Cấp phiếu', 'next', undefined, false, 'issue')], document: 'Phiếu phê duyệt', fields: money }), { people: 'Trưởng đơn vị của bạn hoặc Ban Giám đốc duyệt, tùy số tiền và nội dung', paper: 'Phiếu phê duyệt' })
+  assert.equal(pathOf({ steps: [TP, BGD, step('Chi tiền', 'next', 'Phòng Kế toán', false)] }).people, 'Trưởng đơn vị của bạn hoặc Ban Giám đốc duyệt, tùy nội dung, rồi Phòng Kế toán làm bước “Chi tiền”')
+  assert.equal(pathOf({ steps: [TP, step('Duyệt đơn', 'next', 'Phòng Đào tạo')] }).people, 'có thể Trưởng đơn vị của bạn duyệt, rồi Phòng Đào tạo duyệt')
+  assert.equal(pathOf({ steps: [step('Kiểm đếm', 'maybe'), step('Đóng gói', 'maybe')] }).people, 'bước “Kiểm đếm” hoặc bước “Đóng gói”, tùy nội dung')
+  assert.equal(pathOf({ steps: [step('Kiểm đếm', 'maybe')] }).people, 'có thể qua bước “Kiểm đếm”')
 })

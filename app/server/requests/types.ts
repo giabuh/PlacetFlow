@@ -176,10 +176,14 @@ export type ProcessCatalogStep = {
   id: string
   name: string
   state: string
+  who?: string // who will be asked, when it is known before sending
+  review?: boolean // whether they decide; else they do a piece of work
 }
 
 export type ProcessCatalogField = FormProperty & {
   hint?: string
+  // The value is the tax code of a supplier the sender may find by name. nameField: what takes the name of one who is not in the list.
+  supplier?: import('../sources/suppliers.ts').SupplierField
 }
 
 export type ProcessCatalogItem = {
@@ -207,7 +211,11 @@ export type PreflightResponse = {
   by: VerdictBy
   nextSteps: string[]
   blocked?: string // sending will be refused, and why: only the sender could approve it
+  about?: Record<string, string> // reason -> the form field it is about; absent for a reason about data the sender does not enter
 }
+
+// GET /api/requests/suppliers
+export type SuppliersResponse = import('../sources/suppliers.ts').Supplier[]
 
 export type CreateRequestResponse = RequestRow
 // POST /api/requests/sent. waiting: not known yet, for ten minutes at most. none: it became nothing and never will.
@@ -215,6 +223,7 @@ export type SentResponse = { state: 'received'; process_instance_id: string } | 
 
 export type RequestListItem = RequestRow & {
   process: string | null
+  amount: number | null // when the process says which field is the amount
   status: string
   done: boolean
   running: boolean
@@ -254,6 +263,7 @@ export type RequestTimelineResponse = {
   sent: DescribedField[] | null // what the sender entered, as the case holds it now; null when the definition cannot be read
   guidance: RequestGuidance
   resend: ResendForm | null // only for a request that ended without an approval, or one whose paper was revoked
+  passedOver: { steps: string[]; reason: string } | null // reviews nobody was asked for, and why the process went past them
   canWithdraw: boolean // no person has completed a step yet (withdraw.ts checks it again)
 }
 // The start form of such a request as it was sent. again: the fields to be filled in anew, by name.

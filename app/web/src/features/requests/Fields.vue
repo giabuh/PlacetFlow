@@ -1,17 +1,18 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Renders any Flowable form definition: the app has no hard-coded forms. -->
 <script setup lang="ts">
-import { computed, inject, nextTick, ref, type Component, type PropType } from 'vue'
+import { computed, inject, nextTick, ref, watch, type Component, type PropType } from 'vue'
 import type { DeviceKind } from '../../../../server/canvas/types.ts'
 import type { ProcessCatalogField } from '../../../../server/requests/types.ts'
 import { PAST_DAY, dayWords, today } from '../../../../server/workflow/day.ts'
 import { api } from '../../core/api.ts'
 import { RUN } from '../../core/run.ts'
+import { t, T } from '../../core/terms.ts'
 import { inline } from '../workspace/view.ts'
 import BlockedTab from '../documents/BlockedTab.vue'
 import { useOpenFile } from '../documents/open-file.ts'
 import AmountInput from './AmountInput.vue'
-import { amountWords, isMoney, readAmount } from './amount.ts'
+import { amountWords, isMoney, NO_AMOUNT, readAmount, readMoney } from './amount.ts'
 import { fileUrl, MAX_PHOTOS } from './device/capture.ts'
 import DauAi from '../../ui/DauAi.vue'
 import UiButton from '../../ui/UiButton.vue'
@@ -24,6 +25,7 @@ import PhotoInput from './device/PhotoInput.vue'
 import SignaturePad from './device/SignaturePad.vue'
 import LocationInput from './device/LocationInput.vue'
 import ScanInput from './device/ScanInput.vue'
+import SupplierInput from './SupplierInput.vue'
 
 export type FormFieldView = Omit<ProcessCatalogField, 'name' | 'enumValues'> & {
   name: string
@@ -31,8 +33,10 @@ export type FormFieldView = Omit<ProcessCatalogField, 'name' | 'enumValues'> & {
 }
 
 // task: the open task this form belongs to, so a reviser still sees the request's earlier photos and signature. byAi: the fields that
-// still hold what the assistant wrote.
-const props = defineProps({ fields: { type: Array as PropType<FormFieldView[]>, required: true }, task: { type: String, default: '' }, byAi: { type: Array as PropType<string[]>, default: () => [] } })
+// still hold what the assistant wrote. definition: the process whose form this is, where its suppliers are asked.
+const props = defineProps({ definition: { type: String, default: '' }, callApi: { type: Function as PropType<typeof api>, default: api }, fields: { type: Array as PropType<FormFieldView[]>, required: true }, task: { type: String, default: '' }, byAi: { type: Array as PropType<string[]>, default: () => [] },
+  // What was found about a field that is filled in as asked: said beside it, and stops nothing. oldFile: the attachment came with the form.
+  notes: { type: Object as PropType<Record<string, string>>, default: () => ({}) }, oldFile: Boolean })
 const values = defineModel<Record<string, string>>({ type: Object, required: true })
 const emit = defineEmits(['upload', 'leave'])
 // after: more under one field, for example what a look-up of its value found.
@@ -45,7 +49,7 @@ const setFileInput = (id: string, el: HTMLInputElement | null) => { if (el) file
 const pickFile = (id: string) => fileInputs.get(id)?.click()
 const fileName = (key: string | undefined) => (key ? key.split('/').pop() ?? key : '')
 // What the server takes (POST /api/files), said before a file is chosen and checked before it travels.
-const FILE_RULE = 'PDF, ảnh PNG hoặc JPEG, hoặc TXT, tối đa 10 MB. Tệp Word: lưu thành PDF trước.'
+const FILE_RULE = 'Một tệp PDF, ảnh PNG hoặc JPEG, hoặc TXT, tối đa 10 MB. Có nhiều tệp thì gộp thành một tệp PDF. Tệp Word: lưu thành PDF trước.'
 const refused = ref<Record<string, string>>({})
 const refuse = (id: string, why: string) => { refused.value = { ...refused.value, [id]: why } }
 function choose(event: Event, id: string) {
@@ -71,20 +75,46 @@ const clearFile = (id: string) => {
   values.value = { ...values.value, [id]: '' }
 }
 const attempted = ref(false)
-const writable = computed(() => props.fields.filter((field) => field.writable))
+// Suppliers who are not in the list: the field that looks one up stays empty, and the field for their name takes its place.
+const unlisted = ref<Record<string, boolean>>({})
+const asSupplier = (field: FormFieldView) => (props.definition ? field.supplier : undefined)
+const isUnlisted = (field: FormFieldView) => !!asSupplier(field)?.nameField && !values.value[field.id] && !!unlisted.value[field.id]
+const named = computed(() => new Map(props.fields.flatMap((field) => { const name = asSupplier(field)?.nameField; return name ? [[name, field] as const] : [] })))
+// A form that comes with such a name (a kept one, the request it was made from) opens that way.
+watch(() => [...named.value].filter(([name, field]) => values.value[name] && !values.value[field.id]).map(([, field]) => field.id), (ids) => { for (const id of ids) unlisted.value[id] = true }, { immediate: true })
+const writable = computed(() => props.fields.filter((field) => field.writable && (!named.value.has(field.id) || isUnlisted(named.value.get(field.id)!))))
+const mustFill = (field: FormFieldView) => field.required || !!asSupplier(field)?.nameField || named.value.has(field.id)
+const focusOn = (id: string) => nextTick(() => globalThis.document?.getElementById(`f-${id}`)?.focus?.())
+function notListed(field: FormFieldView, typed: string) {
+  unlisted.value = { ...unlisted.value, [field.id]: true }
+  values.value = { ...values.value, [field.id]: '', [field.supplier!.nameField!]: typed }
+  void focusOn(field.supplier!.nameField!)
+}
+function searchAgain(field: FormFieldView) {
+  unlisted.value = { ...unlisted.value, [field.id]: false }
+  values.value = { ...values.value, [field.supplier!.nameField!]: '' }
+  void focusOn(field.id)
+}
+const supplierHint = (field: FormFieldView) => {
+  const { department, nameField } = asSupplier(field)!, who = department || 'nơi giữ danh sách nhà cung cấp'
+  return nameField ? 'Gõ tên hoặc mã số thuế rồi chọn trong danh sách.'
+    : `Gõ tên hoặc mã số thuế. Bắt buộc có mã số thuế để tiền về đúng nơi nhận: mã này có trên hóa đơn. Không thấy trong danh sách thì gõ đủ mã số thuế và hỏi ${who}.`
+}
 // What a box takes, before a mistake. A date or an amount that is there is repeated in words in the same place.
 const DEVICE_RULE: Record<DeviceKind, string> = { photo: `Tối đa ${MAX_PHOTOS} ảnh, chụp ngay hoặc chọn từ máy.`, signature: 'Ký trong khung bằng ngón tay, bút hoặc chuột.',
   location: 'Bấm nút để lấy vị trí hiện tại. Trình duyệt sẽ hỏi bạn có cho phép không.', scan: 'Gõ mã, hoặc quét mã vạch, mã QR.' }
-const amountOf = (field: FormFieldView) => (isMoney(field) ? readAmount(String(values.value[field.id] ?? '')) : null)
+const amountOf = (field: FormFieldView) => (isMoney(field) ? readMoney(String(values.value[field.id] ?? '')) : null)
 const inWords = (field: FormFieldView) => { const n = amountOf(field), day = values.value[field.id]; return n !== null && n >= 0 ? amountWords(n) : field.type === 'date' ? dayWords(day) : '' }
 function hintOf(field: FormFieldView) {
-  const rule = field.device ? DEVICE_RULE[field.device as DeviceKind] : field.id === 'attachment' ? FILE_RULE : inWords(field) ? ''
+  if (isUnlisted(field)) return undefined
+  const rule = asSupplier(field) ? values.value[field.id] ? '' : supplierHint(field) : named.value.has(field.id) ? `${T('nguoiDuyet')} sẽ thấy tên này. Chưa biết mua ở đâu thì ghi “chưa chọn”.` : field.device ? DEVICE_RULE[field.device as DeviceKind] : field.id === 'attachment' ? FILE_RULE : inWords(field) ? ''
     : field.type === 'date' ? values.value[field.id] ? '' : 'Gõ ngày/tháng/năm, hoặc chọn trên lịch.' : isMoney(field) ? 'Gõ số tiền, ví dụ 12.500.000.' : ''
   return [field.hint, rule].filter(Boolean).join(' ') || undefined
 }
 function missing(field: FormFieldView) {
   const name = inline(field.name)
   if (field.id === 'attachment') return 'Hãy chọn tệp đính kèm.'
+  if (asSupplier(field)) return `Chọn một nhà cung cấp trong danh sách${field.supplier!.nameField ? ', hoặc bấm “Không thấy trong danh sách”' : ', hoặc gõ mã số thuế'}.`
   if (field.device === 'photo') return `Hãy thêm ảnh: ${name}.`
   if (field.device === 'signature') return 'Hãy ký vào khung.'
   if (field.device === 'location') return 'Hãy bấm “Lấy vị trí hiện tại”.'
@@ -94,9 +124,11 @@ function message(field: FormFieldView) {
   const text = String(values.value[field.id] ?? '').trim()
   if (field.type === 'date' && dateError(text)) return dateError(text)
   if (field.notPast && text && text < today()) return `${field.name} ${PAST_DAY}.`
-  if (!text) return field.required ? missing(field) : ''
-  if (field.type === 'long' && readAmount(text) === null) return 'Nhập số nguyên, ví dụ 12.500.000.'
-  if (isMoney(field) && readAmount(text)! < 0) return 'Số tiền không được âm.'
+  if (isUnlisted(field)) return ''
+  if (!text) return mustFill(field) ? missing(field) : ''
+  if (isMoney(field) && readMoney(text) === null) return NO_AMOUNT
+  if (!isMoney(field) && field.type === 'long' && readAmount(text) === null) return 'Nhập số nguyên, ví dụ 12.500.000.'
+  if (isMoney(field) && readMoney(text)! < 0) return 'Số tiền không được âm.'
   if (!field.device && text.length > 2000) return 'Rút gọn nội dung còn tối đa 2.000 ký tự.'
   return ''
 }
@@ -120,9 +152,14 @@ defineExpose({ validate, refuse, left })
 
 <template>
   <template v-for="f in writable" :key="f.id">
-  <UiField v-slot="{ attrs }" :data-field="f.id" @focusout="emit('leave', f.id)" :error="errors[f.id]" :id="`f-${f.id}`" :label="f.name" :required="f.required"
+  <UiField v-slot="{ attrs }" :data-field="f.id" @focusout="emit('leave', f.id)" :error="errors[f.id] || notes[f.id]" :id="`f-${f.id}`" :label="f.name" :required="mustFill(f)"
     :hint="hintOf(f)" :wide="f.type === 'string' || !!f.device">
     <component :is="DEVICE[f.device as DeviceKind]" v-if="DEVICE[f.device as DeviceKind]" :id="`f-${f.id}`" v-model="values[f.id]" v-bind="f.device === 'photo' || f.device === 'signature' ? { task } : {}" />
+    <div v-else-if="isUnlisted(f)" class="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <p class="text-body text-charcoal wrap-anywhere">Chưa có trong danh sách{{ f.supplier!.department && ` của ${f.supplier!.department}` }}.</p>
+      <UiButton :id="`f-${f.id}`" size="sm" variant="quiet" @click="searchAgain(f)">Tìm lại trong danh sách</UiButton>
+    </div>
+    <SupplierInput v-else-if="asSupplier(f)" v-bind="attrs" :id="`f-${f.id}`" v-model="values[f.id]" :field="f.id" :definition="definition" :nameable="!!f.supplier!.nameField" :call-api="callApi" :aria-required="mustFill(f) || undefined" @unlisted="(typed: string) => notListed(f, typed)" />
     <UiSelect :invalid="!!errors[f.id]" v-else-if="f.type === 'enum'" :id="`f-${f.id}`" v-model="values[f.id]" :required="f.required"
       :options="[{ value: '', label: 'Chọn…', disabled: true }, ...(f.enumValues as Array<{ id: string; name: string }>).map((o) => ({ value: o.id, label: o.name }))]" />
     <div v-else-if="f.id === 'attachment'" class="flex flex-wrap items-center gap-2">
@@ -134,6 +171,7 @@ defineExpose({ validate, refuse, left })
         <UiButton variant="quiet" :aria-label="`Xem tệp ${fileName(values[f.id])}`" @click="view(values[f.id]!)">Xem</UiButton>
         <UiButton variant="quiet-danger" :aria-label="`Xóa tệp ${fileName(values[f.id])}`" @click="clearFile(f.id)">Xóa tệp</UiButton>
         <BlockedTab v-if="blocked?.id === values[f.id]" :url="blocked.url" />
+        <p v-if="oldFile" class="basis-full text-small text-amber">Tệp của {{ t('deNghi') }} cũ. Đổi tệp nếu số tiền hoặc nội dung đã khác.</p>
       </template>
     </div>
     <textarea v-bind="attrs" v-else-if="PROSE.has(f.id)" :id="`f-${f.id}`" v-model="values[f.id]" rows="3" :required="f.required"

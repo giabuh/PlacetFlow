@@ -3,7 +3,7 @@
 import type { CanvasCatalog, CanvasCatalogSource, CanvasField, CanvasGraph, StartNode } from '../model/types.ts'
 import { T } from '../../../core/terms.ts'
 import { byOrder, columnsIn, type OrderedColumn } from './lookup-columns.ts'
-import { KEY_MEANING, columnFitsKey, fieldFitsKey } from '../model/lookup-key.ts'
+import { KEY_MEANING, columnFitsKey, fieldFitsKey, mayStayEmpty } from '../model/lookup-key.ts'
 import { STALE, UNNAMED_FIELD, sourceColumnLabel } from '../model/labels.ts'
 import { labelCtx, labelsFor } from '../model/label-ctx.ts'
 
@@ -25,7 +25,7 @@ function candidates(graph: CanvasGraph, catalog: CanvasCatalog, i: number): Look
   const key = keyOf(catalog, sorted[i].view)
   const personal = sourceIn(catalog, sorted[i].view)?.ca_nhan !== false
   const options: LookupFromOption[] = [{ value: 'initiator', label: T('nguoiGui') }]
-  if (!personal) for (const f of startFieldsOf(graph)) if (f.required && f.type !== 'file' && fieldFitsKey(f, key)) options.push({ value: f.id, label: f.name?.trim() ? f.name : UNNAMED_FIELD })
+  if (!personal) for (const f of startFieldsOf(graph)) if ((f.required || (key && mayStayEmpty(key.id))) && f.type !== 'file' && fieldFitsKey(f, key)) options.push({ value: f.id, label: f.name?.trim() ? f.name : UNNAMED_FIELD })
   const fromSender = new Set(['initiator'])
   for (const l of sorted.slice(0, i)) {
     const source = sourceIn(catalog, l.view)

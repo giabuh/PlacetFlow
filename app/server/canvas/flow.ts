@@ -8,6 +8,7 @@ import { hasCatchAll } from './output-values.ts'
 import { HEAD } from './sentences.ts'
 import { bienSinhRa } from '../workflow/cong-khai.ts'
 import { labelsOf, nodeLabel, kindTitle, sourceLabel } from './labels.ts'
+import { mayStayEmpty } from './lookup-key.ts'
 import type {
   ApprovalNode,
   ApprovalTaskNode,
@@ -297,7 +298,7 @@ export function flowFindings(graph: CanvasGraph, ctx?: CanvasCheckCtx): CanvasFi
     if (n.kind === 'lookup') {
       const known = new Set(IN)
       for (const l of g.lookups) {
-        if (typeof l.from === 'string' && l.from && !known.has(l.from)) missing.add(l.from)
+        if (typeof l.from === 'string' && l.from && !known.has(l.from) && !(mayStayEmpty(l.column) && optional.has(l.from))) missing.add(l.from)
         for (const v of lookupGen(l, sources)) known.add(v)
       }
     } else {

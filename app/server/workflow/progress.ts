@@ -181,6 +181,20 @@ export function planSteps(graph: Pick<FlowGraph, 'start' | 'nodes' | 'next'>, { 
   return steps
 }
 
+// The reviews a case went past on its way to the open step, or to the last one that decided: they stand before it, and nobody was asked.
+export function passedOver(graph: Pick<FlowGraph, 'start' | 'nodes' | 'next'>, steps: readonly PlannedStep[]): string[] {
+  const at = steps.find((s) => s.state === 'current')?.id ?? steps.findLast((s) => s.state === 'done' && !s.issue)?.id
+  if (!graph.start || !at || !graph.nodes.get(at)?.review) return []
+  // Everything after `from`, short of the open step, a return to the sender and the paper.
+  const after = (from: string): Set<string> => {
+    const seen = new Set([from])
+    for (const id of seen) if (id === from || (id !== at && !graph.nodes.get(id)?.supplement && !graph.nodes.get(id)?.issue)) for (const to of graph.next.get(id) ?? []) seen.add(to)
+    return seen
+  }
+  const known = new Set(steps.map((s) => s.name))
+  return [...new Set([...after(graph.start)].filter((id) => { const n = graph.nodes.get(id); return n?.review && !known.has(n.name) && after(id).has(at) }).map((id) => graph.nodes.get(id)!.name))]
+}
+
 // "bước at/of": the requester's supplement task is never a counted step, and a step sent back counts as finished
 // only once it is done for good (not current or next again). Without the graph nothing is excluded by node kind.
 export function progressOf(steps: readonly PlannedStep[], graph: FlowGraph | null = null): StepProgress | null {
