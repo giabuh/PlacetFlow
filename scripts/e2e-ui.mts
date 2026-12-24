@@ -459,7 +459,7 @@ async function usersFlow(): Promise<void> {
     const row = page.locator('tr, li', { hasText: 'e2e.tam' }).first()
     await row.waitFor({ timeout: 15_000 })
     check('users: the new account is listed, ready to sign in', !/Đã khóa|Chưa có mật khẩu/.test(await row.innerText()))
-    await page.locator('[id="person-e2e.tam"]').click()
+    await page.locator('[id="person-e2e.tam"]').filter({ visible: true }).click()
     await page.locator('#person-password').click()
     await page.getByRole('button', { name: 'Tạo mật khẩu tạm' }).click()
     await page.locator('#handover-password').waitFor({ timeout: 15_000 })
@@ -553,7 +553,7 @@ async function orgFlow(): Promise<void> {
     await go('#/nguoi-dung')
     await page.getByLabel('Tìm người').fill('nv.lan')
     const moveTo = async (unit: string): Promise<void> => {
-      await page.locator('[id="person-nv.lan"]').click()
+      await page.locator('[id="person-nv.lan"]').filter({ visible: true }).click()
       await page.locator('#person-unit').click()
       await page.getByRole('option', { name: unit, exact: true }).click()
     }
