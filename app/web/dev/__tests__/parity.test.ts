@@ -152,11 +152,13 @@ function hopDenRows(path: string, q: URLSearchParams) {
   const rows = SEALS.filter((r) => (!pid || r.process_instance_id === pid) && (!seq || r.seq === Number(seq)))
   if (path.includes('select=*')) return rows
   if (path.includes('muc:noi_dung->impact->goiY->>muc')) return rows.map((r) => ({ quyet_dinh: r.quyet_dinh, muc: r.noi_dung.impact?.goiY?.muc ?? null }))
+  if (path.includes('select=nguoi,')) return rows.map((r) => ({ nguoi: r.nguoi, name: r.noi_dung.decider.name }))
   if (path.includes('title:')) {
     const list = rows.map(({ noi_dung: n, ...r }) => ({ ...r, title: n.request.title, level: n.impact?.level ?? null, hienThi: (n as { hienThi?: string }).hienThi ?? null, name: n.decider.name }))
     // The first page is full (31 rows read: a next cursor); a page after a cursor is the short last one.
     return path.includes('seq=lt.') ? list : Array.from({ length: 31 }, (_, k) => ({ ...list[k % list.length], seq: 200 - k }))
   }
+  if (path.includes('step:')) return rows.map((r) => ({ at: r.at, quy_trinh: r.quy_trinh, quyet_dinh: r.quyet_dinh, step: r.noi_dung.step }))
   return rows.map(({ seq: sq, at, quyet_dinh }) => ({ seq: sq, at, quyet_dinh }))
 }
 const taiNgay = (ngay: string) => ({ ngay, nam: Number(ngay.slice(0, 4)),
@@ -748,11 +750,15 @@ test('mock Hỏi đáp answers have the BFF shape: permission, question with its
 
 test('mock black box routes have the BFF shape: list, a record (sound and not), time travel, and bad requests', async () => {
   const [list, last, rec, rec2, theo, followed] = await realAll('lead', ['/api/hop-den', '/api/hop-den?cursor=100', '/api/hop-den/128', '/api/hop-den/121', '/api/theo-ngay?ngay=2026-06-01', '/api/hop-den/theo-goi-y'])
+  const [people, today] = await realAll('lead', ['/api/hop-den/nguoi', '/api/ban-sao/hom-nay'])
+  sameShape([people], [F.hopDenNguoi('lead')])
+  sameShape([today], [F.banSaoHomNay('lead'), F.banSaoHomNay('admin')])
   assert.deepEqual(followed, { coGoiY: 1, theo: 1 })
   sameShape([followed], [F.hopDenTheoGoiY('lead')])
   assert.equal(list.items.length, 30)
   sameShape([list, last], [F.hopDenList('lead'), F.hopDenList('lead', 116)])
-  sameShape([rec, rec2], [F.hopDenRecord('lead', 128), F.hopDenRecord('lead', 117), F.hopDenRecord('lead', 116)])
+  // The fake engine knows no such case, so it gives no address; hop-den-routes.test.ts covers the one that has one.
+  sameShape([rec, rec2], [128, 117, 116].map((seq) => ({ ...F.hopDenRecord('lead', seq), href: null })))
   sameShape([theo.ngay, theo.homNay], [F.theoNgay('lead', '2026-06-01').ngay, F.theoNgay('admin', '2026-06-01').homNay, F.theoNgay('qtdt', '2026-06-01').ngay])
   sameShape([theo], [F.theoNgay('lead', '2026-06-01')])
   assert.deepEqual([F.validNgay('2026-02-30'), F.validNgay('2026-13-01'), F.validNgay('1999-12-31'), F.validNgay('2099-01-01'), F.validNgay('2026-06-01')], [false, false, false, false, true])
@@ -1030,22 +1036,27 @@ test('mock bulletin has the BFF items and shape for the leader, a unit head and 
   const gw = async (_t: string, path: string, opts: GwOptions = {}): Promise<unknown> => {
     if (path === '/data/ns_don_vi?select=ma_dv,ten,nhom_truong&order=ma_dv') return F.BULLETIN_UNITS
     if (path === '/data/rpc/ekg_ban_tin') return F.bulletinRead()
-    if (path === '/data/ban_tin_da_xem?select=key') return []
+    if (path === '/data/ban_tin_da_xem?select=key,at,nguoi,ly_do') return []
     if (path.startsWith('/data/nguon_ngoai?kieu=eq.tep') || path.startsWith('/data/ekg_nguon?view=like.ngoai_')) return []
     if (path.startsWith('/data/phieu_du_lieu_nhat_ky?')) return F.phieuHistory().filter((h) => h.trang_thai === 'tu-choi')
     if (path.startsWith('/data/phieu_du_lieu?')) return F.phieuRows()
     if (path === '/workflow/query/tasks') {
+      if ((opts.body as { candidateUser?: string }).candidateUser) return { data: [] }
       const groups = (opts.body as { candidateGroupIn?: string[] }).candidateGroupIn
       const data = F.bulletinTasks().filter((t) => !groups || t.groups.some((g) => groups.includes(g))).map(({ groups: _, ...t }) => t)
       return { total: data.length, data }
     }
     if (path.startsWith('/workflow/repository/process-definitions?latest')) return { data: F.bulletinDefinitions() }
     if (path.startsWith('/data/cau_hinh')) return []
+    if (/^\/workflow\/runtime\/tasks\/[^/]+\/identitylinks$/.test(path)) return [{ type: 'candidate', group: 'tp-hcth' }]
+    if (path === '/data/ns_can_bo?select=ma_cb,ho_ten,don_vi') return [{ ma_cb: 'cv.hcth', ho_ten: 'Lê Thu Hà', don_vi: 'hcth' }]
     throw new Error(`Unexpected gateway request: ${path}`)
   }
+  const idp = async (path: string) => ({ status: 200, body: path.includes('tp-hcth') ? [{ username: USER.tp!.username }] : [] })
   for (const who of ['lead', 'tp', 'ctsv', 'admin', 'ht']) {
     const app = await buildApp({ logger: false, gw, bffToken: async () => 'svc', ekgSync: { run: async () => ({}), touch() {}, start() {} },
-      verifyUser: async () => ({ ...USER[who], token: 'user' }), narrateBulletin: async (b: Parameters<typeof templateSummary>[0]) => ({ text: templateSummary(b), by: 'template' }) } as unknown as AppDeps)
+      verifyUser: async () => ({ ...USER[who], token: 'user' }), narrateBulletin: async (b: Parameters<typeof templateSummary>[0]) => ({ text: templateSummary(b), by: 'template' }), idp } as unknown as AppDeps)
+    app.chat = {} as typeof app.chat
     try {
       const res = await app.inject({ url: '/api/ban-tin', headers: { authorization: 'Bearer x' } })
       assert.equal(res.statusCode, 200, res.body)
@@ -1058,7 +1069,7 @@ test('mock bulletin has the BFF items and shape for the leader, a unit head and 
     } finally { await app.close() }
   }
   assert.ok(F.banTin('lead').items.some((i) => i.code === 'sharedContact') && !F.banTin('tp').items.some((i) => i.code === 'sharedContact'))
-  assert.deepEqual(F.banTin('ctsv'), { level: null, items: [], the: [], summary: null, syncedAt: null, syncError: false })
+  assert.deepEqual(F.banTin('ctsv'), { level: null, items: [], the: [], summary: null, syncedAt: null, syncError: false, daXuLy: [] })
   assert.deepEqual(F.banTin('ht').items.map((i) => i.code), ['phieuGuiLoi'], 'the administrator gets the ticket never sent, nothing else')
   assert.ok(F.banTin('tp').items.some((i) => i.code === 'phieuQuaHan'))
   assert.ok(F.banTin('lead').items.some((i) => i.code === 'phieuKhongApDung'))

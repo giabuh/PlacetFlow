@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Compact quota bars: each item shows the name on the left and short money ("1,8 tr / 50 tr · 4%") on the right, with
-     full money in title and aria-label. When `onSource` is given, pressing the figure opens its source dialog. -->
+     full money in title and aria-label. When `onSource` is given, pressing the figure opens the list of what was spent. -->
 <script setup lang="ts">
 import { computed, type PropType } from 'vue'
 import { money } from '../core/format.ts'
@@ -37,8 +37,8 @@ const rows = computed(() => props.quotas.map((q) => {
       <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-small">
         <span class="min-w-0 wrap-anywhere text-charcoal">{{ q.unit }}</span>
         <span class="shrink-0 tabular-nums">
-          <button v-if="onSource" type="button" :title="q.full" :aria-label="`Nguồn của định mức ${q.unit}: Đã dùng ${q.full} (${q.pct}%)`"
-            class="cursor-pointer font-semibold text-charcoal underline decoration-silver decoration-dotted underline-offset-4 hover:text-blue"
+          <button v-if="onSource" type="button" :title="q.full" :aria-label="`${q.unit}: đã dùng ${q.full} (${q.pct}%), mở danh sách`"
+            class="min-h-6 cursor-pointer font-semibold text-blue hover:underline"
             @click="onSource(q)">{{ q.short }}</button>
           <span v-else :title="q.full" :aria-label="`Đã dùng ${q.full} (${q.pct}%)`" class="font-semibold text-charcoal">{{ q.short }}</span>
           <span class="text-fog" aria-hidden="true"> · {{ q.pct }}%</span>

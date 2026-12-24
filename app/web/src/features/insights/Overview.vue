@@ -1,56 +1,60 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Overview: the compact figures of the one view the BFF picked for the user (admin, leader, reviewer or requester)
-     over the chosen period. Everything comes from GET /api/overview and GET /api/ban-tin; hidden details open in one
-     press (UiInfo, Nguồn dialog, Xem thêm, folded zero-activity processes) or on hover (title), with full labels and
-     numbers kept in aria-label for screen readers. -->
+<!-- Overview (#/tong-quan): what needs this person today, then the figures of the one view the server picked for them (admin, leader,
+     reviewer or requester). A figure opens the list of what it counts; how it is worked out is folded under that list. What supports no
+     decision of today waits behind "Xem thêm số liệu". Everything comes from GET /api/overview and GET /api/ban-tin, each with its own
+     failure. -->
 <script setup lang="ts">
 import { ref, reactive, computed, inject, watch, onMounted, onBeforeUnmount, nextTick, type PropType } from 'vue'
 import type { LineageResponse, OverviewActivityItem, OverviewCard, OverviewProgressItem, OverviewResponse, OverviewTableRow, OverviewView } from '../../../../server/insights/types.ts'
-import type { BanTinResponse, BanTinTomTatResponse, BulletinLink } from '../../../../server/ekg/types.ts'
+import type { BanTinResponse, BanTinTomTatResponse } from '../../../../server/ekg/types.ts'
+import type { BulletinLink } from '../../../../server/tro-ly/types.ts'
 import { revealTarget, showTarget } from '../../core/target.ts'
+import type { SharedList } from '../../core/shared-list.ts'
+import { filterQuery, forMe, type WorkItem } from '../requests/inbox.ts'
+import type { AdminProcessRow } from '../../../../server/workflow/types.ts'
 import { kc, api } from '../../core/api.ts'
 import { t, T } from '../../core/terms.ts'
 import { RUN, RELOAD, NAVIGATE, ROUTE } from '../../core/run.ts'
-import { ago, dateTime, hours, number, personName, vietnamHour, type PersonClaims } from '../../core/format.ts'
+import { ago, dateTime, hours, number, personName, type PersonClaims } from '../../core/format.ts'
 import { itemTime, sourceQuery, sourceText, type SourceParams, type SourceText } from './source.ts'
 import { routeOf } from '../../core/router.ts'
-import { appOf, listBehind, nounOf, type AppRef } from './app-lists.ts'
-import RunningFigure from './RunningFigure.vue'
-import ResultFigure from './ResultFigure.vue'
-import BanTinPanel from '../ekg/BanTinPanel.vue'
+import { appOf, listBehind, nounOf, OPEN, type AppRef } from './app-lists.ts'
+import ProcessFigure from './ProcessFigure.vue'
+import FlowBars from './FlowBars.vue'
+import BanTinPanel, { type OwnRow } from '../ekg/BanTinPanel.vue'
 import { askAssistant } from '../tro-ly/ask.ts'
 import { datTrang, roiTrang } from '../tro-ly/ngu-canh.ts'
-import { card } from '../../ui/classes.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiStatStrip from '../../ui/UiStatStrip.vue'
-import UiInfo from '../../ui/UiInfo.vue'
-import UiLineChart from '../../ui/UiLineChart.vue'
+import UiDisclosure from '../../ui/UiDisclosure.vue'
+import UiRow from '../../ui/UiRow.vue'
+import UiSheet from '../../ui/UiSheet.vue'
 import UiQuotaList from '../../ui/UiQuotaList.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiAlert from '../../ui/UiAlert.vue'
-import UiDialog from '../../ui/UiDialog.vue'
+import UiEmpty from '../../ui/UiEmpty.vue'
 import UiIcon from '../../ui/UiIcon.vue'
 import UiSegment from '../../ui/UiSegment.vue'
 
 type ApiCall = <T = unknown>(path: string) => Promise<T>
 type StripCard = Omit<OverviewCard, 'note'> & { note?: string; shortLabel?: string; mobileLabel?: string }
-type CardDelta = { text: string; cls: string; title: string }
 type QuotaRow = { code?: string; unit: string; used: number; limit: number; left: number }
 type ActivityIcon = { icon: string; cls: string }
 type ActivityRow = OverviewActivityItem & { index: number; item: { icon: ActivityIcon | null; line: string } }
 type SourceLoaded = { label: string; loading: false; error: null; answer: LineageResponse; text: SourceText }
-type LineageCheck = NonNullable<LineageResponse['check']>
-type SourceState =
+type SourceState = { params: SourceParams } & (
   | { label: string; loading: true; error: null; answer: null }
   | { label: string; loading: false; error: string; answer: null }
-  | SourceLoaded
+  | SourceLoaded)
 
 // hoiDap: GET /api/hoi-dap/quyen lets the user ask the assistant (the graph has an expense process).
 const props = defineProps({
   apps: Array as PropType<AppRef[]>,
   busy: String,
   hoiDap: Boolean,
+  leader: Boolean, // of the whole organization: late reviews of others are more pressing than their own fresh work
+  tasks: Object as PropType<SharedList<WorkItem[]>>, // the reader's waiting work, as the inbox and the sidebar count it
   callApi: { type: Function as PropType<ApiCall>, default: api },
   user: { type: Object as PropType<PersonClaims>, default: null },
   initialData: { type: Object as PropType<OverviewResponse | null>, default: null },
@@ -61,8 +65,7 @@ const navigate = inject(NAVIGATE)!
 const me = computed<NonNullable<PersonClaims>>(() => props.user ?? (kc.tokenParsed as NonNullable<PersonClaims> | undefined) ?? {})
 
 const banTin = ref<BanTinResponse | null>(props.initialBanTin)
-const allChecked = ref(false)
-watch(banTin, () => { allChecked.value = false })
+const banTinFailed = ref('')
 
 // The period is remembered for the tab; storage may be unavailable (private mode, blocked), then it is just not kept.
 const PERIODS = [7, 30, 90]
@@ -92,18 +95,17 @@ onBeforeUnmount(() => roiTrang(pageCtx.value))
 const askFromCard = (cau: string) => askAssistant(cau)
 
 const data = ref<OverviewResponse | null>(props.initialData)
+const failed = ref('')
 const showAllActivity = ref(false)
-const showZeroProcesses = ref(false)
 
-// The daily risk bulletin is fetched once when the screen opens, apart from /overview: changing the period does not reload
-// it, and a failure hides the block without interrupting the overview figures.
-const loadBanTin = () => {
-  props.callApi<BanTinResponse>('/ban-tin').then((b) => {
-    banTin.value = b
-    // The sentence of a model comes after the cards; without it the fixed one stays.
-    if (b.dangViet) props.callApi<BanTinTomTatResponse>('/ban-tin/tom-tat').then((r) => { if (banTin.value && r.summary) banTin.value.summary = r.summary }, () => {})
-  }, () => { banTin.value = null })
-}
+// The bulletin is read apart from the figures: changing the period does not reload it. A failure keeps the last answer and says so.
+const loadBanTin = () => props.callApi<BanTinResponse>('/ban-tin').then((b) => {
+  banTin.value = b
+  banTinFailed.value = ''
+  // The sentence of a model comes after the items.
+  if (b.dangViet) props.callApi<BanTinTomTatResponse>('/ban-tin/tom-tat').then((r) => { if (banTin.value && r.summary) banTin.value.summary = r.summary }, () => {})
+}, (e: Error) => { banTinFailed.value = e.message || 'Lỗi không rõ' })
+const reloadWork = () => Promise.all([loadBanTin(), props.tasks?.failed ? props.tasks.load() : null])
 // Only the answer of the latest load is shown, so overlapping loads cannot finish out of order. When loading another
 // period fails, the period buttons go back to the figures on screen, so they never name figures that are not shown.
 let latest = 0
@@ -118,12 +120,15 @@ const load = () => run('Đang tải…', async () => {
       reverting = true
       days.value = data.value.days
     }
-    throw e
+    // With nothing on screen yet the failure stands in the place of the figures, with a way to try again.
+    if (data.value) throw e
+    if (token === latest) failed.value = (e as Error).message || 'Lỗi không rõ'
+    return
   }
   if (token === latest) {
     data.value = answer
+    failed.value = ''
     showAllActivity.value = false
-    showZeroProcesses.value = false
   }
   openLinkedQuota()
 })
@@ -145,26 +150,38 @@ onMounted(() => {
   if (!props.initialBanTin) loadBanTin()
 })
 const reload = inject(RELOAD, null)
-if (reload) watch(reload, load)
+if (reload) watch(reload, () => { load(); loadBanTin() })
 
-const hour = vietnamHour()
-const greeting = computed(() => `Chào buổi ${hour < 12 ? 'sáng' : hour < 18 ? 'chiều' : 'tối'}, ${personName(me.value) || 'bạn'}`)
-const dateParts = Object.fromEntries(
-  new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' })
-    .formatToParts(new Date())
-    .map(({ type, value }) => [type, value]),
-)
-const shortToday = `${dateParts.weekday} ${dateParts.day}/${dateParts.month}`
+// A process administrator has no bulletin of their own: the automatic steps that failed in the processes they manage stand here.
+// Without an answer the page about processes still tells.
+const stuck = ref<{ key: string; name: string; n: number }[]>([])
+watch(() => data.value?.view, (view) => {
+  if (view === 'admin') props.callApi<AdminProcessRow[]>('/admin/processes').then((rows) => { stuck.value = rows.flatMap((r) => (r.health?.deadLetters ? [{ key: r.key, name: r.name ?? r.key, n: r.health.deadLetters }] : [])) }, () => {})
+}, { immediate: true })
 
-const banTinClock = computed(() => {
-  const s = dateTime(banTin.value?.syncedAt)
-  return s === '—' ? '—' : s.slice(-5)
+// The reader's own rows above the bulletin: the work that waits for them, then what a process administrator answers for.
+const cardOf = (id: string) => data.value?.cards.find((c) => c.id === id)
+// As the number in the sidebar counts them.
+const mine = computed(() => forMe(props.tasks?.news ?? props.tasks?.value ?? []))
+const own = computed((): OwnRow[] => {
+  const waiting = mine.value
+  const late = waiting.filter((x) => x.overdue)
+  const oldest = late.reduce<WorkItem | null>((a, b) => (a && a.createTime! <= b.createTime! ? a : b), null)
+  const stale = data.value?.view === 'admin' ? cardOf('stale')?.value ?? 0 : 0
+  return [
+    ...waiting.length ? [{ id: 'viec-cua-toi', gap: late.length > 0, sauGap: props.leader && !late.length, nhan: `Mở ${T('hopViec')}`, ketLuan: `${number(waiting.length)} việc đang chờ bạn${late.length ? `, ${number(late.length)} việc quá 3 ngày` : ''}`,
+      chiTiet: oldest ? `Chờ lâu nhất: ${oldest.title || oldest.name}, từ ${ago(oldest.createTime!).toLocaleLowerCase('vi')}.` : 'Chưa có việc nào chờ quá 3 ngày.' }] : [],
+    ...stuck.value.map((p) => ({ id: `ket-${p.key}`, gap: true, nhan: 'Xem việc bị kẹt', ketLuan: `${number(p.n)} bước tự động bị lỗi trong ${p.name}`, chiTiet: `Các ${t('hoSo')} này đứng yên cho tới khi có người cho chạy lại.` })),
+    ...stale ? [{ id: 'cho-lau', gap: false, nhan: `Xem ${t('hoSo')}`, ketLuan: `${number(stale)} ${t('hoSo')} chờ duyệt quá 3 ngày`, chiTiet: `Trong các ${t('quyTrinh')} bạn quản lý.` }] : [],
+  ]
 })
-const banTinEmpty = computed(() => Boolean(banTin.value?.syncedAt && !banTin.value.syncError && (!banTin.value.the?.length || allChecked.value)))
-const showBanTinRow = computed(() => Boolean(banTin.value?.syncedAt && (!banTinEmpty.value || banTin.value.syncError || allChecked.value)))
+function openOwn(id: string) {
+  if (id === 'viec-cua-toi') navigate('tasks', {}, filterQuery({ han: mine.value.some((x) => x.overdue) ? 'qua' : '' }))
+  else if (id === 'cho-lau') openSource({ so: 'stale' }, cardOf('stale')!.label)
+  else navigate('admin')
+}
 
-
-// Shortened display labels per view; c.label stays intact for aria-label and the source dialog.
+// Shortened display labels per view; c.label stays intact for aria-label and the list.
 const stripLabels = (c: OverviewCard, view: OverviewView | undefined): { shortLabel?: string; mobileLabel?: string } => {
   if (view === 'requester') {
     if (c.id === 'running') return { mobileLabel: 'Đang xử lý' }
@@ -176,49 +193,18 @@ const stripLabels = (c: OverviewCard, view: OverviewView | undefined): { shortLa
   if (c.id === 'running') return { mobileLabel: 'Đang chạy' }
   if (c.id === 'stale') return { shortLabel: 'Chờ quá 3 ngày', mobileLabel: 'Quá 3 ngày' }
   if (c.id === 'finished') return { shortLabel: 'Kết thúc trong kỳ', mobileLabel: 'Kết thúc' }
-  if (c.id === 'issued') return { shortLabel: `${T('vanBan')} đã cấp`, mobileLabel: T('vanBan') }
+  if (c.id === 'waiting') return { shortLabel: 'Đang chờ tôi' }
+  if (c.id === 'quick') return { shortLabel: 'Duyệt nhanh được' }
+  if (c.id === 'handled') return { shortLabel: 'Tôi đã xử lý' }
+  if (c.id === 'issued') return { shortLabel: view === 'reviewer' ? `${T('vanBan')} phòng cấp` : `${T('vanBan')} đã cấp`, mobileLabel: T('vanBan') }
   return {}
 }
-const stripItems = computed(() => (data.value?.cards ?? []).map((c) => ({ ...c, ...stripLabels(c, data.value?.view) })) as StripCard[])
-
-// Reviewer view merges `waiting` + `quick` into one action card, with shortened labels on the remaining cards.
-const waitingCard = computed(() => data.value?.cards?.find((c) => c.id === 'waiting') ?? null)
-const quickCard = computed(() => data.value?.cards?.find((c) => c.id === 'quick') ?? null)
-const reviewerSideCards = computed(() => (data.value?.cards ?? [])
-  .filter((c) => c.id !== 'waiting' && c.id !== 'quick')
-  .map((c) => ({
-    ...c,
-    shortLabel: c.id === 'handled' ? 'Tôi đã xử lý' : c.id === 'issued' ? `${T('vanBan')} phòng cấp` : c.label,
-  })))
-
-const reviewerDisplay = (c: OverviewCard) => (typeof c.value === 'number' ? number(c.value) : String(c.value ?? ''))
-
-const deltaOf = (c: OverviewCard): CardDelta | null => {
-  if (typeof c.value !== 'number' || !Number.isFinite(c.trend?.prev)) return null
-  const d = c.value - c.trend!.prev
-  if (d === 0) return null
-  return {
-    text: d> 0 ? `+${number(d)}` : `\u2212${number(Math.abs(d))}`,
-    cls: d> 0 ? 'bg-blue-tint text-blue' : 'bg-paper text-steel',
-    title: `Kỳ trước: ${number(c.trend!.prev)}`,
-  }
-}
-const cardSourceAria = (c: OverviewCard) => {
-  const prev = Number.isFinite(c.trend?.prev) ? `, kỳ trước ${number(c.trend!.prev)}` : ''
-  return `Nguồn của ${c.label}: ${number(c.value)}${prev}`
-}
+const stripItems = computed(() => (data.value?.cards ?? []).map((c) => ({ ...c, ...stripLabels(c, data.value?.view), bad: c.id === 'stale' && c.value > 0 })) as StripCard[])
 
 const chart = computed(() => data.value?.chart ?? null)
-const sum = (values: number[] | null | undefined) => (values ?? []).reduce((a, b) => a + (Number.isFinite(b) ? b : 0), 0)
-const chartSeries = computed(() => (chart.value?.kind === 'lines'
-  ? chart.value.series.map((s) => (s.id === 'incoming' ? { ...s, label: 'Đến' } : s))
-  : []))
-const lineLabel = computed(() => {
-  const series = chart.value?.kind === 'lines' ? chart.value.series : []
-  return `${T('hoSo')} đến và đã xử lý mỗi ngày trong ${data.value!.days} ngày: ${series.map((s) => `${s.label} ${sum(s.values)}`).join(', ')}`
-})
 
-const hasQuotas = computed(() => Array.isArray(data.value?.quotas))
+// The unit nearest to its limit first.
+const quotas = computed(() => (data.value?.quotas ? [...data.value.quotas].sort((a, b) => b.used / (b.limit || 1) - a.used / (a.limit || 1)) as QuotaRow[] : null))
 
 // Recent activity: max 5 rows initially, consecutive rows with the same ago() string grouped under one micro heading.
 const ACTIVITY_PAGE = 5
@@ -291,14 +277,21 @@ const progressColumns = computed(() => [
 const stepOf = (p: OverviewProgressItem) => (Number.isFinite(p.at) && Number.isFinite(p.of) && p.of!> 0 ? `bước ${p.at}/${p.of}` : null)
 const openTrack = (id: string) => { if (id) navigate('track', { id }) }
 
-// By process: fold rows with all-zero activity.
-const percent = (n: number | null | undefined) => (Number.isFinite(n) ? `${number(n as number)}%` : '—')
+// By application: what is late first; those nothing happened in are only named.
+const processColumns = [
+  { key: 'name', label: 'Ứng dụng', primary: true },
+  { key: 'running', label: 'Đang chạy' },
+  { key: 'overdue', label: 'Quá 3 ngày' },
+  { key: 'completed', label: 'Hoàn thành' },
+  { key: 'rejected', label: 'Từ chối' },
+  { key: 'avgHours', label: 'Xử lý trung bình' },
+]
 const appHref = (key: string) => (appOf(props.apps, key) ? routeOf('app', { key }) : undefined)
-const isZeroProcess = (r: OverviewTableRow) => r.running === 0 && r.completed === 0 && r.rejected === 0
-const activeProcesses = computed(() => (data.value?.table ?? []).filter((r) => !isZeroProcess(r)))
-const zeroProcesses = computed(() => (data.value?.table ?? []).filter(isZeroProcess))
+const isIdle = (r: OverviewTableRow) => r.running === 0 && r.completed === 0 && r.rejected === 0
+const active = computed(() => (data.value?.table ?? []).filter((r) => !isIdle(r)).sort((a, b) => b.overdue - a.overdue || b.running - a.running))
+const idle = computed(() => (data.value?.table ?? []).filter(isIdle))
 
-// "Nguồn": where one figure comes from. Loaded apart from the page (own loading and error), and only the latest request's answer is shown.
+// The list behind one figure, beside the page. Loaded apart (own loading and error); only the latest request's answer is shown.
 const source = ref<SourceState | null>(null)
 // The results of a period are part of the application's list of all results.
 const sourceList = ref<{ href: string; text: string } | null>(null)
@@ -309,274 +302,145 @@ async function openSource(params: SourceParams, label: string) {
   const href = result && listBehind(app, result[0], 1)
   sourceList.value = href ? { href, text: `Xem mọi ${nounOf(app)} ${result[1]} trong ứng dụng` } : null
   const token = ++sourceToken
-  source.value = { label, loading: true, error: null, answer: null }
+  source.value = { params, label, loading: true, error: null, answer: null }
   try {
     const answer = await props.callApi<LineageResponse>(sourceQuery(params, data.value!.days))
-    if (token === sourceToken) source.value = { label, loading: false, error: null, answer, text: sourceText(answer) }
+    if (token === sourceToken) source.value = { params, label, loading: false, error: null, answer, text: sourceText(answer) }
   } catch (e) {
-    if (token === sourceToken) source.value = { label, loading: false, error: (e as Error).message, answer: null }
+    if (token === sourceToken) source.value = { params, label, loading: false, error: (e as Error).message, answer: null }
   }
 }
 const closeSource = () => { sourceToken++; source.value = null }
+const loaded = computed(() => (source.value?.answer ? source.value as SourceState & SourceLoaded : null))
 
 function onBulletinOpen(l: BulletinLink) {
-  if (l.query?.['dinh-muc']) nextTick(() => showTarget(`dinh-muc-${l.query['dinh-muc']}`))
-  else if (l.query?.['quy-trinh']) nextTick(() => revealTarget(`quy-trinh-${l.query['quy-trinh']}`))
+  const quota = l.query?.['dinh-muc'], process = l.query?.['quy-trinh']
+  if (quota) nextTick(() => showTarget(`dinh-muc-${quota}`))
+  else if (process) nextTick(() => revealTarget(`quy-trinh-${process}`))
 }
 </script>
 
 <template>
-  <div class="flex flex-col gap-3.5">
-    <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-      <div class="flex min-w-0 flex-col sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-2">
-        <h2 class="font-display text-heading font-bold text-charcoal wrap-anywhere">{{ greeting }}</h2>
-        <p class="text-small text-fog"><span class="max-sm:hidden" aria-hidden="true">· </span>{{ shortToday }}</p>
+  <div class="flex flex-col gap-6">
+    <BanTinPanel :ban-tin="banTin" :own="own" :own-work="!!mine.length" :loading="!banTin && !banTinFailed" :failed="banTinFailed || tasks?.failed || ''" :reload="reloadWork" :call-api="callApi" :can-ask="hoiDap"
+      @own="openOwn" @hoi="(cau) => askFromCard(cau ?? '')" @open="onBulletinOpen" />
+
+    <section aria-labelledby="so-lieu-tieu-de" class="flex flex-col gap-3">
+      <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h2 id="so-lieu-tieu-de" class="font-display text-heading font-bold">Số liệu</h2>
+        <UiSegment id="overview-days" v-model="days" label="Khoảng thời gian" :items="PERIODS.map((n) => ({ id: n, label: `${n} ngày`, disabled: !!busy }))" />
       </div>
-      <div class="flex flex-wrap items-center gap-2.5">
-        <span v-if="banTinEmpty" id="ban-tin-trong" :title="`Bản tin cập nhật lúc ${banTinClock}`"
-          class="inline-flex items-center gap-1 rounded-pill bg-green-tint px-2.5 py-1 text-micro font-semibold text-green max-sm:order-2">
-          <UiIcon name="check" class="inline size-4" /> Hôm nay không có gì cần chú ý<span class="sr-only"> (Bản tin cập nhật lúc {{ banTinClock }})</span>
-        </span>
-        <UiInfo v-if="data?.limited" id="tong-quan-gioi-han" down :lines="[`Số liệu tính trên 1000 ${t('hoSo')} gần nhất.`]" />
-        <UiSegment id="overview-days" v-model="days" label="Khoảng thời gian" class="max-sm:order-1" :items="PERIODS.map((n) => ({ id: n, label: `${n} ngày`, disabled: !!busy }))" />
-      </div>
-    </div>
+      <UiAlert v-if="failed" tone="error">
+        <p>Chưa tải được số liệu: {{ failed }}</p>
+        <template #action><UiButton size="sm" :disabled="!!busy" @click="load">Thử lại</UiButton></template>
+      </UiAlert>
+      <div v-else-if="!data" role="status" aria-label="Đang tải số liệu" class="h-24 rounded-card border border-ash bg-canvas"></div>
+      <template v-else>
+        <UiStatStrip :items="stripItems" :on-source="(c) => openSource({ so: c.id }, c.label)" />
+        <p v-if="data.limited" id="tong-quan-gioi-han" class="text-small text-fog">Số liệu tính trên 1000 {{ t('hoSo') }} gần nhất.</p>
+      </template>
+    </section>
 
     <template v-if="data">
-      <!-- Reviewer: merge waiting + quick into one action card; other two cards keep compact labels. -->
-      <div v-if="data.view === 'reviewer' && waitingCard" class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div id="so-lieu-waiting" class="col-span-2 flex flex-wrap items-center justify-between gap-3 border-blue/40 bg-blue-tint/65 px-4.5 py-3.5" :class="card">
-          <div class="flex min-w-0 flex-1 items-center gap-3.5 max-sm:basis-full">
-            <button id="so-lieu-nut-waiting" type="button" title="Bấm để xem nguồn" :aria-label="cardSourceAria(waitingCard)"
-              class="min-h-6 min-w-6 cursor-pointer text-left font-display text-stat font-extrabold tabular-nums tracking-stat text-charcoal underline decoration-field decoration-dotted underline-offset-4 hover:text-blue"
-              @click="openSource({ so: 'waiting' }, waitingCard.label)">{{ reviewerDisplay(waitingCard) }}</button>
-            <div class="min-w-0 flex-1">
-              <p class="flex flex-wrap items-center gap-2 text-body font-semibold text-charcoal">
-                <span>việc đang chờ bạn</span>
-                <span v-if="waitingCard.note" class="rounded-pill bg-amber-tint px-2 py-0.5 text-micro font-semibold text-amber">{{ waitingCard.note }}</span>
-              </p>
-              <p v-if="quickCard" id="so-lieu-quick" class="mt-0.5 flex flex-wrap items-center gap-1.5 text-small text-fog">
-                <span>trong đó</span>
-                <button id="so-lieu-nut-quick" type="button" title="Bấm để xem nguồn" :aria-label="cardSourceAria(quickCard)"
-                  class="min-h-6 min-w-6 cursor-pointer text-left font-semibold tabular-nums text-charcoal underline decoration-field decoration-dotted underline-offset-4 hover:text-blue"
-                  @click="openSource({ so: 'quick' }, quickCard.label)">{{ reviewerDisplay(quickCard) }}</button>
-                <span>duyệt nhanh được</span>
-              </p>
-            </div>
-          </div>
-          <UiButton id="mo-hop-viec" variant="primary" size="sm" @click="navigate('tasks')">Mở {{ t('hopViec') }}</UiButton>
-        </div>
-        <div v-for="c in reviewerSideCards" :id="`so-lieu-${c.id}`" :key="c.id" class="flex min-w-0 flex-col justify-center gap-0.5 px-4 py-3.5 sm:px-4.5" :class="card">
-          <button :id="`so-lieu-nut-${c.id}`" type="button" title="Bấm để xem nguồn" :aria-label="cardSourceAria(c)"
-            class="min-h-6 min-w-6 cursor-pointer self-start text-left font-display text-stat font-extrabold tabular-nums tracking-stat text-charcoal underline decoration-field decoration-dotted decoration-1 underline-offset-4 hover:text-blue"
-            @click="openSource({ so: c.id }, c.label)">{{ reviewerDisplay(c) }}</button>
-          <p class="flex flex-wrap items-center gap-1.5 text-small text-fog wrap-anywhere" :title="c.label">
-            <span>{{ c.shortLabel }}</span>
-            <span v-if="deltaOf(c)" :title="(deltaOf(c) as CardDelta).title" class="rounded-pill px-2 py-0.5 text-micro font-semibold tabular-nums"
-              :class="(deltaOf(c) as CardDelta).cls">{{ (deltaOf(c) as CardDelta).text }}</span>
-          </p>
-        </div>
-      </div>
+      <UiPanel v-if="quotas" :title="`Ngân sách năm theo ${t('donVi')}`" :description="`${T('donVi')} gần hết hạn mức nhất đứng đầu.`">
+        <UiQuotaList :quotas="quotas" :on-source="(q) => openSource({ so: 'quota.used', donVi: q.code }, `Đã dùng của ${q.unit}`)" />
+      </UiPanel>
 
-      <UiStatStrip v-else :items="stripItems" :on-source="(c) => openSource({ so: c.id }, c.label)" />
-    </template>
+      <UiPanel v-if="data.progress" :title="`${T('deNghi')} đang chạy`" flush>
+    <UiTable :columns="progressColumns" :rows="data.progress" row-key="processInstanceId" :page-size="5"
+      :empty="`Không có ${t('deNghi')} nào đang chạy.`">
+      <template #cell-title="{ row }">
+        <UiButton v-if="row.processInstanceId" variant="quiet" @click="openTrack(row.processInstanceId)">{{ row.title || row.process }}</UiButton>
+        <span v-else>{{ row.title || row.process }}</span>
+        <p v-if="row.title && row.process" class="text-micro text-fog">{{ row.process }}</p>
+      </template>
+      <template #cell-current="{ row }">{{ row.current ?? 'Đang xử lý' }}</template>
+      <template #cell-step="{ row }">{{ stepOf(row) ?? '—' }}</template>
+    </UiTable>
+      </UiPanel>
 
-    <div v-if="showBanTinRow">
-      <BanTinPanel :ban-tin="(banTin as BanTinResponse)" :call-api="callApi" :can-ask="hoiDap" hide-empty @empty="(v) => { allChecked = v }" @hoi="askFromCard" @open="onBulletinOpen" />
-    </div>
-
-    <template v-if="data">
-
-      <!-- Desktop order uses lg:order-* to pair (flow | quotas) then (processes | activity) for leaders, or
-           (flow | activity) then (processes) without quotas; DOM order matches the phone screen (19c). -->
-      <div class="grid gap-3 lg:grid-cols-5 lg:items-start">
-        <div class="min-w-0 lg:order-1 lg:col-span-3">
-          <UiPanel v-if="chart?.kind === 'lines'" id="luu-luong" :title="`Lưu lượng ${t('hoSo')}`">
-            <!-- @vue-expect-error Volar keeps aria-label kebab-cased; UiLineChart.vue (outside scope) declares required ariaLabel prop -->
-            <UiLineChart :labels="chart.labels" :series="chartSeries" :aria-label="lineLabel" />
-          </UiPanel>
-          <UiPanel v-else-if="Array.isArray(data.progress)" :title="`${T('deNghi')} đang chạy`" flush>
-            <UiTable :columns="progressColumns" :rows="data.progress" row-key="processInstanceId" :page-size="5"
-              :empty="`Không có ${t('deNghi')} nào đang chạy.`">
-              <template #cell-title="{ row }">
-                <UiButton v-if="row.processInstanceId" variant="quiet" @click="openTrack(row.processInstanceId)">{{ row.title || row.process }}</UiButton>
-                <span v-else>{{ row.title || row.process }}</span>
-                <p v-if="row.title && row.process" class="text-micro text-fog">{{ row.process }}</p>
-              </template>
-              <template #cell-current="{ row }">{{ row.current ?? 'Đang xử lý' }}</template>
-              <template #cell-step="{ row }">{{ stepOf(row) ?? '—' }}</template>
-            </UiTable>
-          </UiPanel>
-        </div>
-
-        <UiPanel v-if="hasQuotas" class="min-w-0 lg:order-2 lg:col-span-2" title="Định mức năm">
-          <template #actions>
-            <UiInfo id="dinh-muc-ghi-chu" :lines="['Đã dùng so với hạn mức năm.', 'Bấm vào số để xem nguồn.']" />
-          </template>
-          <UiQuotaList :quotas="(data.quotas as QuotaRow[])" :on-source="(q) => openSource({ so: 'quota.used', donVi: q.code }, `Định mức ${q.unit}`)" />
-        </UiPanel>
-
-        <UiPanel class="min-w-0 lg:col-span-2" :class="hasQuotas ? 'lg:order-4' : 'lg:order-2'" title="Vừa diễn ra">
-          <div v-if="activityGroups.length" class="flex flex-col gap-2.5">
-            <div v-for="g in activityGroups" :key="g.when" class="flex flex-col gap-1.5">
-              <p class="text-micro font-semibold tracking-wide text-fog uppercase">{{ g.when }}</p>
-              <ul class="flex flex-col gap-1.5">
-                <li v-for="row in g.rows" :key="row.index" :title="dateTime(row.at)" class="flex items-start gap-2 text-small">
-                  <template v-if="row.item.icon">
-                    <span role="img" :aria-label="row.text"
-                      class="mt-0.5 inline-flex size-4.5 shrink-0 items-center justify-center rounded-pill text-micro font-bold"
-                      :class="row.item.icon.cls"><UiIcon :name="row.item.icon.icon" class="size-3" /></span>
-                    <span class="min-w-0 flex-1 text-charcoal wrap-anywhere" aria-hidden="true">{{ row.item.line }}</span>
-                  </template>
-                  <span v-else class="min-w-0 flex-1 text-charcoal wrap-anywhere">{{ row.item.line }}</span>
-                  <time :datetime="row.at" :title="dateTime(row.at)" class="sr-only">{{ dateTime(row.at) }}</time>
-                </li>
-              </ul>
-            </div>
-            <UiButton v-if="extraActivity> 0" id="vua-dien-ra-them" variant="quiet" size="sm" :aria-expanded="showAllActivity" class="self-start"
-              @click="showAllActivity = !showAllActivity">{{ showAllActivity ? 'Thu gọn' : `Xem thêm ${extraActivity}` }}</UiButton>
-          </div>
-          <p v-else class="py-6 text-center text-body text-fog">Chưa có hoạt động</p>
-        </UiPanel>
-
-        <UiPanel v-if="Array.isArray(data.table)" class="min-w-0 lg:order-3"
-          :class="hasQuotas ? 'lg:col-span-3' : 'lg:col-span-5'" title="Theo ứng dụng">
-          <template #actions>
-            <UiInfo id="quy-trinh-ghi-chu" :lines="['Đang chạy là số hiện tại; các cột khác tính trong kỳ.', 'Dấu tích là hoàn thành, dấu nhân là từ chối. Thanh màu là tỷ lệ duyệt, chỉ tính trên kết quả đã qua bước duyệt.', 'Bấm vào số để xem danh sách hoặc nguồn.']" />
-          </template>
-          <p v-if="!data.table.length" class="py-6 text-center text-body text-fog">Bạn chưa phụ trách ứng dụng nào.<template v-if="data.view === 'admin'"><a :href="routeOf('canvas')" class="mt-2 block font-semibold text-blue-deep hover:underline">Tạo ứng dụng</a></template></p>
-          <template v-else>
-            <!-- Wide screens: 5-column table with 2-colour bar + ✓ / ✕ source links and folded zero-activity rows. -->
-            <div class="hidden overflow-x-auto md:block">
-              <table class="w-full border-collapse text-small">
-                <thead>
-                  <tr class="border-b border-ash text-left text-micro font-semibold text-fog">
-                    <th scope="col" class="pb-2 pr-3">Ứng dụng</th>
-                    <th scope="col" class="px-2.5 pb-2 whitespace-nowrap">Đang chạy</th>
-                    <th scope="col" class="px-2.5 pb-2 whitespace-nowrap">Kết quả trong kỳ</th>
-                    <th scope="col" class="px-2.5 pb-2 whitespace-nowrap">Xử lý TB</th>
-                    <th scope="col" class="pb-2 pl-2.5 whitespace-nowrap">Có cảnh báo</th>
-                  </tr>
-                </thead>
-                <tbody v-if="activeProcesses.length">
-                  <tr v-for="row in activeProcesses" :key="row.key" class="border-b border-ash last:border-b-0">
-                    <td class="py-2.5 pr-3 font-medium text-charcoal wrap-anywhere"><component :is="appOf(apps, row.key) ? 'a' : 'span'" :id="`quy-trinh-${row.key}`" :href="appHref(row.key)">{{ row.name }}</component></td>
-                    <td class="px-2.5 py-2.5 whitespace-nowrap">
-                      <RunningFigure :row="row" :app="appOf(apps, row.key)" @source="openSource({ so: 'process.running', quyTrinh: row.key }, `Đang chạy, ${row.name}`)" />
-                    </td>
-                    <td class="px-2.5 py-2.5 whitespace-nowrap">
-                      <ResultFigure :row="row" @source="(figure, words) => openSource({ so: `process.${figure}`, quyTrinh: row.key }, `${words}, ${row.name}`)" />
-                    </td>
-                    <td class="px-2.5 py-2.5 whitespace-nowrap">
-                      <button v-if="Number.isFinite(row.avgHours)" type="button" :aria-label="`Nguồn của Xử lý TB, ${row.name}: ${hours(row.avgHours)}`"
-                        class="min-h-6 min-w-6 cursor-pointer text-left font-semibold text-blue hover:underline"
-                        @click="openSource({ so: 'process.avgHours', quyTrinh: row.key }, `Xử lý TB, ${row.name}`)">{{ hours(row.avgHours) }}</button>
-                      <span v-else class="text-fog">—</span>
-                    </td>
-                    <td class="py-2.5 pl-2.5 whitespace-nowrap">
-                      <button v-if="Number.isFinite(row.aiWarnRate)" type="button" :aria-label="`Nguồn của tỷ lệ có cảnh báo, ${row.name}: ${percent(row.aiWarnRate)}`"
-                        class="min-h-6 min-w-6 cursor-pointer text-left font-semibold tabular-nums text-blue hover:underline"
-                        @click="openSource({ so: 'process.aiWarnRate', quyTrinh: row.key }, `Có cảnh báo, ${row.name}`)">{{ percent(row.aiWarnRate) }}</button>
-                      <span v-else class="text-fog">—</span>
-                    </td>
-                  </tr>
-                </tbody>
-                <tbody v-if="zeroProcesses.length" id="quy-trinh-trong-ban" :hidden="!showZeroProcesses || undefined">
-                  <tr v-for="row in zeroProcesses" :key="row.key" class="border-b border-ash text-fog">
-                    <td class="py-2.5 pr-3 wrap-anywhere"><component :is="appOf(apps, row.key) ? 'a' : 'span'" :id="`quy-trinh-${row.key}`" :href="appHref(row.key)">{{ row.name }}</component></td>
-                    <td class="px-2.5 py-2.5 whitespace-nowrap">
-                      <RunningFigure :row="row" :app="appOf(apps, row.key)" @source="openSource({ so: 'process.running', quyTrinh: row.key }, `Đang chạy, ${row.name}`)" />
-                    </td>
-                    <td class="px-2.5 py-2.5 whitespace-nowrap">
-                      <ResultFigure :row="row" @source="(figure, words) => openSource({ so: `process.${figure}`, quyTrinh: row.key }, `${words}, ${row.name}`)" />
-                    </td>
-                    <td class="px-2.5 py-2.5 whitespace-nowrap"><span class="text-fog">—</span></td>
-                    <td class="py-2.5 pl-2.5 whitespace-nowrap"><span class="text-fog">—</span></td>
-                  </tr>
-                </tbody>
-                <tbody v-if="zeroProcesses.length">
-                  <tr>
-                    <td colspan="5" class="pt-2.5">
-                      <UiButton id="quy-trinh-an-nut" variant="quiet" size="sm" :icon="showZeroProcesses ? 'chevron-down' : 'chevron-right'" :aria-expanded="showZeroProcesses"
-                        aria-controls="quy-trinh-trong-ban quy-trinh-trong-dien-thoai" @click="showZeroProcesses = !showZeroProcesses">{{ zeroProcesses.length }} {{ t('quyTrinh') }} chưa có {{ t('hoSo') }} trong kỳ</UiButton>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            <!-- Phone screens (<md): 3 compact lines per process instead of 6 label/value rows. -->
-            <div class="flex flex-col md:hidden">
-              <div v-for="row in activeProcesses" :key="row.key" class="flex flex-col gap-1 border-b border-ash py-2.5 text-small first:pt-0 last:border-b-0 last:pb-0">
-                <div class="flex flex-wrap items-baseline justify-between gap-2 font-semibold">
-                  <component :is="appOf(apps, row.key) ? 'a' : 'span'" :id="`quy-trinh-${row.key}`" class="min-w-0 text-charcoal wrap-anywhere" :href="appHref(row.key)">{{ row.name }}</component>
-                  <RunningFigure :row="row" :app="appOf(apps, row.key)" words @source="openSource({ so: 'process.running', quyTrinh: row.key }, `Đang chạy, ${row.name}`)" />
-                </div>
-                <ResultFigure :row="row" @source="(figure, words) => openSource({ so: `process.${figure}`, quyTrinh: row.key }, `${words}, ${row.name}`)" />
-                <div class="flex flex-wrap items-baseline gap-x-1.5 text-micro text-fog">
-                  <span>TB</span>
-                  <button v-if="Number.isFinite(row.avgHours)" type="button" :aria-label="`Nguồn của Xử lý TB, ${row.name}: ${hours(row.avgHours)}`"
-                    class="min-h-6 min-w-6 cursor-pointer text-left font-medium text-steel underline decoration-field decoration-dotted underline-offset-2 hover:text-blue"
-                    @click="openSource({ so: 'process.avgHours', quyTrinh: row.key }, `Xử lý TB, ${row.name}`)">{{ hours(row.avgHours) }}</button>
-                  <span v-else>—</span>
-                  <span aria-hidden="true">·</span>
-                  <span>Có cảnh báo</span>
-                  <button v-if="Number.isFinite(row.aiWarnRate)" type="button" :aria-label="`Nguồn của tỷ lệ có cảnh báo, ${row.name}: ${percent(row.aiWarnRate)}`"
-                    class="min-h-6 min-w-6 cursor-pointer text-left font-medium text-steel underline decoration-field decoration-dotted underline-offset-2 hover:text-blue"
-                    @click="openSource({ so: 'process.aiWarnRate', quyTrinh: row.key }, `Có cảnh báo, ${row.name}`)">{{ percent(row.aiWarnRate) }}</button>
-                  <span v-else>—</span>
-                </div>
-              </div>
-              <div v-if="zeroProcesses.length" id="quy-trinh-trong-dien-thoai" :hidden="!showZeroProcesses || undefined" class="flex flex-col">
-                <div v-for="row in zeroProcesses" :key="row.key" class="flex flex-col gap-1 border-b border-ash py-2.5 text-small text-fog">
-                  <div class="flex flex-wrap items-baseline justify-between gap-2 font-medium">
-                    <component :is="appOf(apps, row.key) ? 'a' : 'span'" :id="`quy-trinh-${row.key}`" class="min-w-0 wrap-anywhere" :href="appHref(row.key)">{{ row.name }}</component>
-                    <RunningFigure :row="row" :app="appOf(apps, row.key)" words @source="openSource({ so: 'process.running', quyTrinh: row.key }, `Đang chạy, ${row.name}`)" />
-                  </div>
-                </div>
-              </div>
-              <UiButton v-if="zeroProcesses.length" variant="quiet" size="sm" class="self-start" :icon="showZeroProcesses ? 'chevron-down' : 'chevron-right'" :aria-expanded="showZeroProcesses"
-                aria-controls="quy-trinh-trong-ban quy-trinh-trong-dien-thoai" @click="showZeroProcesses = !showZeroProcesses">{{ zeroProcesses.length }} {{ t('quyTrinh') }} chưa có {{ t('hoSo') }} trong kỳ</UiButton>
-            </div>
-          </template>
-        </UiPanel>
-      </div>
-    </template>
-
-    <UiDialog :open="!!source" info title="Nguồn của số liệu" @close="closeSource">
-      <div v-if="source" class="flex min-w-0 flex-col gap-3 text-body wrap-anywhere">
-        <p v-if="source.loading" role="status" class="text-fog">Đang tải…</p>
-        <UiAlert v-else-if="source.error" tone="error">{{ source.error }}</UiAlert>
+      <UiPanel v-if="data.table" title="Theo ứng dụng" :description="data.table.length ? `Hoàn thành, từ chối và thời gian xử lý tính trong ${data.days} ngày.` : undefined" flush>
+        <UiEmpty v-if="!data.table.length" title="Bạn chưa phụ trách ứng dụng nào">
+          <template v-if="data.view === 'admin'" #action><UiButton :href="routeOf('canvas')">Tạo ứng dụng</UiButton></template>
+        </UiEmpty>
         <template v-else>
-          <div>
-            <p class="text-small text-fog">{{ (source as SourceLoaded).answer.label }}</p>
-            <p class="font-display text-heading font-bold tabular-nums">{{ (source as SourceLoaded).text.value }}</p>
-            <p v-if="(source as SourceLoaded).text.ratio" class="text-small text-fog">{{ (source as SourceLoaded).text.ratio }}</p>
-            <p v-if="(source as SourceLoaded).text.previous" class="text-small text-fog">{{ (source as SourceLoaded).text.previous }}</p>
+          <UiTable :columns="processColumns" :rows="active" row-key="key" :page-size="50" :empty="`Chưa có ${t('hoSo')} nào trong ${data.days} ngày.`">
+            <template #cell-name="{ row }"><component :is="appOf(apps, row.key) ? 'a' : 'span'" :id="`quy-trinh-${row.key}`" :href="appHref(row.key)" class="font-semibold" :class="appOf(apps, row.key) && 'hover:text-blue hover:underline'">{{ row.name }}</component></template>
+            <template #cell-running="{ row }"><ProcessFigure :value="row.running" :text="number(row.running)" :label="`Đang chạy, ${row.name}`" :href="listBehind(appOf(apps, row.key), OPEN, row.running)" @open="openSource({ so: 'process.running', quyTrinh: row.key }, `Đang chạy · ${row.name}`)" /></template>
+            <template #cell-overdue="{ row }"><ProcessFigure bad :value="row.overdue" :text="number(row.overdue)" :label="`Chờ quá 3 ngày, ${row.name}`" @open="openSource({ so: 'process.overdue', quyTrinh: row.key }, `Chờ quá 3 ngày · ${row.name}`)" /></template>
+            <template #cell-completed="{ row }"><ProcessFigure :value="row.completed" :text="number(row.completed)" :label="`Hoàn thành, ${row.name}`" @open="openSource({ so: 'process.completed', quyTrinh: row.key }, `Hoàn thành · ${row.name}`)" /></template>
+            <template #cell-rejected="{ row }"><ProcessFigure :value="row.rejected" :text="number(row.rejected)" :label="`Từ chối, ${row.name}`" @open="openSource({ so: 'process.rejected', quyTrinh: row.key }, `Từ chối · ${row.name}`)" /></template>
+            <template #cell-avgHours="{ row }"><ProcessFigure :value="row.avgHours" :text="hours(row.avgHours)" :label="`Xử lý trung bình, ${row.name}`" @open="openSource({ so: 'process.avgHours', quyTrinh: row.key }, `Thời gian xử lý · ${row.name}`)" /></template>
+          </UiTable>
+          <div v-if="idle.length" class="border-t border-ash px-4.5 py-1">
+            <UiDisclosure id="ung-dung-chua-co" :summary="`${idle.length} ứng dụng chưa có ${t('hoSo')} trong ${data.days} ngày`">
+              <ul class="flex flex-col gap-1.5 pl-6"><li v-for="row in idle" :key="row.key"><component :is="appOf(apps, row.key) ? 'a' : 'span'" :id="`quy-trinh-${row.key}`" :href="appHref(row.key)" :class="appOf(apps, row.key) && 'hover:text-blue hover:underline'">{{ row.name }}</component></li></ul>
+            </UiDisclosure>
           </div>
-          <p>{{ (source as SourceLoaded).answer.rule }}</p>
-          <p v-if="(source as SourceLoaded).text.period" class="text-small text-fog">{{ (source as SourceLoaded).text.period }}</p>
-          <div v-if="(source as SourceLoaded).answer.sources?.length">
-            <p class="text-small font-semibold">Lấy từ</p>
-            <ul class="list-disc pl-5 text-small">
-              <li v-for="s in (source as SourceLoaded).answer.sources" :key="s.name">{{ s.name }}<template v-if="s.detail"> — {{ s.detail }}</template></li>
-            </ul>
-          </div>
-          <p class="text-small text-fog">{{ (source as SourceLoaded).text.computed }}</p>
-          <UiAlert v-if="(source as SourceLoaded).text.limited" tone="wait">{{ (source as SourceLoaded).text.limited }}</UiAlert>
-          <ul v-if="(source as SourceLoaded).answer.items?.length" class="flex flex-col gap-2 border-t border-ash pt-3">
-            <li v-for="(it, i) in (source as SourceLoaded).answer.items" :key="i" class="flex flex-col gap-0.5 text-small">
-              <a v-if="it.href" :href="it.href" class="font-medium text-blue underline" @click="closeSource">{{ it.title }}</a>
-              <span v-else class="font-medium">{{ it.title }}</span>
-              <span class="text-micro text-fog">{{ itemTime(it.at) }}<template v-if="it.note"> · {{ it.note }}</template></span>
-            </li>
-          </ul>
-          <p v-if="(source as SourceLoaded).text.more" class="text-small text-fog">{{ (source as SourceLoaded).text.more }}</p>
-          <a v-if="sourceList" id="nguon-danh-sach" :href="sourceList.href" class="font-semibold text-blue-deep hover:underline">{{ sourceList.text }}</a>
-          <UiAlert v-if="(source as SourceLoaded).text.check && ((source as SourceLoaded).answer.check as LineageCheck).matches === false" tone="wait">{{ (source as SourceLoaded).text.check }}</UiAlert>
-          <p v-else-if="(source as SourceLoaded).text.check" class="text-small text-fog">{{ (source as SourceLoaded).text.check }}</p>
         </template>
-      </div>
-    </UiDialog>
+      </UiPanel>
+
+      <UiDisclosure id="xem-them-so-lieu" framed summary="Xem thêm số liệu">
+        <div class="grid gap-6 pt-2" :class="chart && 'lg:grid-cols-2'">
+          <section v-if="chart" id="luu-luong" aria-labelledby="luu-luong-tieu-de" class="flex min-w-0 flex-col gap-3">
+            <h3 id="luu-luong-tieu-de" class="font-semibold">{{ T('hoSo') }} đến và đã xử lý</h3>
+            <FlowBars :chart="chart" />
+          </section>
+          <section aria-labelledby="vua-dien-ra-tieu-de" class="flex min-w-0 flex-col gap-3">
+            <h3 id="vua-dien-ra-tieu-de" class="font-semibold">Vừa diễn ra</h3>
+            <div v-if="activityGroups.length" class="flex flex-col gap-2.5">
+              <div v-for="g in activityGroups" :key="g.when" class="flex flex-col gap-1.5">
+                <p class="text-micro font-semibold tracking-wide text-fog uppercase">{{ g.when }}</p>
+                <ul class="flex flex-col gap-1.5">
+                  <li v-for="row in g.rows" :key="row.index" :title="dateTime(row.at)" class="flex items-start gap-2 text-small">
+                    <template v-if="row.item.icon">
+                      <span role="img" :aria-label="row.text"
+                        class="mt-0.5 inline-flex size-4.5 shrink-0 items-center justify-center rounded-pill text-micro font-bold"
+                        :class="row.item.icon.cls"><UiIcon :name="row.item.icon.icon" class="size-3" /></span>
+                      <span class="min-w-0 flex-1 text-charcoal wrap-anywhere" aria-hidden="true">{{ row.item.line }}</span>
+                    </template>
+                    <span v-else class="min-w-0 flex-1 text-charcoal wrap-anywhere">{{ row.item.line }}</span>
+                    <time :datetime="row.at" :title="dateTime(row.at)" class="sr-only">{{ dateTime(row.at) }}</time>
+                  </li>
+                </ul>
+              </div>
+              <UiButton v-if="extraActivity> 0" id="vua-dien-ra-them" variant="quiet" size="sm" :aria-expanded="showAllActivity" class="self-start"
+                @click="showAllActivity = !showAllActivity">{{ showAllActivity ? 'Thu gọn' : `Xem thêm ${extraActivity}` }}</UiButton>
+            </div>
+            <p v-else class="text-fog">Chưa có hoạt động nào.</p>
+          </section>
+        </div>
+      </UiDisclosure>
+    </template>
+
+    <UiSheet :open="!!source" full :title="source?.label ?? ''" :description="loaded?.text.period ?? undefined" @close="closeSource">
+      <p v-if="source?.loading" role="status" class="text-fog">Đang tải…</p>
+      <UiAlert v-else-if="source?.error" tone="error">
+        <p>{{ source.error }}</p>
+        <template #action><UiButton size="sm" @click="openSource(source.params, source.label)">Thử lại</UiButton></template>
+      </UiAlert>
+      <template v-else-if="loaded">
+        <p class="font-display text-stat font-extrabold tabular-nums tracking-stat">{{ loaded.text.value }}</p>
+        <div v-if="loaded.answer.items?.length" class="-mx-4.5 border-y border-ash">
+          <ul class="divide-y divide-ash">
+            <UiRow v-for="(it, i) in loaded.answer.items" :key="i" :title="it.title" :meta="[itemTime(it.at), it.note].filter(Boolean).join(' · ')" :href="it.href ?? undefined" @click="(e: MouseEvent) => { if ((e.target as HTMLElement).closest('a')) closeSource() }" />
+          </ul>
+        </div>
+        <p v-if="loaded.text.more" class="text-small text-fog">{{ loaded.text.more }}</p>
+        <a v-if="sourceList" id="nguon-danh-sach" :href="sourceList.href" class="font-semibold text-blue-deep hover:underline">{{ sourceList.text }}</a>
+        <UiAlert v-if="loaded.answer.check?.matches === false" tone="wait">{{ loaded.text.check }}</UiAlert>
+        <UiDisclosure summary="Cách tính con số này">
+          <div class="flex flex-col gap-2 pl-6 text-small text-steel">
+            <p>{{ loaded.answer.rule }}</p>
+            <p v-if="loaded.text.ratio">{{ loaded.text.ratio }}</p>
+            <p v-if="loaded.text.previous">{{ loaded.text.previous }}</p>
+            <ul v-if="loaded.answer.sources?.length" class="list-disc pl-5"><li v-for="s in loaded.answer.sources" :key="s.name">{{ [s.name, s.detail].filter(Boolean).join(': ') }}</li></ul>
+            <p v-if="loaded.answer.check?.matches">{{ loaded.text.check }}</p>
+            <p v-if="loaded.text.limited">{{ loaded.text.limited }}</p>
+            <p>{{ loaded.text.computed }}</p>
+          </div>
+        </UiDisclosure>
+      </template>
+    </UiSheet>
   </div>
 </template>

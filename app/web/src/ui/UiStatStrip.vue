@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Figures side by side in one panel (four or five on a wide screen, two on a phone). With `onSource` a figure is a button that
-     opens where it comes from; `trend` against the period before is a compact +N / −N with the old count in its title. -->
+     opens the list of what it counts; `trend` against the period before is a compact +N / −N with the old count in its title. -->
 <script setup lang="ts">
 import { computed, type PropType } from 'vue'
 import { number } from '../core/format.ts'
@@ -14,6 +14,7 @@ type StatStripItem = {
   value: number | string
   note?: string // needs attention, in amber
   hint?: string // more about the figure, quiet
+  bad?: boolean // the number itself is a warning
   okChip?: string | null
   trend?: { prev?: number | null } | null
 }
@@ -40,9 +41,9 @@ const deltaOf = (c: StatStripItem): StatDelta | null => {
 
 const okOf = (c: StatStripItem) => c.okChip ?? (c.id === 'stale' && c.value === 0 ? 'ổn' : null)
 
-const sourceLabelOf = (c: StatStripItem) => {
+const openLabelOf = (c: StatStripItem) => {
   const prev = Number.isFinite(c.trend?.prev) ? `, kỳ trước ${props.format(c.trend!.prev as number)}` : ''
-  return `Nguồn của ${c.label}: ${displayOf(c)}${prev}`
+  return `${c.label}: ${displayOf(c)}${prev}, mở danh sách`
 }
 
 // Four in a row on a wide screen, or five when there are just five: no figure is left alone on a line.
@@ -59,11 +60,12 @@ const cellBorder = (i: number) => [
   <div class="grid grid-cols-2 overflow-hidden" :class="[card, wide === 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4']">
     <div v-for="(c, i) in items" :id="c.id ? `so-lieu-${c.id}` : undefined" :key="c.id ?? i"
       class="flex min-w-0 flex-col gap-0.5 px-4 py-3.5 sm:px-4.5" :class="cellBorder(i)">
-      <button v-if="onSource" :id="c.id ? `so-lieu-nut-${c.id}` : undefined" type="button" title="Bấm để xem nguồn"
-        :aria-label="sourceLabelOf(c)"
-        class="flex min-h-10 cursor-pointer items-center self-stretch rounded-button text-left font-display text-stat font-extrabold tabular-nums tracking-stat text-charcoal underline decoration-field decoration-dotted decoration-1 underline-offset-4 hover:text-blue hover:decoration-blue"
+      <button v-if="onSource" :id="c.id ? `so-lieu-nut-${c.id}` : undefined" type="button" title="Xem danh sách"
+        :aria-label="openLabelOf(c)"
+        class="flex min-h-10 cursor-pointer items-center self-stretch rounded-button text-left font-display text-stat font-extrabold tabular-nums tracking-stat hover:underline"
+        :class="c.bad ? 'text-red-deep' : 'text-blue'"
         @click="onSource(c)">{{ displayOf(c) }}</button>
-      <p v-else class="flex min-h-10 items-center font-display text-stat font-extrabold tabular-nums tracking-stat text-charcoal">{{ displayOf(c) }}</p>
+      <p v-else class="flex min-h-10 items-center font-display text-stat font-extrabold tabular-nums tracking-stat" :class="c.bad ? 'text-red-deep' : 'text-charcoal'">{{ displayOf(c) }}</p>
       <p class="flex flex-wrap items-center gap-1.5 text-small text-fog wrap-anywhere" :title="c.shortLabel || c.mobileLabel ? c.label : undefined">
         <template v-if="c.mobileLabel && c.mobileLabel !== (c.shortLabel || c.label)">
           <span class="sm:hidden">{{ c.mobileLabel }}</span>

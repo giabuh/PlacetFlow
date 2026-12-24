@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Pure helpers of the "Nguồn" dialog on the overview: the request path and the lines of text for one figure's lineage.
+// Pure helpers of the list behind one figure of the overview: the request path and the lines of text.
 import type { LineageResponse, LineageUnit } from '../../../../server/insights/types.ts'
 import { date, dateTime, hours, money, number, shortDateTime } from '../../core/format.ts'
 
@@ -43,8 +43,8 @@ export function sourceText(a: SourceInput): SourceText {
   const f = (n: number | null | undefined): string => fmt(a.unit, n)
   const check = a.check
     ? a.check.matches
-      ? `Tổng các dòng: ${f(a.check.sum)}, khớp với số trên thẻ`
-      : `Tổng các dòng: ${f(a.check.sum)}, không khớp với số trên thẻ (${f(a.value)})`
+      ? `Tổng các dòng: ${f(a.check.sum)}, khớp với con số này`
+      : `Tổng các dòng: ${f(a.check.sum)}, không khớp với con số này (${f(a.value)})`
     : null
   return {
     value: f(a.value),

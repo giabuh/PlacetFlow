@@ -24,7 +24,7 @@ import { goiYOf } from '../../server/tro-ly/goi-y.ts'
 import { LEVEL_LABEL } from '../../server/ekg/format.ts'
 import { vnToday, addDays } from '../../server/ekg/dates.ts'
 import { bulletinOf, forViewer, overdueItems, sortItems, viewerOf } from '../../server/ekg/ban-tin.ts'
-import { theOf } from '../../server/tro-ly/the-ban-tin.ts'
+import { theOf, type ViecTre } from '../../server/tro-ly/the-ban-tin.ts'
 import { createPhieu, maPhieu } from '../../server/ekg/phieu.ts'
 import { theoGoiY } from '../src/features/tro-ly/theo-goi-y.ts'
 import { highest } from '../../server/ekg/format.ts'
@@ -540,9 +540,13 @@ export const banTinGiaoTam = () => ({
   goiY: [{ username: 'cv.hcth', ten: 'Lê Thu Hà', ly: 'Cùng Phòng Hành chính - Tổng hợp' }, { username: 'pgd', ten: 'Nguyễn Văn Bình', ly: 'Ban Giám đốc' }],
 })
 export const bulletinDefinitions = () => [{ id: 'duyet-to-trinh:1:1', key: 'duyet-to-trinh', name: NAME['duyet-to-trinh'] }]
-export function banTin(who: string, { today = vnToday() }: { today?: string } = {}) {
+// The holder of tp-hcth is the head of HCTH alone: their late reviews wait for them and nobody else can be reminded; the leader can
+// remind them or hand over.
+const lateWork = (who: string): ViecTre => (who === 'tp' ? { cuaToi: bulletinTasks().length, nhac: false, giaoTam: false } : { cuaToi: 0, nhac: true, giaoTam: true })
+export type MockChecked = { key: string; luc: string; lyDo: string }
+export function banTin(who: string, { today = vnToday(), checked = [] }: { today?: string; checked?: MockChecked[] } = {}) {
   const viewer = viewerOf(USERS[who]?.realm_access.roles ?? [], BULLETIN_UNITS)
-  if (!viewer.leader && !viewer.heads.length && !viewer.admin) return { level: null, items: [], the: [], summary: null, syncedAt: null, syncError: false }
+  if (!viewer.leader && !viewer.heads.length && !viewer.admin) return { level: null, items: [], the: [], summary: null, syncedAt: null, syncError: false, daXuLy: [] }
   // The tickets as server/ekg/ban-tin-routes.ts readBulletin maps its phieu_du_lieu rows.
   const refusedBy = new Map(phieuHistory().filter((h) => h.trang_thai === 'tu-choi').map((h) => [h.phieu_id, h.boi]))
   const tickets = phieuRows().map((r) => ({ id: r.id, nguon: r.nguon_nhan, phongBan: r.phong_ban, donVi: r.don_vi, trangThai: r.trang_thai, taoLuc: r.tao_luc,
@@ -552,8 +556,10 @@ export function banTin(who: string, { today = vnToday() }: { today?: string } = 
   const groups = viewer.leader ? null : BULLETIN_UNITS.filter((u) => viewer.heads.includes(u.ma_dv)).map((u) => u.nhom_truong)
   const tasks = bulletinTasks().filter((t) => !groups || t.groups.some((g) => groups.includes(g)))
   const names = new Map(bulletinDefinitions().map((d) => [d.key, d.name]))
-  const items = sortItems([...forViewer(bulletinOf({ data: read, today }), viewer), ...overdueItems(tasks, { now: Date.now(), names })])
-  if (!items.length) return { level: highest([]), items, the: [], summary: null, syncedAt: read.state!.syncedAt, syncError: false }
+  const all = sortItems([...forViewer(bulletinOf({ data: read, today }), viewer), ...overdueItems(tasks, { now: Date.now(), names })])
+  const items = all.filter((i) => !checked.some((c) => c.key === i.key))
+  const daXuLy = checked.flatMap(({ key, luc, lyDo }) => { const i = all.find((x) => x.key === key); return i ? [{ key, ketLuan: theOf(i, viewer).ketLuan, nguoi: 'Bạn', luc, lyDo, cuaToi: true }] : [] })
+  if (!items.length) return { level: highest([]), items, the: [], summary: null, syncedAt: read.state!.syncedAt, syncError: false, daXuLy }
   const level = highest(items.map((i) => i.level))!
   const top = items.find((i) => i.level === level)!
   const rest = items.length - 1
@@ -561,7 +567,7 @@ export function banTin(who: string, { today = vnToday() }: { today?: string } = 
   const summary = who === 'lead' && model.on
     ? { text: `Hôm nay có ${items.length} điểm cần chú ý, mức chung ${LEVEL_LABEL[level]}. ${top.text} Ngân sách và hồ sơ chờ duyệt của Phòng Hành chính - Tổng hợp cũng cần xem sớm.`, by: 'ai' }
     : { text: `Mức ${LEVEL_LABEL[level]}: ${top.text}${rest ? ` Còn ${rest} yếu tố khác.` : ''}`, by: 'template' }
-  return { level, items, the: items.map((i) => theOf(i, viewer)), summary, syncedAt: read.state!.syncedAt, syncError: false }
+  return { level, items, the: items.map((i) => theOf(i, viewer, lateWork(who))), summary, syncedAt: read.state!.syncedAt, syncError: false, daXuLy }
 }
 
 // Data change tickets (Liên thông, luồng ghi) as PostgREST holds them: Phòng Quản trị vật tư's supplier list takes changes at a
@@ -1010,12 +1016,12 @@ function requesterActivity() {
 // The BFF's `explain`: one sentence per figure on that view (server/insights/overview.ts summarize).
 export function overview(who: string, days: OverviewDays, empty = false) {
   const o = overviewBody(who, days, empty)
-  const ids = [...o.cards.map((c) => c.id), ...(o.view === 'requester' ? [] : ['process.running', 'process.completed', 'process.approved', 'process.rejected', 'process.avgHours', 'process.aiWarnRate']),
+  const ids = [...o.cards.map((c) => c.id), ...(o.view === 'requester' ? [] : ['process.running', 'process.overdue', 'process.completed', 'process.approved', 'process.rejected', 'process.avgHours', 'process.aiWarnRate']),
     ...(o.view === 'leader' ? ['quota.used'] : [])]
   return { ...o, explain: Object.fromEntries(ids.map((id) => [id, 'Đếm các mục thuộc phạm vi của bạn theo điều kiện của số liệu này.'])) }
 }
 
-type MockOverviewTableRow = { key: string; name: string; running: number; completed: number; approved: number; rejected: number; approvalRate: number | null; avgHours: number | null; aiWarnRate: number | null }
+type MockOverviewTableRow = { key: string; name: string; running: number; overdue: number; completed: number; approved: number; rejected: number; approvalRate: number | null; avgHours: number | null; aiWarnRate: number | null }
 type MockOverviewChart = { kind: 'lines'; labels: string[]; series: { id: string; label: string; values: number[] }[] }
 type MockOverviewProgress = { processInstanceId: string; title: string; process: string; current: string | null; at: number | null; of: number | null }
 type MockOverviewQuota = { code: string; unit: string; used: number; limit: number; left: number }
@@ -1035,7 +1041,7 @@ function overviewBody(who: string, days: OverviewDays, empty: boolean) {
   const table: MockOverviewTableRow[] = scope.map((key) => {
     const [running, approved, rejected, avgHours, aiWarnRate] = PER_PROCESS[key]
     const [yes, no] = [period(approved), period(rejected)]
-    return { key, name: NAME[key], running: now(running), completed: yes, approved: yes, rejected: no, approvalRate: yes + no ? Math.round((100 * yes) / (yes + no)) : null, avgHours: empty ? null : avgHours, aiWarnRate: empty ? null : aiWarnRate }
+    return { key, name: NAME[key], running: now(running), overdue: now(key === XN ? 3 : key === TT ? 2 : 0), completed: yes, approved: yes, rejected: no, approvalRate: yes + no ? Math.round((100 * yes) / (yes + no)) : null, avgHours: empty ? null : avgHours, aiWarnRate: empty ? null : aiWarnRate }
   })
   // Leader and admin: requests arriving and ending per day, as the BFF answers.
   const flow = (): MockOverviewChart => {
@@ -1083,7 +1089,7 @@ function overviewBody(who: string, days: OverviewDays, empty: boolean) {
       table,
     }
   }
-  const stale = empty ? 0 : view === 'leader' ? 5 : 2
+  const stale = table.reduce((n, r) => n + r.overdue, 0)
   const finished = table.reduce((n, r) => n + r.approved + r.rejected, 0)
   const issued = table.reduce((n, r) => n + r.approved, 0)
   return {
@@ -1111,10 +1117,10 @@ const RULES: Record<string, string> = {
   percent: 'Tỷ lệ các mục có cảnh báo khi kiểm tra trên các mục đang chạy.',
   vnd: 'Tổng các phiếu phê duyệt còn hiệu lực và sổ chi cũ của đơn vị trong năm nay.',
 }
-const COLUMN: Record<string, string> = { running: 'Đang chạy (hiện tại)', completed: 'Hoàn thành trong kỳ', approved: 'Đã duyệt trong kỳ', rejected: 'Từ chối trong kỳ', avgHours: 'Xử lý trung bình trong kỳ', aiWarnRate: 'Có cảnh báo khi kiểm tra trong kỳ' }
-const NOW = new Set(['running', 'supplement', 'validDocs', 'waiting', 'quick', 'stale', 'process.running', 'quota.used'])
+const COLUMN: Record<string, string> = { running: 'Đang chạy (hiện tại)', overdue: 'Chờ quá 3 ngày', completed: 'Hoàn thành trong kỳ', approved: 'Đã duyệt trong kỳ', rejected: 'Từ chối trong kỳ', avgHours: 'Xử lý trung bình trong kỳ', aiWarnRate: 'Có cảnh báo khi kiểm tra trong kỳ' }
+const NOW = new Set(['running', 'supplement', 'validDocs', 'waiting', 'quick', 'stale', 'process.running', 'process.overdue', 'quota.used'])
 const staleNote = (t: MockTask): string | null => (Date.parse(t.createTime) < Date.now() - 72 * 3600e3 ? 'quá 3 ngày' : null)
-const KIND: Record<string, string> = { handled: 'quyetDinh', issued: 'vanBan', validDocs: 'vanBan' }
+const KIND: Record<string, string> = { stale: 'viec', 'process.overdue': 'viec', handled: 'quyetDinh', issued: 'vanBan', validDocs: 'vanBan' }
 export function lineage(who: string, days: OverviewDays, so: string | null, { quyTrinh, donVi }: { quyTrinh?: string | null; donVi?: string | null } = {}, empty = false) {
   const o = overview(who, days, empty)
   let label: string, value: number | null, unit = 'count', trend: OverviewTrend | null = null, ratio: { counted: number; of: number } | null = null
@@ -1144,7 +1150,8 @@ export function lineage(who: string, days: OverviewDays, so: string | null, { qu
   // A document is never listed by id (the route gives null); a request or decision keeps its instance id.
   const synthetic = (_: unknown, i: number): MockLineageMember => {
     const kind = KIND[so!] ?? 'hoSo', id = kind === 'vanBan' ? null : `m${i}`
-    return { kind, id, title: `Mục mẫu ${i + 1}`, at: ago(i + 1), note: kind === 'hoSo' ? NAME['xac-nhan-sinh-vien'] : null, href: kind === 'hoSo' && o.view === 'requester' ? `#/de-nghi/${id}` : null }
+    if (kind === 'viec') return { kind, id, title: `CTSV duyệt · Giấy xác nhận ${['vay vốn', 'đi xe buýt', 'hoãn nghĩa vụ quân sự', 'thuê nhà', 'thực tập'][i % 5]}`, at: ago(24 * (4 + i)), note: 'quá 3 ngày', href: `#/ung-dung/xac-nhan-sinh-vien/ho-so/${id}` }
+    return { kind, id, title: `Mục mẫu ${i + 1}`, at: ago(i + 1), note: kind === 'hoSo' ? NAME['xac-nhan-sinh-vien'] : null, href: kind === 'hoSo' ? (o.view === 'requester' ? `#/de-nghi/${id}` : `#/ung-dung/xac-nhan-sinh-vien/ho-so/${id}`) : null }
   }
   const items = quota
     ? [{ kind: 'phieu', id: null, title: 'Phiếu phê duyệt', at: ago(48), note: money(quota.used - 3500000), href: null },
@@ -1154,7 +1161,7 @@ export function lineage(who: string, days: OverviewDays, so: string | null, { qu
     metric: so, label, value, unit, rule: RULES[unit],
     period: NOW.has(so!) ? null : { from: new Date(Date.now() - days * 864e5).toISOString(), to: new Date().toISOString() },
     previous: trend ? { value: trend.prev } : null, ratio, limited: false, computedAt: new Date().toISOString(),
-    sources: [{ name: quota ? 'Định mức (tai_chinh.dinh_muc)' : 'Lịch sử quy trình (Flowable)', detail: quota ? '' : 'các mục bắt đầu hoặc kết thúc trong kỳ; tối đa 1000 mỗi lần đọc' }],
+    sources: [{ name: quota ? 'Định mức (tai_chinh.dinh_muc)' : 'Lịch sử hồ sơ', detail: quota ? '' : 'Các hồ sơ trong phạm vi bắt đầu hoặc kết thúc trong kỳ' }],
     items, more: total - n,
     check: quota ? { sum: quota.used, matches: true } : null,
   }
@@ -1325,13 +1332,17 @@ const boxRow = (b: MockBlackBox) => ({ seq: b.seq, at: ago(b.ago), processInstan
 
 // Who reads a record: its decider, the leadership and the process admins; the requester gets an empty list and a 404.
 const boxReads = (who: string): boolean => ['tp', 'lead', 'admin'].includes(who)
-export const hopDenList = (who: string, cursor?: string | number | null) => {
-  const rows = boxReads(who) ? BLACK_BOX.filter((b) => who !== 'tp' || b.who === 'tp') : []
-  const from = cursor ? rows.findIndex((b) => b.seq === Number(cursor)) : 0
-  const page = rows.slice(Math.max(from, 0), Math.max(from, 0) + 30)
-  const after = rows[Math.max(from, 0) + 30]
-  return { items: page.map(boxRow), next: after?.seq ?? null }
+const boxOf = (who: string) => (boxReads(who) ? BLACK_BOX.filter((b) => who !== 'tp' || b.who === 'tp') : [])
+// filters: the query of the route (q, quyet-dinh, nguoi, tu, den). The cursor is the last record shown.
+export const hopDenList = (who: string, cursor?: string | number | null, filters: Record<string, string> = {}) => {
+  const words = fold(filters.q ?? '').split(/\s+/).filter(Boolean)
+  const day = (b: MockBlackBox) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(ago(b.ago)))
+  const rows = boxOf(who).filter((b) => (!cursor || b.seq < Number(cursor)) && (!filters['quyet-dinh'] || b.decision === filters['quyet-dinh']) && (!filters.nguoi || boxWho(b.who).username === filters.nguoi)
+    && (!filters.tu || day(b) >= filters.tu) && (!filters.den || day(b) <= filters.den) && words.every((w) => fold(`${b.title} Duyệt tờ trình ${boxWho(b.who).name}`).includes(w)))
+  return { items: rows.slice(0, 30).map(boxRow), next: rows.length > 30 ? rows[29]!.seq : null }
 }
+// GET /api/hop-den/nguoi: who decided the records the reader may read.
+export const hopDenNguoi = (who: string) => ({ nguoi: [...new Set(boxOf(who).map((b) => b.who))].map(boxWho).sort((a, b) => a.name.localeCompare(b.name, 'vi')) })
 // GET /api/hop-den/theo-goi-y: over the records the reader may read, as the BFF counts them.
 export const hopDenTheoGoiY = (who: string) => {
   const rows = boxReads(who) ? BLACK_BOX.filter((b) => shownIn(b)).filter((b) => who !== 'tp' || b.who === 'tp') : []
@@ -1356,10 +1367,10 @@ export const hopDenRecord = (who: string, seq: string | number) => {
   const limit = 50_000_000
   const { level, hienThi, ...row } = boxRow(b) // the record has neither at the top: they live in the sealed body
   return {
-    ...row, decidedAt: row.at, step: 'tpReview', xacThuc: null, thietBi: null, qr: QR_PNG,
+    ...row, href: b.seq === 128 ? null : `#/ung-dung/duyet-to-trinh/ho-so/${row.processInstanceId}`, decidedAt: row.at, step: 'Trưởng phòng duyệt', xacThuc: null, thietBi: null, qr: QR_PNG,
     body: {
       v: 1, quyChe: QUY_CHE, request: { pid: `pi-${b.seq}`, key: `Request:pi:pi-${b.seq}`, title: b.title, amount: b.amount, unit: 'hcth', category: 'van-phong-pham' },
-      decider: boxWho(b.who), step: 'tpReview', graph: { version: 7, syncedAt: ago(b.ago + 0.1), syncError: false },
+      decider: boxWho(b.who), step: 'Trưởng phòng duyệt', graph: { version: 7, syncedAt: ago(b.ago + 0.1), syncError: false },
       ...(b.hienThi && { hienThi: b.hienThi }), ...(!shownIn(b) && { impact: null }),
       [shownIn(b) ? 'impact' : 'tinhToan']: {
         level: b.level, budget: { limit, approved: 18_500_000, pending: 9_000_000, amount: b.amount, remaining: limit - 18_500_000 - b.amount, runOut: null, yearEnd: '2026-12-31' },
@@ -1448,6 +1459,10 @@ const twin = (() => {
   }
   for (const [code, name] of TWIN_CATEGORIES) node('Category', code, name, { code }, { kind: 'view', ref: 'kt_loai_chi' })
   for (const [code, name, category] of TWIN_VENDORS) { node('Vendor', code, name, {}, { kind: 'view', ref: 'mh_ncc' }); edge(`Vendor:${code}`, `Category:${category}`, 'inCategory') }
+  // What the bulletin links to, so its buttons land here too.
+  node('Vendor', 'mst:0312000777', 'Công ty In Mẫu', { taxCodes: ['0312000777'] }, { kind: 'view', ref: 'mh_ncc' })
+  node('Record', 'qtvt_tai_san:TS-014', 'Tài sản: TS-014', { name: 'Máy photocopy tầng 2' }, { kind: 'view', ref: 'qtvt_tai_san' })
+  edge('Record:qtvt_tai_san:TS-014', 'Unit:mh', 'ownedBy')
   for (const [id, name, unit, position] of TWIN_PEOPLE) { node('Person', id, name, { unit, position }, { kind: 'view', ref: 'ns_nhan_su' }); edge(`Person:${id}`, `Unit:${unit}`, 'memberOf') }
   node('DataSource', 'mh_ncc', 'Nhà cung cấp', { view: 'mh_ncc', department: 'Phòng Mua hàng' }, { kind: 'view', ref: 'mh_ncc' })
   // The history, outside the skeleton: it shows as "+N" on the unit and the process.
@@ -1485,6 +1500,15 @@ export const banSaoKhung = (who: string, ngay?: string) => {
     edges: edges.filter((e) => keys.has(e.src) && keys.has(e.dst)),
     limited: eligible.length > 150,
   }
+}
+// GET /api/ban-sao/hom-nay: the wall screen's figures over the applications the viewer hears of.
+export const banSaoHomNay = (who: string, empty = false) => {
+  const scope = USERS[who].realm_access.roles.includes('ban-giam-doc') ? Object.keys(PER_PROCESS) : adminProcesses(who).map((p) => p.key)
+  const steps: Record<string, string> = { [XN]: 'CTSV duyệt', [DC]: 'Trưởng khoa duyệt', [TT]: 'Trưởng phòng duyệt' }
+  const suKien = empty ? [] : ([[0.1, XN, null], [0.3, TT, 'duyet'], [0.5, XN, 'bo-sung'], [0.8, DC, null], [1.1, XN, 'duyet'], [1.6, TT, 'tu-choi'], [2.2, XN, 'duyet'], [2.4, 'de-nghi-khac', null]] as [number, string, string | null][])
+    .filter(([, key]) => scope.includes(key)).map(([h, key, ketQua]) => ({ at: ago(h), ungDung: NAME[key], buoc: ketQua ? steps[key] : null, ketQua }))
+  return { ungDung: scope.map((key, i) => ({ key, name: NAME[key], dangChay: empty ? 0 : PER_PROCESS[key]?.[0] ?? 0, xong: empty ? 0 : [6, 1, 2, 0][i] ?? 0 })),
+    dem: empty ? { gui: 0, duyet: 0, tuChoi: 0, boSung: 0 } : { gui: 14, duyet: 7, tuChoi: 1, boSung: 2 }, suKien }
 }
 const fold = (s: string): string => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase()
 export const banSaoTim = (who: string, q = '', loai?: string) => {

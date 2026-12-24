@@ -10,7 +10,7 @@ test('decisions are worded', () => {
 test('the check has three lines and an anchor', () => {
   const check = { bamKhop: true, soKhop: true, chuoiKhop: false, dauSo: { seq: 128, hash: '3f9a1c2e5b7d9f00aabbccddeeff0011' } }
   assert.deepEqual(checkLines(check), [
-    { text: 'Nội dung khớp mã băm', ok: true }, { text: 'Khớp sổ ghi', ok: true }, { text: 'Chuỗi sổ ghi nguyên vẹn', ok: false }])
+    { text: 'Nội dung không đổi từ lúc quyết định', ok: true }, { text: 'Khớp với dòng đã ghi trong sổ', ok: true }, { text: 'Các dòng trước đó trong sổ cũng không bị sửa', ok: false }])
   assert.equal(checkOk(check), false)
   assert.equal(checkOk({ ...check, chuoiKhop: true }), true)
   assert.equal(anchor(check), 'dòng 128 · 3f9a1c2e5b7d9f00aabbccddeeff0011')
@@ -24,8 +24,8 @@ test('a viewer other than the decider is told whom "bạn" means', () => {
 })
 
 test('the seal badge', () => {
-  assert.deepEqual(sealBadge({ ok: true }), { text: 'Đã niêm phong', tone: 'good' })
-  assert.deepEqual(sealBadge({ ok: false }), { text: 'Niêm phong không khớp', tone: 'bad' })
+  assert.deepEqual(sealBadge({ ok: true }), { text: 'Bản ghi còn nguyên', tone: 'good' })
+  assert.deepEqual(sealBadge({ ok: false }), { text: 'Bản ghi không khớp', tone: 'bad' })
 })
 
 test('a done step takes a seal of the same decision within a minute', () => {
@@ -89,21 +89,21 @@ test('passkeyAt reads seconds or milliseconds, deviceLines counts hashes and sho
   assert.equal(passkeyAt({ authTime: 1_700_000_000 }), '2023-11-14T22:13:20.000Z')
   assert.equal(passkeyAt(undefined), null)
   assert.deepEqual(deviceLines({ a: { kind: 'photo', sha256: ['x', 'y'] }, b: { kind: 'scan', value: 'ABC' }, c: { kind: 'signature', loi: 'khong-doc-duoc' } }).map((l) => l.text),
-    ['Ảnh: 2 mã băm', 'Mã quét: ABC', 'Nét ký tay: không đọc được lúc niêm phong'])
+    ['Ảnh: 2 tệp', 'Mã quét: ABC', 'Nét ký tay: không đọc được lúc quyết định'])
   assert.deepEqual(deviceLines(undefined), [])
 })
 
 test('a record says what of the impact was on the page; an older one says nothing', () => {
   assert.equal(hienThiText({ hienThi: 'da-hien', impact: {} }), 'Bảng tác động dưới đây đã có trên trang hồ sơ lúc quyết định.')
-  assert.equal(hienThiText({ hienThi: 'chua-hien', impact: null, tinhToan: {} }), 'Lúc quyết định, bảng tác động chưa hiện trên màn hình. Số liệu dưới đây do máy chủ tính lúc đó.')
+  assert.equal(hienThiText({ hienThi: 'chua-hien', impact: null, tinhToan: {} }), 'Lúc quyết định, bảng tác động chưa hiện trên màn hình. Số liệu dưới đây do hệ thống tính lúc đó.')
   assert.equal(hienThiText({ hienThi: 'chua-hien', impact: null }), 'Lúc quyết định, bảng tác động chưa hiện trên màn hình.')
   assert.equal(hienThiText({ impact: {} }), '')
 })
 
 test('a sealed decision says whether the assistant took part', () => {
   const troLy = { viec: 'duyet-nhanh', cau: 'x' }
-  assert.equal(troLyNote({ troLy: { ...troLy, kenh: 'mcp' } }), 'Quyết định qua MCP')
-  assert.equal(troLyNote({ troLy }), 'Trợ lý chuẩn bị')
+  assert.equal(troLyNote({ troLy: { ...troLy, kenh: 'mcp' } }), 'Quyết định qua trợ lý AI bên ngoài.')
+  assert.equal(troLyNote({ troLy }), 'Trợ lý chuẩn bị, người quyết định xác nhận.')
   assert.equal(troLyNote({}), '')
   assert.equal(troLyNote(undefined), '')
 })

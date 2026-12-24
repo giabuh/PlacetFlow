@@ -52,10 +52,12 @@ watch(() => route?.value.query, (q) => {
   }
 }, { immediate: true })
 
+const mapDone = ref(false) // the map is in or has failed: nothing above the tickets grows any more
 const load = () => run('Đang tải…', async () => {
   // allSettled: a failing registry must not hide the map that loaded; its error is kept apart and shown in the registry's place.
   registryError.value = ''
   const [m, r] = await Promise.allSettled([props.banDo ? api<BanDoMapData>('/lien-thong/ban-do') : null, props.quanTri ? api<AdminLienThongNguonResponse>('/admin/lien-thong/nguon') : null])
+  mapDone.value = true
   if (m.status === 'rejected') throw m.reason
   map.value = m.value
   if (r.status === 'rejected') registryError.value = r.reason?.message || 'Chưa tải được danh sách nguồn dữ liệu.'
@@ -86,7 +88,7 @@ watch(inject(RELOAD)!, load)
       <ViecCho v-if="map" :map="map" />
       <BanDoMap v-if="map" :map="map" :ghi="ghiViews" />
       <UiPanel v-else-if="banDo"><p class="text-body text-fog">{{ busy ? 'Đang tải…' : 'Chưa tải được bản đồ liên thông.' }}</p></UiPanel>
-      <PhieuDuLieu v-if="banDo" :busy="busy" :quan-tri="quanTri" @loaded="(n) => (tickets = n)" />
+      <PhieuDuLieu v-if="banDo" :busy="busy" :ready="mapDone" :quan-tri="quanTri" @loaded="(n) => (tickets = n)" />
     </div>
 
     <div v-if="quanTri" v-show="tab === 'cau-hinh'" id="lt-panel-cau-hinh" role="tabpanel" aria-labelledby="lt-tab-cau-hinh" class="flex flex-col gap-4">

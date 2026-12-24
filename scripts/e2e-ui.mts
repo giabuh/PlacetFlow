@@ -11,7 +11,7 @@
 // ONLY=quy-che (same stack, after scripts/e2e-doanh-nghiep.sh): the seeded regulation's list and page for qt.quytrinh at 1440/390, the
 // comparison with version 1 and the Điều 1 proposals (one confirmed, one refused, all reset); a leader gets no register button.
 // ONLY=ban-sao (same stack): the director's digital twin at 1440/390: search, select, the panel and the list view, with axe.
-// ONLY=trinh-dien (same stack): the full-screen live page shows "Trực tiếp", with axe; no assertion on a pulse.
+// ONLY=trinh-dien (same stack): the full-screen live page shows its tiles, with axe; no assertion on a pulse.
 // ONLY=bai-hoc (same stack): the lessons page and the rule dialog of the process administrator, and the warning on the requester's form.
 // ONLY=thay-doi (same stack, after scripts/e2e-doanh-nghiep.sh): qt.quytrinh compares two versions of Mua sắm and reads its actual paths at 1440/390; a leader gets the page too.
 // ONLY=hop-den (same stack, after scripts/e2e-doanh-nghiep.sh has sealed a decision): the director's black box list and record, and the organization by date.
@@ -123,9 +123,9 @@ async function checkAxe(page: PwPage, name: string): Promise<void> {
 const ONLY = process.env.USERS_FLOW ? ['users'] : process.env.ONLY?.split(',') // ONLY=users (or USERS_FLOW=1), ONLY=org: just that flow, for a clean deployment
 const ACCOUNTS: Account[] = [
   { user: '2280600001', label: 'sinh viên', processes: true, admin: false, insights: false, overview: 'Đề nghị đang xử lý' },
-  { user: 'canbo.ctsv', label: 'cán bộ CTSV', processes: false, admin: false, insights: true, overview: 'Việc đang chờ tôi' },
-  { user: 'tp.qtvt', label: 'trưởng phòng QTVT', processes: true, admin: false, insights: false, overview: 'Việc đang chờ tôi' },
-  { user: 'bgd.hieutruong', label: 'Ban Giám đốc', processes: false, admin: false, insights: true, overview: 'Định mức theo đơn vị' },
+  { user: 'canbo.ctsv', label: 'cán bộ CTSV', processes: false, admin: false, insights: true, overview: 'Đang chờ tôi' },
+  { user: 'tp.qtvt', label: 'trưởng phòng QTVT', processes: true, admin: false, insights: false, overview: 'Đang chờ tôi' },
+  { user: 'bgd.hieutruong', label: 'Ban Giám đốc', processes: false, admin: false, insights: true, overview: 'Ngân sách năm theo đơn vị' },
   { user: 'qt.quytrinh', label: 'quản trị CTSV', processes: false, admin: true, insights: true, overview: 'Hồ sơ đang chạy' },
   { user: 'qt.daotao', label: 'quản trị Đào tạo', processes: false, admin: true, insights: true, overview: 'Hồ sơ đang chạy' },
   { user: 'gv.an', label: 'giảng viên', processes: true, admin: false, insights: false, overview: 'Đề nghị đang xử lý' },
@@ -679,7 +679,7 @@ async function hoiDapFlow(): Promise<void> {
   }
 }
 
-// Spec 7: the director opens the "Nguồn" dialog of the first overview card; it shows the card's own number. 1440 and 390 px with axe.
+// Spec 7: the director opens the list behind the first figure of the overview; it shows the figure's own number. 1440 and 390 px with axe.
 async function nguonGocFlow(): Promise<void> {
   for (const width of [1440, 390]) {
     const ctx = await browser.newContext({ viewport: { width, height: 900 }, locale: 'vi-VN' })
@@ -690,22 +690,20 @@ async function nguonGocFlow(): Promise<void> {
       await signIn(page, 'giamdoc')
       await page.evaluate(() => { location.hash = '#/tong-quan' })
       await settle(page)
-      const button = page.getByRole('button', { name: /^Nguồn của / }).first()
+      const button = page.locator('[id^=so-lieu-nut-]').first()
       await button.waitFor({ timeout: 30_000 })
-      const card = button.locator('xpath=ancestor::article[1]')
-      const label = (await card.locator('p').first().innerText()).trim()
-      const value = (await card.locator('p').nth(1).innerText()).trim()
-      check(`nguon-goc ${width}: the button is named after the card`, (await button.getAttribute('aria-label')) === `Nguồn của ${label}`)
+      const value = (await button.innerText()).trim()
+      check(`nguon-goc ${width}: the button says that it opens a list`, (await button.getAttribute('aria-label') ?? '').endsWith('mở danh sách'))
       await button.click()
       const dialog = page.getByRole('dialog')
       await dialog.waitFor({ timeout: 30_000 })
       await page.waitForFunction(() => !/Đang tải…/.test((document.querySelector('dialog, [role=dialog]') as HTMLElement | null)?.innerText ?? ''), null, { timeout: 30_000 }).catch(() => {})
       check(`nguon-goc ${width}: the dialog shows the card's number`, (await dialog.innerText()).split('\n').map((l) => l.trim()).includes(value), value)
-      check(`nguon-goc ${width}: the dialog names its sources`, (await dialog.innerText()).includes('Lấy từ'))
+      check(`nguon-goc ${width}: the dialog can tell how the number is worked out`, (await dialog.innerText()).includes('Cách tính con số này'))
       check(`nguon-goc ${width}: no sideways scroll`, !(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)))
       await checkAxe(page, `nguon-goc ${width}`)
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/nguon-goc-${width}.png`, fullPage: true })
-      check(`nguon-goc ${width}: focus lands on Đóng`, (await page.evaluate(() => document.activeElement?.textContent?.trim())) === 'Đóng')
+      check(`nguon-goc ${width}: focus moves into the dialog`, await page.evaluate(() => !!document.activeElement?.closest('[role=dialog], dialog')))
       const box = await dialog.boundingBox()
       check(`nguon-goc ${width}: the dialog fits the viewport`, box!.y >= 0 && box!.y + box!.height <= 900, JSON.stringify(box))
       await page.keyboard.press('Escape')
@@ -741,11 +739,10 @@ async function hopDenFlow(): Promise<void> {
       await checkAxe(page, `hop-den ${width} list`)
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/hop-den-list-${width}.png`, fullPage: true })
       await link.click()
-      await page.getByText('Kiểm tra với sổ ghi').waitFor({ timeout: 30_000 })
+      await page.getByText('Cách kiểm tra').click({ timeout: 30_000 })
       const text = await page.locator('main').innerText()
-      for (const line of ['Nội dung khớp mã băm', 'Khớp sổ ghi', 'Chuỗi sổ ghi nguyên vẹn']) check(`hop-den ${width}: the record shows "${line}"`, text.includes(line))
-      check(`hop-den ${width}: every check passes`, !text.includes('Không đạt'))
-      check(`hop-den ${width}: the record names its graph version`, /Đồ thị phiên bản \d+/.test(text))
+      for (const line of ['Bản ghi còn nguyên', 'Nội dung không đổi từ lúc quyết định', 'Khớp với dòng đã ghi trong sổ', 'Các dòng trước đó trong sổ cũng không bị sửa']) check(`hop-den ${width}: the record shows "${line}"`, text.includes(line))
+      check(`hop-den ${width}: the record names the data it was decided on`, /Dữ liệu tổ chức lúc đó: bản \d+/.test(text))
       check(`hop-den ${width}: record no sideways scroll`, await noSideways())
       await checkAxe(page, `hop-den ${width} record`)
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/hop-den-record-${width}.png`, fullPage: true })
@@ -788,7 +785,7 @@ async function hopDenFlow(): Promise<void> {
       // The sender is told of a seal only when it does not match; whoever audits decisions reads them all.
       await page.getByText('Trưởng phòng duyệt').first().waitFor({ timeout: 30_000 })
       const text = await page.locator('main').innerText()
-      check(`hop-den ${width}: the page of the request names the step and warns of no seal`, !/Niêm phong không khớp/.test(text) && await page.getByRole('list', { name: 'Niêm phong quyết định' }).count() === 0)
+      check(`hop-den ${width}: the page of the request names the step and warns of no seal`, !/Bản ghi quyết định không khớp/.test(text) && await page.getByRole('list', { name: 'Bản ghi quyết định' }).count() === 0)
       check(`hop-den ${width}: tracking no sideways scroll`, await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
       await checkAxe(page, `hop-den ${width} tracking`)
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/hop-den-track-${width}.png`, fullPage: true })
@@ -1167,7 +1164,7 @@ async function banSaoFlow(): Promise<void> {
   }
 }
 
-// Spec 10: the live showcase (ONLY=trinh-dien). The status chip reaches "Trực tiếp" once the stream said hello.
+// Spec 10: the live showcase (ONLY=trinh-dien). The tiles of the applications are there and no trouble is told.
 async function trinhDienFlow(): Promise<void> {
   for (const width of [1440, 390]) {
     const ctx = await browser.newContext({ viewport: { width, height: 900 }, locale: 'vi-VN' })
@@ -1178,8 +1175,8 @@ async function trinhDienFlow(): Promise<void> {
       await signIn(page, 'giamdoc')
       await page.evaluate(() => { location.hash = '#/trinh-dien' })
       await settle(page)
-      await page.getByRole('status').filter({ hasText: 'Trực tiếp', visible: true }).first().waitFor({ timeout: 30_000 })
-      check(`trinh-dien ${width}: the status says Trực tiếp`, true)
+      await page.locator('main li').first().waitFor({ timeout: 30_000 })
+      check(`trinh-dien ${width}: connected, no trouble told`, (await page.getByRole('status').count()) === 0)
       check(`trinh-dien ${width}: no sideways scroll`, await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
       await checkAxe(page, `trinh-dien ${width}`)
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/trinh-dien-${width}.png` })

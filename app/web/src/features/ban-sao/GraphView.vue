@@ -1,6 +1,5 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- The twin as a Neo4j-style circular graph with spring motion (spec 10, C4). Shared by the explorer and the showcase.
-     `readonly` (showcase): fitted, no pan, zoom, hover, drag or selection. `pulsing` is a Set of node keys that glow. -->
+<!-- The twin as a Neo4j-style circular graph with spring motion (spec 10, C4). -->
 <script setup lang="ts">
 import { computed, ref, watch, onBeforeUnmount, type PropType } from 'vue'
 import { layoutRadial, circleEdge, LINK_DIST, type RadialEdge } from './layout.ts'
@@ -17,8 +16,6 @@ const props = defineProps({
   nodes: { type: Array as PropType<GraphViewNode[]>, default: () => [] },
   edges: { type: Array as PropType<TwinEdge[]>, default: () => [] },
   selected: { type: String as PropType<string | null>, default: null },
-  pulsing: { type: Set as PropType<Set<string>>, default: () => new Set<string>() },
-  readonly: Boolean,
 })
 const emit = defineEmits(['select'])
 
@@ -37,7 +34,7 @@ onBeforeUnmount(stopMotion)
 
 // Spring-physics animation tick: smoothly pulls nodes toward their target spring equilibrium and keeps LINK_DIST between neighbours.
 function startSpring() {
-  if (props.readonly || typeof requestAnimationFrame !== 'function' || rafId) return
+  if (typeof requestAnimationFrame !== 'function' || rafId) return
   const step = () => {
     rafId = 0
     const targets = new Map(laid.value.nodes.map((n) => [n.key, n]))
@@ -86,7 +83,7 @@ function startSpring() {
 
 // When nodes are added/expanded on the client, spawn new nodes from their parent's current position and bloom outward with spring motion.
 watch(() => laid.value.nodes, (nodes, prev) => {
-  if (typeof window === 'undefined' || props.readonly) return
+  if (typeof window === 'undefined') return
   const prevKeys = new Set((prev ?? []).map((n) => n.key))
   const cur = { ...livePos.value }
   let hasNew = false
@@ -143,7 +140,7 @@ const H = computed(() => Math.max(laid.value.height, 1))
 const shape = computed(() => `${laid.value.width}x${laid.value.height}|${laid.value.nodes.map((n) => n.key).join(',')}`)
 watch([shape, () => props.selected], ([s, key], [before]) => {
   if (s !== before && !before) { k.value = 1; pan.value = { x: 0, y: 0 }; return }
-  if (props.readonly || !key || k.value <= 1) return
+  if (!key || k.value <= 1) return
   const n = itemByKey.value.get(key)
   if (!n) return
   const w = W.value / k.value
@@ -167,7 +164,7 @@ const fit = () => {
   startSpring()
 }
 function onWheel(e: WheelEvent) {
-  if (props.readonly || e.deltaY === 0) return
+  if (e.deltaY === 0) return
   e.preventDefault()
   zoom(e.deltaY < 0 ? 1.2 : 1 / 1.2)
 }
@@ -175,12 +172,10 @@ function onWheel(e: WheelEvent) {
 const drag = createDrag()
 const draggingNodeKey = ref<string | null>(null)
 function downCanvas(e: PointerEvent) {
-  if (props.readonly) return
   draggingNodeKey.value = null
   drag.down(e.clientX, e.clientY, { ...pan.value })
 }
 function downNode(item: { key: string; cx: number; cy: number }, e: PointerEvent) {
-  if (props.readonly) return
   draggingNodeKey.value = item.key
   drag.down(e.clientX, e.clientY, { cx: item.cx, cy: item.cy })
 }
@@ -212,13 +207,13 @@ const up = () => {
   drag.up()
   setTimeout(drag.settle, 0)
 }
-const click = (key: string) => { if (!props.readonly && !drag.moved) emit('select', key) }
-const press = (key: string) => { if (!props.readonly) emit('select', key) }
+const click = (key: string) => { if (!drag.moved) emit('select', key) }
+const press = (key: string) => emit('select', key)
 const label = (n: GraphViewNode) => `${kindLabel(n.kind)}: ${n.label}`
 
 // Focus: the hovered node, else the selected one, if it is drawn.
 const hovered = ref<string | null>(null)
-const hover = (key: string | null) => { if (!props.readonly) hovered.value = key }
+const hover = (key: string | null) => { hovered.value = key }
 const focusKey = computed(() => [hovered.value, props.selected].find((key) => key && byKey.value.has(key)) ?? null)
 const focus = computed(() => focusSet(laid.value.edges, focusKey.value))
 const faded = (key: string) => !!focus.value && !focus.value.has(key)
@@ -242,14 +237,14 @@ const edgeLabelShown = (e: LiveEdge) => {
 
 <template>
   <div class="relative h-full min-h-80 w-full">
-    <svg :viewBox="box" class="block size-full touch-none select-none" :class="readonly ? '' : 'cursor-grab'" role="group"
+    <svg :viewBox="box" class="block size-full cursor-grab touch-none select-none" role="group"
       :aria-label="`Bản sao số: ${nodes.length} mục`" @wheel="onWheel" @pointerdown="downCanvas" @pointermove="move" @pointerup="up" @pointerleave="up" @pointercancel="up">
       <g v-for="e in liveEdges" :key="`${e.src}|${e.dst}`">
         <path :d="e.d" fill="none" :class="edgeClass(e)" />
-        <path v-if="!readonly && !edgeFaded(e)" :d="e.d" fill="none" stroke-dasharray="7 5" :class="edgeFlowClass(e)">
+        <path v-if="!edgeFaded(e)" :d="e.d" fill="none" stroke-dasharray="7 5" :class="edgeFlowClass(e)">
           <animate attributeName="stroke-dashoffset" from="24" to="0" :dur="edgeActive(e) ? '0.6s' : '1.35s'" repeatCount="indefinite" />
         </path>
-        <polygon v-if="!readonly && !edgeFaded(e)" :points="edgeActive(e) ? '-6,-4.5 6,0 -6,4.5' : '-4.5,-3 4.5,0 -4.5,3'" :class="edgeActive(e) ? 'fill-blue' : 'fill-steel'">
+        <polygon v-if="!edgeFaded(e)" :points="edgeActive(e) ? '-6,-4.5 6,0 -6,4.5' : '-4.5,-3 4.5,0 -4.5,3'" :class="edgeActive(e) ? 'fill-blue' : 'fill-steel'">
           <animateMotion :path="e.d" :dur="edgeActive(e) ? '1.05s' : '2.1s'" rotate="auto" repeatCount="indefinite" />
         </polygon>
         <polygon :points="e.arrow" :class="arrowClass(e)" />
@@ -258,12 +253,12 @@ const edgeLabelShown = (e: LiveEdge) => {
           <text x="0" y="3.5" text-anchor="middle" font-size="10.5" font-weight="600" class="fill-charcoal">{{ e.relLabel }}</text>
         </g>
       </g>
-      <g v-for="i in items" :key="i.key" :class="[readonly ? '' : 'cursor-pointer', faded(i.key) ? 'opacity-30 focus-visible:opacity-100' : '']"
-        v-bind="readonly ? {} : { role: 'button', tabindex: 0, 'aria-label': label(i.node), 'aria-pressed': selected === i.key }"
+      <g v-for="i in items" :key="i.key" class="cursor-pointer" :class="faded(i.key) && 'opacity-30 focus-visible:opacity-100'"
+        role="button" tabindex="0" :aria-label="label(i.node)" :aria-pressed="selected === i.key"
         @pointerdown.stop="downNode(i, $event)" @click="click(i.key)" @keydown.enter.prevent="press(i.key)" @keydown.space.prevent="press(i.key)"
         @pointerenter="hover(i.key)" @pointerleave="hover(null)">
         <title>{{ i.node.label }}</title>
-        <circle :cx="i.cx" :cy="i.cy" :r="i.r + 4" :class="nodeClasses(i.node.kind, { selected: selected === i.key, pulsing: pulsing.has(i.key) })" />
+        <circle :cx="i.cx" :cy="i.cy" :r="i.r + 4" :class="nodeClasses(i.node.kind, { selected: selected === i.key })" />
         <circle :cx="i.cx" :cy="i.cy" :r="i.r" :class="i.group.bar" />
         <text :x="i.cx" :y="i.cy + 4" text-anchor="middle" font-size="11" font-weight="700" class="fill-canvas">{{ kindLabel(i.node.kind) }}</text>
         <rect :x="i.cx - 84" :y="i.cy + i.r + 7" width="168" height="22" rx="11" stroke-width="1" class="fill-canvas stroke-ash" />
@@ -274,7 +269,7 @@ const edgeLabelShown = (e: LiveEdge) => {
         </template>
       </g>
     </svg>
-    <div v-if="!readonly" class="absolute right-2 bottom-2 flex gap-1.5">
+    <div class="absolute right-2 bottom-2 flex gap-1.5">
       <UiButton size="sm" aria-label="Phóng to" @click="zoom(1.35)">+</UiButton>
       <UiButton size="sm" aria-label="Thu nhỏ" @click="zoom(1 / 1.35)">−</UiButton>
       <UiButton size="sm" @click="fit">Vừa khung</UiButton>

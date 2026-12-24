@@ -15,11 +15,12 @@ export function showTarget(id: string, { ms = 3000 }: { ms?: number } = {}): boo
   return true
 }
 
-// As showTarget, but an element inside a folded section ([hidden], e.g. a folded process row on Tổng quan) first opens it through the button
-// that controls it.
+// As showTarget, but an element inside a folded section first opens it: a closed <details>, or a [hidden] part through the button that
+// controls it.
 export async function revealTarget(id: string): Promise<boolean> {
   const el = typeof document !== 'undefined' && document.getElementById(id)
   if (!el) return false
+  for (let d = el.closest<HTMLDetailsElement>('details:not([open])'); d; d = d.parentElement?.closest<HTMLDetailsElement>('details:not([open])') ?? null) d.open = true
   const shut = el.closest('[hidden]')
   if (shut?.id) {
     document.querySelector<HTMLElement>(`[aria-controls~="${shut.id}"]`)?.click()

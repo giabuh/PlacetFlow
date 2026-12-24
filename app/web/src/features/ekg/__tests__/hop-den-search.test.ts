@@ -1,23 +1,94 @@
 // SPDX-License-Identifier: Apache-2.0
-// The search box over the sealed decisions, typed in on the mounted screen.
+// The decision log on the mounted screen: the server narrows it, one button goes further back, and an empty log, no match and a
+// failure read differently. A record starts with the decision and whether it is intact.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { register } from 'node:module'
 import { ref } from 'vue'
 import { mountSfc } from '../../../../dev/mount-sfc.mts'
+import { hopDenRecord } from '../../../../dev/fixtures.ts'
 import { NAVIGATE, RELOAD, RUN } from '../../../core/run.ts'
 
 register('./api-feed-hook.mts', import.meta.url)
 
-test('typing narrows the decisions, without accents, and a word that fits none leaves none', async () => {
-  const row = (seq: number, title: string, name: string) => ({ seq, title, process: 'Mua sắm', decision: 'duyet', by: { username: 'u' + seq, name }, at: '2026-12-01T00:00:00Z', level: null })
-  ;(globalThis as unknown as { __api: unknown }).__api = async (path: string) => (path === '/hop-den' ? { items: [row(1, 'Mua máy in', 'Trần Bình'), row(2, 'Thuê xe', 'Lê An')], next: null } : null)
-  const page = await mountSfc('features/ekg/HopDen.vue', { busy: '', provide: { [RUN]: (_: string, fn: () => unknown) => fn(), [RELOAD]: ref(0), [NAVIGATE]: () => {} } })
+const row = (seq: number, title: string) => ({ seq, title, process: 'Mua sắm', decision: 'duyet', by: { username: 'u' + seq, name: 'Trần Bình' }, at: '2026-12-01T00:00:00Z', level: null, hienThi: null })
+type Answer = (q: URLSearchParams, path: string) => unknown
+async function open(answer: Answer, props = {}) {
+  const asked: string[] = []
+  ;(globalThis as unknown as { __api: unknown }).__api = async (path: string) => {
+    if (path === '/hop-den/nguoi') return { nguoi: [{ username: 'tp.kho', name: 'Lê An' }] }
+    if (path === '/hop-den/theo-goi-y') return { coGoiY: 4, theo: 3 }
+    asked.push(path)
+    const a = answer(new URLSearchParams(path.split('?')[1]), path)
+    if (a instanceof Error) throw a
+    return a
+  }
+  const page = await mountSfc('features/ekg/HopDen.vue', { busy: '', provide: { [RUN]: (_: string, fn: () => unknown) => fn(), [RELOAD]: ref(0), [NAVIGATE]: () => {} }, ...props })
   await page.settle()
-  const type = async (text: string) => { (page.find((p) => p['aria-label'] === 'Tìm theo nội dung, người quyết định…')!.props['onUpdate:modelValue'] as (v: string) => void)(text); await page.settle() }
-  await type('tran binh')
-  assert.match(page.text, /Mua máy in/)
+  return { page, asked, type: async (text: string) => { await page.input('hop-den-tim', text); await new Promise((r) => setTimeout(r, 350)); await page.settle() } }
+}
+
+test('words, a decision and a day go to the server; the filters can be dropped together', async () => {
+  const { page, asked, type } = await open((q) => ({ items: q.get('q') ? [row(1, 'Mua máy in')] : [row(1, 'Mua máy in'), row(2, 'Thuê xe')], next: null }))
+  assert.match(page.text, /Thuê xe/)
+  assert.match(page.text, /làm theo gợi ý 3 trên 4 lần/)
+  await type('may in')
   assert.doesNotMatch(page.text, /Thuê xe/)
-  await type('zzzz')
-  assert.doesNotMatch(page.text, /Mua máy in|Thuê xe/)
+  ;(page.need('hop-den-tu').props.onChange as (e: unknown) => void)({ target: { value: '2026-12-01' } })
+  await page.settle()
+  assert.equal(asked.at(-1), '/hop-den?q=may+in&tu=2026-12-01')
+  await page.click('hop-den-bo-loc')
+  await page.settle()
+  assert.equal(asked.at(-1), '/hop-den')
+  assert.match(page.text, /Thuê xe/)
+})
+
+test('one button goes further back and keeps what is on screen; when that fails the rows stay and it asks again', async () => {
+  let fail = true
+  const { page, asked } = await open((q) => (q.get('cursor') ? (fail ? new Error('Mạng chậm') : { items: [row(1, 'Thuê xe')], next: null }) : { items: [row(9, 'Mua máy in')], next: 9 }))
+  await page.click('hop-den-them')
+  await page.settle()
+  assert.match(page.text, /Mua máy in/)
+  assert.match(page.text, /Mạng chậm/)
+  fail = false
+  await page.press('Thử lại')
+  await page.settle()
+  assert.equal(asked.at(-1), '/hop-den?cursor=9')
+  assert.match(page.text, /Mua máy in[\s\S]*Thuê xe/)
+  assert.equal(page.el('hop-den-them'), null)
+})
+
+test('an empty log, no match, and a part that was not looked at yet say different things', async () => {
+  const { page, type } = await open((q) => ({ items: [], next: q.get('q') === 'xa' ? 50 : null }))
+  assert.match(page.text, /Chưa có quyết định nào/)
+  await type('zzz')
+  assert.match(page.text, /Không có quyết định nào khớp/)
+  await type('xa')
+  assert.match(page.text, /Còn quyết định cũ hơn chưa tìm tới/)
+  assert.ok(page.el('hop-den-tim-tiep'))
+})
+
+test('a record: the decision, then whether it is intact, what was seen, the regulation, and the case itself', async () => {
+  const rec = { ...hopDenRecord('lead', 128)!, href: '#/ung-dung/a/ho-so/b' }
+  const { page } = await open(() => rec, { seq: '128' })
+  const at = (s: string) => { const i = page.text.indexOf(s); assert.ok(i >= 0, s); return i }
+  assert.ok(at('Duyệt · Phạm Trưởng Phòng') < at('Bản ghi còn nguyên, chưa ai sửa từ lúc quyết định.') && at('Bản ghi còn nguyên') < at('Người quyết định đã thấy gì') && at('Người quyết định đã thấy gì') < at('Theo quy chế nào'))
+  assert.match(page.text, /Sau khoản này còn 10\.500\.000 đ/)
+  assert.equal(page.need('hop-den-ho-so').props.href, '#/ung-dung/a/ho-so/b')
+  assert.doesNotMatch(page.text, /niêm phong|passkey|đồ thị|mã băm/i)
+})
+
+test('a record that no longer matches the ledger is a warning; a case one may not open has no button; a failure can be asked again', async () => {
+  const rec = hopDenRecord('lead', 128)!
+  const bad = await open(() => ({ ...rec, href: null, check: { ...rec.check, bamKhop: false } }), { seq: '128' })
+  assert.match(bad.page.text, /không còn khớp với sổ/)
+  assert.doesNotMatch(bad.page.text, /Bản ghi còn nguyên/)
+  assert.equal(bad.page.el('hop-den-ho-so'), null)
+  let fail = true
+  const down = await open(() => (fail ? new Error('Mạng chậm') : rec), { seq: '128' })
+  assert.match(down.page.text, /Không mở được quyết định này: Mạng chậm/)
+  fail = false
+  await down.page.press('Thử lại')
+  await down.page.settle()
+  assert.match(down.page.text, /Người quyết định đã thấy gì/)
 })

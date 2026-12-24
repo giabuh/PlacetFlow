@@ -13,7 +13,6 @@ import UiField from '../src/ui/UiField.vue'
 import UiAlert from '../src/ui/UiAlert.vue'
 import UiDialog from '../src/ui/UiDialog.vue'
 import UiToastStack from '../src/ui/UiToastStack.vue'
-import UiLineChart from '../src/ui/UiLineChart.vue'
 import UiBarList from '../src/ui/UiBarList.vue'
 import UiQuotaList from '../src/ui/UiQuotaList.vue'
 import UiStepCards from '../src/ui/UiStepCards.vue'
@@ -60,12 +59,6 @@ const tones = TONES
 const LONG = 'Xin giấy xác nhận đang học để bổ sung hồ sơ vay vốn tại Ngân hàng Chính sách xã hội chi nhánh huyện Củ Chi, hạn nộp hồ sơ là thứ Sáu tuần này nên em rất mong được xem xét sớm'
 const rows = Array.from({ length: 23 }, (_, i) => ({ id: i + 1, title: i === 0 ? LONG : `Đề nghị số ${i + 1}`, who: ['Nguyễn Văn An', 'Phạm Thu Hà', 'Đỗ Quang Huy'][i % 3], state: ['Đã duyệt', 'Đang chờ', 'Từ chối'][i % 3] }))
 const columns = [{ key: 'title', label: 'Đề nghị', primary: true }, { key: 'who', label: 'Người gửi' }, { key: 'state', label: 'Trạng thái' }, { key: 'act', label: 'Hành động', actions: true }]
-// 30 days ending 2026-11-01, as YYYY-MM-DD.
-const days = Array.from({ length: 30 }, (_, i) => new Date(Date.UTC(2026, 9, 3 + i)).toISOString().slice(0, 10))
-const incoming = days.map((_, i) => 6 + ((i * 7) % 11) + (i > 20 ? i - 20 : 0))
-const handled = days.map((_, i) => 4 + ((i * 5) % 9))
-const lineSeries = [{ id: 'incoming', label: 'Hồ sơ đến', values: incoming }, { id: 'handled', label: 'Hồ sơ đã xử lý', values: handled }]
-const emptySeries = [{ id: 'incoming', label: 'Hồ sơ đến', values: days.map(() => 0) }, { id: 'handled', label: 'Hồ sơ đã xử lý', values: days.map(() => 0) }]
 const segment = (tone: Tone, label: string) => (value: number) => ({ value, tone, label })
 const approved = segment('good', 'Đã duyệt')
 const rejected = segment('bad', 'Từ chối')
@@ -224,20 +217,6 @@ const galleryUser = { name: 'Nguyễn Văn An', username: 'an.nguyen' }
         { id: 'g-fin', label: 'Hồ sơ kết thúc trong kỳ', shortLabel: 'Kết thúc trong kỳ', mobileLabel: 'Kết thúc', value: 7, trend: { prev: 0, pct: null } as { prev: number } },
         { id: 'g-doc', label: 'Văn bản đã cấp trong kỳ', shortLabel: 'Văn bản đã cấp', mobileLabel: 'Văn bản', value: 6, trend: { prev: 8, pct: -25 } as { prev: number } },
       ]" :on-source="() => {}" />
-    </section>
-
-    <section class="flex flex-col gap-3">
-      <h2 class="font-display text-heading font-bold">Biểu đồ đường (UiLineChart)</h2>
-      <div class="grid gap-3 lg:grid-cols-2">
-        <UiPanel title="Hồ sơ đến và đã xử lý" description="30 ngày gần nhất">
-          <!-- @vue-expect-error Volar keeps aria-label kebab-cased; UiLineChart.vue (outside scope) declares required ariaLabel prop -->
-          <UiLineChart :labels="days" :series="lineSeries" aria-label="Số hồ sơ đến và đã xử lý mỗi ngày trong 30 ngày" />
-        </UiPanel>
-        <UiPanel title="Chưa có dữ liệu" description="Toàn số 0">
-          <!-- @vue-expect-error Volar keeps aria-label kebab-cased; UiLineChart.vue (outside scope) declares required ariaLabel prop -->
-          <UiLineChart :labels="days" :series="emptySeries" aria-label="Số hồ sơ đến và đã xử lý mỗi ngày" />
-        </UiPanel>
-      </div>
     </section>
 
     <section class="flex flex-col gap-3">

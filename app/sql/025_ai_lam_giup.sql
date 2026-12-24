@@ -20,6 +20,8 @@ CREATE TABLE IF NOT EXISTS api.ban_tin_da_xem (
 );
 REVOKE ALL ON api.giao_tam, api.ban_tin_da_xem FROM PUBLIC, anon, app_user;
 GRANT SELECT, INSERT ON api.giao_tam, api.ban_tin_da_xem TO app_service;
+-- Hoàn tác: whoever marked an item takes it back the same day (server/ekg/ban-tin-routes.ts).
+GRANT DELETE ON api.ban_tin_da_xem TO app_service;
 GRANT USAGE ON SEQUENCE api.giao_tam_id_seq TO app_service;
 
 NOTIFY pgrst, 'reload schema';

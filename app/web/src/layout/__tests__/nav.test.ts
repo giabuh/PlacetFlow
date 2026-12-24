@@ -92,6 +92,10 @@ test('a hub shows iff one of its tabs shows; its tabs and first tab follow the r
   assert.deepEqual(tabs('admin', ctx(['quan-tri-quy-trinh'])), ['admin', 'quyChe'])
   assert.deepEqual(tabs('operations', ctx(['quan-tri-quy-trinh'])), ['operations', 'insights'])
   assert.deepEqual(tabs('banSao', ctx(['ban-giam-doc'])), ['banSao', 'xemTep'])
+  // Thiết bị only once a device sends readings, found by its name then
+  assert.deepEqual(tabs('banSao', ctx(['ban-giam-doc'], { thietBi: true })), ['banSao', 'thietBi', 'xemTep'])
+  assert.deepEqual(tabs('banSao', ctx(['tp-mkt'], { lienThong: true, thietBi: true })), ['lienThong'])
+  assert.ok(searchItems({ ...ctx(['ban-giam-doc'], { thietBi: true }), taskCount: 0 }).some((i) => i.id === 'thietBi' && i.title === 'Thiết bị'))
   // a unit head with insights and the integration map
   const mkt = ctx(['tp-mkt'], { reviewer: true, hasInsights: true, lienThong: true })
   assert.deepEqual(tabs('operations', mkt), ['operations', 'insights'])

@@ -215,12 +215,12 @@ const shownSeals = (found: TimelineView) => sealed(found).filter((x) => props.le
 
       <UiPanel v-if="timeline.steps.length" title="Các bước">
         <UiStepCards :steps="timeline.steps" :mine="!!timeline.taskId" class="-mb-5" />
-        <UiAlert v-for="o in orphans(timeline)" :key="o.seq" tone="error" class="mt-3">Niêm phong không khớp: {{ decisionLabel(o.decision) }} lúc {{ dateTime(o.at) }}</UiAlert>
-        <ul v-if="shownSeals(timeline).length" class="mt-6 flex flex-col gap-1.5" aria-label="Niêm phong quyết định">
+        <UiAlert v-for="o in orphans(timeline)" :key="o.seq" tone="error" class="mt-3">Bản ghi quyết định không khớp: {{ decisionLabel(o.decision) }} lúc {{ dateTime(o.at) }}</UiAlert>
+        <ul v-if="shownSeals(timeline).length" class="mt-6 flex flex-col gap-1.5" aria-label="Bản ghi quyết định">
           <li v-for="x in shownSeals(timeline)" :key="x.seal.seq" class="flex flex-wrap items-center gap-2 text-small">
             <span class="min-w-0 wrap-anywhere">{{ x.step.name }} · {{ decisionLabel(x.seal.decision) }}</span>
             <UiBadge :tone="sealBadge(x.seal).tone">{{ sealBadge(x.seal).text }}</UiBadge>
-            <a v-if="leader" class="text-blue-deep underline" :href="routeOf('hopDenChiTiet', { seq: x.seal.seq })">Xem niêm phong số {{ x.seal.seq }}</a>
+            <a v-if="leader" class="text-blue-deep underline" :href="routeOf('hopDenChiTiet', { seq: x.seal.seq })">Xem trong nhật ký quyết định<span class="sr-only">: {{ x.step.name }}</span></a>
           </li>
         </ul>
       </UiPanel>

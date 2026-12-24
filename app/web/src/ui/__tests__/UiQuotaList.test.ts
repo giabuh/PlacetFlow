@@ -29,14 +29,14 @@ test('from 80% used the bar turns amber and says so; past the limit it turns red
   assert.match(over, /width:100%/)
 })
 
-test('clickable number button emits source and carries full Nguồn của định mức aria-label', async () => {
+test('clickable number button emits source and carries the amounts in its aria-label', async () => {
   const picked: (string | undefined)[] = []
   const item = q('Phòng Hành chính - Tổng hợp', 1800000, 50000000, 'hcth')
   const page = await mountSfc('ui/UiQuotaList.vue', { quotas: [item], onSource: (x: { code?: string }) => picked.push(x.code) })
   const btn = page.find((p) => p.type === 'button')
   assert.ok(btn, 'expected a clickable number button')
   assert.equal(btn.props.title, '1.800.000 đ / 50.000.000 đ')
-  assert.match(btn.props['aria-label'] as string, /Nguồn của định mức Phòng Hành chính - Tổng hợp:.*1\.800\.000 đ \/ 50\.000\.000 đ.*4%/)
+  assert.match(btn.props['aria-label'] as string, /Phòng Hành chính - Tổng hợp: đã dùng.*1\.800\.000 đ \/ 50\.000\.000 đ.*4%/)
   ;(btn.props.onClick as (e: { target: MountedElement }) => void)({ target: btn })
   await page.settle()
   assert.deepEqual(picked, ['hcth'])

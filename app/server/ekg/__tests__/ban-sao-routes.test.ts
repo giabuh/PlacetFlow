@@ -26,9 +26,10 @@ type HarnessOpts = {
   live?: ReturnType<typeof createLive>
   liveTiming?: Record<string, unknown>
   rpc?: (fn: string, p: RpcParam | undefined) => unknown
+  cases?: (body: Record<string, unknown>) => unknown
 }
 
-async function harness(t: TestContext, { user = BOSS, live = createLive(), liveTiming, rpc }: HarnessOpts = {}) {
+async function harness(t: TestContext, { user = BOSS, live = createLive(), liveTiming, rpc, cases }: HarnessOpts = {}) {
   const state: {
     user: MockUser
     seen: Array<{ token: string; path: string; p: RpcParam | undefined }>
@@ -42,6 +43,7 @@ async function harness(t: TestContext, { user = BOSS, live = createLive(), liveT
     const fn = path.replace('/data/rpc/', '')
     if (opts.raw) return XML[decodeURIComponent(path.split('/process-definitions/')[1].split('/')[0])]
     if (path.startsWith('/workflow/repository/process-definitions?')) return { total: 2, data: [{ id: 'mua-sam:1:1', key: 'mua-sam', name: 'Mua sắm' }, { id: 'cong-tac:1:1', key: 'cong-tac', name: 'Công tác' }] }
+    if (cases && path === '/workflow/query/historic-process-instances') return cases(opts.body as Record<string, unknown>)
     if (fn === 'ekg_state') { await wait(state.stateDelay ?? 0); return { version: 7, syncedAt: '2026-11-07T01:00:00Z' } }
     if (state.rpc) return state.rpc(fn, (opts.body as { p?: RpcParam } | undefined)?.p)
     throw new Error(`Unexpected gateway request: ${path}`)
@@ -57,13 +59,37 @@ async function harness(t: TestContext, { user = BOSS, live = createLive(), liveT
 test('anyone but ban-giam-doc and quan-tri-quy-trinh gets 403 on every route', async (t) => {
   for (const roles of [['nhan-vien'], ['quan-tri-he-thong']]) {
     const { call, state } = await harness(t, { user: { username: 'a', roles, token: 'user' } })
-    for (const url of ['khung', 'tim?q=abc', 'nut?key=Unit:a', 'xuat?dang=jsonld', 'truc-tiep']) {
+    for (const url of ['khung', 'hom-nay', 'tim?q=abc', 'nut?key=Unit:a', 'xuat?dang=jsonld', 'truc-tiep']) {
       const res = await call(`/api/ban-sao/${url}`)
       assert.equal(res.statusCode, 403, url)
       assert.equal(res.json().message, 'Chỉ ban giám đốc và quản trị quy trình được dùng chức năng này')
     }
     assert.deepEqual(state.seen, [])
   }
+})
+
+test('the wall screen: per application what runs and ended today, today\'s counts and events, only of what an administrator manages', async (t) => {
+  const at = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+  const today = (fn: string): unknown => {
+    if (fn.startsWith('/data/hop_den?')) return [{ at: at(2), quy_trinh: 'mua-sam', quyet_dinh: 'duyet', step: 'Trưởng phòng duyệt' }, { at: at(9), quy_trinh: 'cong-tac', quyet_dinh: 'tu-choi', step: 'Duyệt' }]
+    return undefined
+  }
+  const one = async (user: MockUser) => {
+    const { call, state } = await harness(t, { user, rpc: today, cases: (b) => (b.finished === false ? { total: b.processDefinitionKey === 'mua-sam' ? 12 : 3, data: [{ startTime: at(5) }] }
+      : b.finishedAfter ? { data: [{ startTime: at(90), endActivityId: 'end-approved' }, { startTime: at(80), deleteReason: 'rut-lai' }, { startTime: at(70), deleteReason: 'loi' }] }
+        : { data: [{ startTime: at(5) }, { startTime: at(6), deleteReason: 'loi' }] }) })
+    const res = await call('/api/ban-sao/hom-nay')
+    assert.equal(res.statusCode, 200, res.body)
+    assert.match(state.seen.find((s) => s.path.startsWith('/data/hop_den?'))!.path, /select=at,quy_trinh,quyet_dinh,step:noi_dung->>step&/, 'no title and no person')
+    return res.json()
+  }
+  const boss = await one(BOSS)
+  assert.deepEqual(boss.ungDung, [{ key: 'mua-sam', name: 'Mua sắm', dangChay: 12, xong: 1 }, { key: 'cong-tac', name: 'Công tác', dangChay: 3, xong: 1 }])
+  assert.deepEqual(boss.dem, { gui: 2, duyet: 1, tuChoi: 1, boSung: 0 })
+  assert.deepEqual(boss.suKien.map((e: { ungDung: string; buoc: string | null; ketQua: string | null }) => [e.ungDung, e.buoc, e.ketQua]),
+    [['Mua sắm', 'Trưởng phòng duyệt', 'duyet'], ['Mua sắm', null, null], ['Công tác', null, null], ['Công tác', 'Duyệt', 'tu-choi']])
+  const admin = await one({ username: 'qt', roles: ['quan-tri-quy-trinh', 'qt-mua'], token: 'user' })
+  assert.deepEqual([admin.ungDung.map((a: { key: string }) => a.key), admin.dem, admin.suKien.length], [['mua-sam'], { gui: 1, duyet: 1, tuChoi: 0, boSung: 0 }, 2])
 })
 
 test('graph reads use the user token, never the service token', async (t) => {

@@ -57,7 +57,7 @@ test('a budget is flagged only when it runs out more than the margin before year
 test('an asset whose term ends soon goes to the unit that owns its source', () => {
   const [a] = of(bulletinOf({ data: DATA, today: TODAY }), 'warrantySoon')
   assert.deepEqual([a.level, a.units], ['trung-binh', ['doi-xe']])
-  assert.equal(a.text, 'Máy chẩn đoán lỗi động cơ (Đội xe) hết hạn ngày 01/12/2026, còn 25 ngày.')
+  assert.equal(a.text, 'Máy chẩn đoán lỗi động cơ hết hạn ngày 01/12/2026, còn 25 ngày. Nơi quản lý: Đội xe.')
   assert.deepEqual(assetWindow(TODAY), { from: '2026-11-06', until: '2026-12-06' })
 })
 
@@ -99,7 +99,7 @@ test('every item opens the place where it is handled, naming the item to land on
   assert.deepEqual(link('sharedContact'), { route: 'banSao', query: { nut: VENDOR.key } })
   assert.deepEqual(link('dataConflict'), { route: 'lienThong', query: { muc: 'xac-nhan', 'xung-dot': String(of(items, 'dataConflict')[0].key.split(':')[1]) } })
   assert.deepEqual(link('budgetRunOut'), { route: 'overview', query: { 'dinh-muc': 'dieu-hanh' } })
-  assert.deepEqual(link('warrantySoon'), { route: 'lienThong', query: {} })
+  assert.deepEqual(link('warrantySoon'), { route: 'banSao', query: { nut: (of(items, 'warrantySoon')[0].path[0] as { node: string }).node } })
   const [od] = overdueItems([{ createTime: '2026-10-30T00:00:00Z', processDefinitionId: 'mua-sam:3:x', taskDefinitionKey: 'tp', name: 'TP duyệt' }],
     { now: Date.parse('2026-11-07T00:00:00Z'), names: new Map() })
   assert.deepEqual(od.link, { route: 'operations', query: { 'quy-trinh': 'mua-sam', buoc: 'tp' } })
@@ -114,7 +114,7 @@ test('every item carries the facts its card needs', () => {
     assets: [{ key: 'Record:ts:1', label: 'Bản quyền', name: 'Bản quyền thiết kế', department: 'Kho vận', unit: 'kho', expiresAt: '2026-11-28' }],
   } })
   const by = Object.fromEntries(items.map((i) => [i.code, i.facts]))
-  assert.deepEqual(by.sharedContact, { vendor: 'Ánh Dương' })
+  assert.deepEqual(by.sharedContact, { vendor: 'Ánh Dương', via: 'số điện thoại' })
   assert.deepEqual(by.dataConflict, { concept: by.dataConflict.concept, vendor: 'Ánh Dương', days: 2 })
   assert.deepEqual(by.budgetRunOut, { unitName: 'Phòng Marketing', daysLeft: 20, left: 100e6 })
   assert.deepEqual(by.warrantySoon, { name: 'Bản quyền thiết kế', days: 18 })

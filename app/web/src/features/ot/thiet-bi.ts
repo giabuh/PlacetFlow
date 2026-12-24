@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Pure parts of the device page (Thiết bị / Bản sao số): the shape GET /api/thiet-bi answers, how a value, a threshold and
+// Pure parts of the device page (Thiết bị): the shape GET /api/thiet-bi answers, how a value, a threshold and
 // an incident read, which metric opens first, and the sparkline path.
 import { number } from '../../core/format.ts'
 import { t, T } from '../../core/terms.ts'
