@@ -16,7 +16,8 @@ const env: Record<string, string> = Object.fromEntries(readFileSync(process.env.
   .map((l) => l.match(/^([A-Z_]+)=(.*)$/)).filter(Boolean).map((m) => [m![1], m![2].replace(/^"|"$/g, '')]))
 const APP = process.env.PLACETFLOW_URL ?? env.PUBLIC_URL ?? 'http://localhost:9080'
 const KC = process.env.KC_ADMIN_URL ?? 'http://127.0.0.1:8081/auth'
-const CONTAINER = process.env.APP_CONTAINER ?? 'placetflow-app-1'
+const PROJECT = process.env.COMPOSE_PROJECT_NAME ?? env.COMPOSE_PROJECT_NAME ?? 'placetflow'
+const CONTAINER = process.env.APP_CONTAINER ?? `${PROJECT}-app-1`
 const STARTED = new Date().toISOString()
 const KEY = 'zz-thu-dich-vu', MA = 'zz-thu', TABLE = 'zzThuUuTien'
 const ROLES = ['zz-quay', 'zz-phong', 'zz-kiosk']
@@ -138,7 +139,7 @@ const graph = (): Json => ({
   edges: [['f1', 'start', 'rule2'], ['f2', 'rule2', 'tiepDon'], ['f3', 'tiepDon', 'kham'], ['f4', 'kham', 'end-ok']].map(([id, source, target]) => ({ id, source, port: 'out', target, label: '' })),
 })
 
-const psql = (sql: string): string => execFileSync('docker', ['exec', process.env.PG_CONTAINER ?? 'placetflow-postgres-1', 'psql', '-U', 'postgres', '-At', '-c', sql], { encoding: 'utf8' }).trim()
+const psql = (sql: string): string => execFileSync('docker', ['exec', process.env.PG_CONTAINER ?? `${PROJECT}-postgres-1`, 'psql', '-U', 'postgres', '-At', '-c', sql], { encoding: 'utf8' }).trim()
 // --- Clean up (also run first, in case an earlier run died) ---
 async function cleanup(): Promise<Json> {
   const left: Json = {}
@@ -450,7 +451,7 @@ try {
     const p = list.find((x) => x.key === 'tam-ung') ?? list.find((x) => !x.congKhai)
     check('14 an ordinary process is startable', Boolean(p), list.map((x) => x.key))
     const values: Record<string, unknown> = {}
-    for (const fld of p.fields.filter((x: Json) => x.writable !== false)) values[fld.id] = fld.type === 'long' ? 1500000 : fld.type === 'enum' ? fld.enumValues?.[0]?.id : 'Thử ' + fld.id
+    for (const fld of p.fields.filter((x: Json) => x.writable !== false)) values[fld.id] = fld.type === 'long' ? 1500000 : fld.type === 'enum' ? fld.enumValues?.[0]?.id : fld.type === 'date' ? new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10) : 'Thử ' + fld.id
     const made = await api('nv.mkt', '/requests', { method: 'POST', body: { processId: p.id, values } })
     check('14 internal request is created', made.status === 201 || made.status === 200, [made.status, JSON.stringify(made.body).slice(0, 300)])
     const pid = made.body.process_instance_id ?? made.body.processInstanceId

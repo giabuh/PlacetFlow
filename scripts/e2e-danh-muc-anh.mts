@@ -46,7 +46,7 @@ try {
     const page = await context.newPage()
     try {
       await page.goto(`${APP}/`)
-      await page.click('.top__login', { timeout: 30_000 })
+      await page.click('button:has-text("Đăng nhập")', { timeout: 30_000 })
       await page.fill('#username', 'qt.hethong')
       await page.fill('#password', env.DEMO_USER_PASSWORD)
       await page.click('#kc-login')
