@@ -35,7 +35,7 @@ test('samples whose process this installation does not have are told in one line
   const fake: DemoFetch = async (url) => ({ status: 200, ok: true, json: async () => (url.includes('/token') ? { access_token: 't', expires_in: 300 } : url.endsWith('/processes') ? [{ id: 'p:1', key: 'p' }] : {}) })
   const lines: string[] = []
   const scenarios: DemoScenario[] = ['A', 'B'].map((title) => ({ owner: 'a', process: 'x', values: { title }, steps: [], end: 'cho-duyet', needs: 'node-red' }))
-  assert.deepEqual(await seed({ base: 'http://x', password: 'pw', scenarios, log: (l) => lines.push(l), fetch: fake, pollMs: 0 }), { done: 0, skipped: 2 })
+  assert.deepEqual(await seed({ base: 'http://x', password: 'pw', scenarios, log: (l) => lines.push(String(l)), fetch: fake, pollMs: 0 }), { done: 0, skipped: 2 })
   assert.deepEqual(lines.filter((l) => !l.startsWith('Seed')), ['2 đề nghị mẫu cần quy trình của phần Node-RED, không có trong bản này nên không nạp. Đây không phải lỗi.'])
 })
 
