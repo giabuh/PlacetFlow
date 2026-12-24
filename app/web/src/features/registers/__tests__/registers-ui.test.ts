@@ -393,7 +393,7 @@ test('the head of a unit opens a register to everybody in it, lets another group
   const page = await mount('RegisterPage.vue')
   await click(page, 'share')
   assert.equal(page.el('editor'), null, 'editing does not leave the unit, so it is not offered')
-  await choose(page, 'unit', 'Mọi người trong Phòng Kho vận được xem và sửa')
+  await choose(page, 'unit', 'Được xem và sửa')
   await choose(page, 'reader', 'Tổ kho')
   await press(page, 'Lưu')
   assert.match(words(page.need('share-result')), /Đã chia sẻ Kho[\s\S]*Mọi người trong Phòng Kho vận được sửa: 1 người khác\.[\s\S]*Tổ kho được xem: 2 người\./)
@@ -413,7 +413,7 @@ test('sharing with a group that holds nobody else is not told as a success', asy
   try {
     const page = await mount('RegisterPage.vue')
     await click(page, 'share')
-    await choose(page, 'unit', 'Mọi người trong Phòng Kho vận được xem')
+    await choose(page, 'unit', 'Được xem')
     await press(page, 'Lưu')
     assert.match(words(page.need('share-result')), /chưa có ai khác xem được sổ này[\s\S]*hiện chỉ có bạn trong nhóm này/)
   } finally { STAFF.an = 'kv' }

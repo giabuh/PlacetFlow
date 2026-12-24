@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- "Nhắc đến hạn": which group is told when which day comes, at what time. On the page it is one line, only when rows need the owner. -->
 <script setup lang="ts">
-import { computed, inject, onMounted, ref, watch } from 'vue'
+import { computed, inject, nextTick, onMounted, ref, watch } from 'vue'
 import { UNIT, unitTeam, type Sheet, type Team } from '../../../../server/registers/model.ts'
 import type { Rule } from '../../../../server/registers/automation.ts'
 import { dueColumn, dueRows, inspectionList, teamColumn } from '../../../../server/registers/inspection-list.ts'
@@ -139,6 +139,9 @@ const assign = () => perform(async () => {
   toast({ title: `Đã giao ${count} dòng cho ${name(everybody.value)}` })
   everybody.value = ''
   if (current.value?.config) await run()
+  // The choice is gone with the blank rows; what is left to do is to save.
+  await nextTick()
+  document.getElementById('save-reminder')?.focus()
 })
 </script>
 

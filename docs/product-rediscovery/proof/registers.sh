@@ -34,7 +34,10 @@ insert into api.vai_tro(ma) values ('ctsv'), ('phong-a'),('sinh-vien');
 grant select on api.vai_tro to app_service;
 create table api.ns_don_vi(ma_dv text primary key, ten text, nhom_truong text);
 create table api.ns_can_bo(ma_cb text primary key, ho_ten text, don_vi text, chuc_vu text);
-grant select on api.ns_don_vi,api.ns_can_bo to app_service;
+grant select,insert,update on api.ns_don_vi,api.ns_can_bo to app_service;
+insert into api.vai_tro(ma) values ('tp-kho');
+insert into api.ns_don_vi values ('kho','Phòng Kho','tp-kho'),('khac','Phòng khác',null);
+insert into api.ns_can_bo values ('tp-kho','Phúc','kho','Trưởng phòng'),('an','An','kho','Thủ kho');
 SQL
 for _ in 1 2; do
   docker exec -i "$pg" psql -v ON_ERROR_STOP=1 -U postgres <app/sql/028_plugin.sql

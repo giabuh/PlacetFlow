@@ -17,8 +17,9 @@ const deps = {
   },
   verifyPlugin: async header => ({ pluginId: header.slice(7), clientId:'plugin-'+header.slice(7) }),
   bffToken: async () => 'svc',
+  idp: async () => ({ status: 404, body: null }),
   gw: async (_, path, { method = 'GET', body, prefer } = {}) => {
-    if (!/^\/data\/(register_|rpc\/register_|vai_tro)/.test(path)) return []
+    if (!/^\/data\/(register_|rpc\/register_|vai_tro|ns_)/.test(path)) return []
     const res = await fetch(db + path.slice(5), { method, headers: {
       'Content-Type': 'application/json', Prefer: prefer || 'return=representation',
     }, body: JSON.stringify(body) })
@@ -246,6 +247,25 @@ try {
   await call(headless,insert('Mã,Đội phụ trách,Ngày kiểm tra,Ghi chú\nD,sinh-vien,2020-12-01,Không gửi ghi chú'))
   await call(headless,share)
   await call(headless+'/inspection',{version:0,config:{...config,data:false,workflow:false,webhook:null,api:null,plugin:null}})
+  // D67: the head of a unit, somebody in it and a group of another unit.
+  const kho = await call('',{name:'Tồn kho',fields:[{name:'Số lượng',type:'number'}]},'tp-kho')
+  await call(kho.id,insert('Mã,Số lượng\nG1,12'),'tp-kho')
+  await call(kho.id,undefined,'an',404)
+  const open = {action:'share',reader:'phong-a',editor:null,unit:'kho',unit_edit:false}
+  await call(kho.id,{...open,revision:2,editor:'phong-a'},'tp-kho',400)
+  await call(kho.id,{...open,revision:2,unit:'khac'},'tp-kho',400)
+  assert.deepEqual((await call(kho.id,{...open,revision:2},'tp-kho')).sees,[{group:'don-vi:kho',others:1,me:true},{group:'phong-a',others:0,me:false}])
+  const cell = {action:'edit',column:0,id:(await call(kho.id,undefined,'an')).rows[0].id,value:'10'}
+  await call(kho.id,{...cell,revision:3},'an',403)
+  await call(kho.id,{...open,revision:3,unit_edit:true},'tp-kho')
+  await call(kho.id,{...cell,revision:4},'an')
+  await call(kho.id,{...cell,revision:5},'phong-a',403)
+  const [last] = await call(kho.id+'/history',undefined,'tp-kho')
+  assert.deepEqual([last.details.before,last.details.after],[12,10])
+  assert.ok((await fetch(db+'/ns_can_bo?ma_cb=eq.an',{method:'PATCH',headers:{'Content-Type':'application/json'},body:'{"don_vi":"khac"}'})).ok)
+  await call(kho.id,undefined,'an',404)
+  await call(kho.id,{...cell,revision:5},'an',404)
+  console.log('A register for everybody in a unit: read, then edited, never by another unit, and lost at once by whoever left.')
   console.log('Manual, scoped API, webhook, plugin, data and retirement events, role-filtered notices and competing consumers passed.')
   console.log('Register creation, relationship, atomic import, concurrent writes, permissions, protected actions and revocation passed.')
 } finally { await app.close() }
