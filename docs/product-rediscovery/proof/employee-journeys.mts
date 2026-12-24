@@ -142,7 +142,7 @@ try {
     await button('In số').waitFor()
     await shot('ticket')
     await go('tp','van-hanh')
-    await page.locator('#operations-process').waitFor()
+    await page.locator('#tien-do li').first().waitFor()
     await shot('operations')
     await page.locator('#tien-do').getByRole('link', {name:/^Xử lý/}).first().click()
     await page.locator('[id^="quyet-dinh-"]').first().waitFor()
