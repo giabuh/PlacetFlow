@@ -12,7 +12,8 @@ import { packageToGraph } from '../canvas/read.ts'
 import type { CanvasGraph } from '../canvas/types.ts'
 import { availableTemplates } from '../workflow/templates.ts'
 import { ENTERPRISE_SOURCES as SOURCES } from '../../test/support/test-sources.ts'
-import { formatMeanings, parseMeanings, withMeanings } from '../workflow/meanings.ts'
+import { formatMeanings, parseMeanings, withHints, withMeanings } from '../workflow/meanings.ts'
+import { dataObjects, fieldHints, parseXml } from '../workflow/bpmn.ts'
 import { expenseConfig } from '../ekg/expense.ts'
 import { processOf } from '../ekg/sources.ts'
 import { CATEGORIES } from '../../data/doanh-nghiep/seed.mts'
@@ -21,8 +22,9 @@ const dir = new URL('../../processes/doanh-nghiep/', import.meta.url)
 const read = (name: string): string => readFileSync(new URL(name, dir), 'utf8')
 const specFiles = readdirSync(new URL('specs/', dir)).filter((f) => /^[a-z-]+\.json$/.test(f)).sort()
 
-// The knowledge graph's meanings live beside each spec (the frozen spec format has no place for them), as scripts/build-bundled.mts reads them.
-const meantOf = (key: string): Record<string, string> => (existsSync(new URL(`specs/${key}.meanings.json`, dir)) ? JSON.parse(read(`specs/${key}.meanings.json`)) : {})
+// The knowledge graph's meanings and the hints live beside each spec (the frozen spec format has no place for them), as scripts/build-bundled.mts reads them.
+const beside = (key: string, kind: string): Record<string, string> => (existsSync(new URL(`specs/${key}.${kind}.json`, dir)) ? JSON.parse(read(`specs/${key}.${kind}.json`)) : {})
+const meantOf = (key: string) => beside(key, 'meanings')
 const meaningsOf = (spec: ProcessSpec): string => formatMeanings(spec.fields.map((f) => ({ id: f.id, meaning: meantOf(spec.key)[f.id] })))
 const EXPENSE: Record<string, { amount: string; unit: string; category: string | null; vendor: string | null }> = {
   'mua-sam': { amount: 'soTien', unit: 'cb_don_vi', category: 'loaiChi', vendor: 'mstNcc' },
@@ -37,7 +39,7 @@ test('the enterprise bundles three expense processes', () => {
 for (const file of specFiles) {
   const spec = normalizeSpec(JSON.parse(read(`specs/${file}`)))
   const files = packageFiles(spec.key, build(spec, SOURCES))
-    .map((f) => (f.name.endsWith('.bpmn20.xml') ? { ...f, xml: withMeanings(f.xml, meaningsOf(spec)) } : f))
+    .map((f) => (f.name.endsWith('.bpmn20.xml') ? { ...f, xml: withHints(withMeanings(f.xml, meaningsOf(spec)), beside(spec.key, 'hints')) } : f))
   test(`${spec.key}: committed files are what the spec builds (run node scripts/build-bundled.mts app/processes/doanh-nghiep/)`, () => {
     for (const { name, xml } of files) assert.equal(read(name), xml, name)
   })
@@ -65,6 +67,16 @@ for (const file of specFiles) {
     if (cat) assert.ok(cat.values!.every((v) => CATEGORIES.some((c) => c.ma === v.id && c.ten === v.name)))
   })
 }
+
+test('an advance takes the paper an approver asks for, and says what the day of settling is', () => {
+  for (const at of ['', '../../goi/doanh-nghiep/processes/']) {
+    const xml = read(`${at}tam-ung.bpmn20.xml`)
+    assert.equal(xml.match(/<flowable:formProperty id="attachment" name="Giấy tờ kèm theo" type="string"\/>/g)?.length, 2, 'when it is sent and when more is asked for; never required')
+    const hints = fieldHints(dataObjects(parseXml(xml)))
+    assert.match(hints.get(at ? 'note' : 'hanHoanUng') ?? '', /nộp hóa đơn và trả lại tiền thừa/)
+    assert.match(hints.get('attachment') ?? '', /giấy mời/)
+  }
+})
 
 // Drawn on the canvas, not specified: scripts/build-bundled.mts writes its package from processes/doanh-nghiep/canvas/.
 test('the supplier registration template writes an approved supplier into Phòng Mua hàng\'s list, keyed by tax code', async () => {

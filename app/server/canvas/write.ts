@@ -6,7 +6,7 @@ import { esc, litFlow, formXml, dataObjectXml, dmnFile, DEFAULT_LABELS } from '.
 import { DEVICE_KINDS } from '../workflow/bpmn.ts'
 import { HANG_CHO, UU_TIEN_EXPR, canonCongKhai, canonPersonal } from '../workflow/cong-khai.ts'
 import { groupsNamedBy } from './output-values.ts'
-import { formatMeanings, meaningIndex, meaningObjectXml } from '../workflow/meanings.ts'
+import { formatMeanings, hintObjectXml, meaningIndex, meaningObjectXml } from '../workflow/meanings.ts'
 import type {
   ApprovalNode,
   ApprovalTaskNode,
@@ -235,10 +235,7 @@ export function graphToPackage(graph: CanvasGraph, { sources }: { sources: Canva
   // id keep the first hint; add a structure check if a process ever needs both.
   const hints = new Map<string, string>()
   for (const n of g.nodes) if (n.kind === 'start' || n.kind === 'staff') for (const f of n.props.fields) if (f.hint && !hints.has(f.id)) hints.set(f.id, f.hint)
-  if (hints.size) {
-    const text = [...hints].map(([id, hint]) => esc(`${id} = ${hint}`)).join('\n')
-    objects.push(`    <dataObject id="goiYMuc" name="goiYMuc" itemSubjectRef="xsd:string">\n      <extensionElements><flowable:value>\n${text}\n      </flowable:value></extensionElements>\n    </dataObject>`)
-  }
+  if (hints.size) objects.push(hintObjectXml(hints))
   const elements = g.nodes.flatMap((n) => nodeXml(n, tables, edgeOn))
   const flows = flowsOf(g, byId, tables, edgeOn)
   const notes = [
