@@ -12,7 +12,7 @@ import { hangChoOf, UU_TIEN_UU_TIEN, type NhomBuoc } from '../workflow/cong-khai
 import { identityHash } from '../workflow/intake.ts'
 import { keyOf } from '../workflow/system.ts'
 import { chon, thuTu } from './pick.ts'
-import type { Viec } from './snapshot.ts'
+import type { Anh, Viec } from './snapshot.ts'
 import type { DangGoi, HangCho } from '../dich-vu/types.ts'
 
 const enc = encodeURIComponent
@@ -65,6 +65,9 @@ export function hangChoRoutes(app: FastifyInstance, ctx: Ctx): void {
   const buocOf = async (v: Viec): Promise<NhomBuoc | undefined> => hangChoOf(await dichVu.configOf(v.definitionId).catch(() => ({})))[v.buocId]
   // A transfer moves a person to another line of the same step: another step's line would hand its staff a form that is not theirs.
   const dichChuyen = async (v: Viec): Promise<string[]> => { const s = await buocOf(v); return s ? [...new Set(cacHang(s))].filter((g) => !v.nhom.includes(g)).sort() : [] }
+  // Each of the caller's lines offers its next person by its own counter; of those, the one who has waited longest goes.
+  const tiepTheo = (anh: Anh, nhom: string[]): { g: string; v: Viec } | undefined => nhom.map((g) => ({ g, v: chon(anh.cho(g), dem.cua(g)) }))
+    .filter((o): o is { g: string; v: Viec } => o.v !== null).sort((a, b) => a.v.taoLuc.localeCompare(b.v.taoLuc))[0]
   const groupsOf = (viec: Viec[], user: AuthUser): string[] => [...new Set(viec.flatMap((v) => v.nhom))].filter((g) => user.roles.includes(g)).sort()
 
   app.get('/api/hang-cho', async (req): Promise<HangCho> => {
@@ -73,7 +76,9 @@ export function hangChoRoutes(app: FastifyInstance, ctx: Ctx): void {
     // shortcut: an internal process that uses dispatch is known only while it has a task waiting; read every deployed definition when that matters.
     const khaiBao = (await dichVu.list().catch(() => [])).flatMap((d) => nhomKhaiBao(d.config))
     const mine = [...new Set([...khaiBao, ...anh.viec.flatMap((v) => v.nhom)])].filter((g) => req.user.roles.includes(g)).sort()
-    const order = [...new Map(mine.flatMap((g) => thuTu(anh.cho(g), dem.cua(g))).map((v) => [v.taskId, v])).values()]
+    // The first is the one the next call takes: the button names that number.
+    const truoc = tiepTheo(anh, mine)?.v
+    const order = [...new Map([...truoc ? [truoc] : [], ...mine.flatMap((g) => thuTu(anh.cho(g), dem.cua(g)))].map((v) => [v.taskId, v])).values()]
     const dang = anh.viec.find((v) => v.nguoi === req.user.username)
     return {
       nhom: mine.map((g) => ({ ma: g, cho: anh.cho(g).length, uuTien: anh.cho(g).filter(laUuTien).length })),
@@ -90,9 +95,7 @@ export function hangChoRoutes(app: FastifyInstance, ctx: Ctx): void {
       hangCho.bo()
       const anh = await hangCho.lay()
       if (anh.viec.some((v) => v.nguoi === me)) throw coded(409, 'dang-goi', 'Bạn đang gọi một số: hãy hoàn tất, trả về hàng hoặc báo vắng trước khi gọi số tiếp theo')
-      // Each of my lines offers its next person by its own counter; of those, the one who has waited longest goes.
-      const pick = groupsOf(anh.viec, req.user).map((g) => ({ g, v: chon(anh.cho(g), dem.cua(g)) }))
-        .filter((o): o is { g: string; v: Viec } => o.v !== null).sort((a, b) => a.v.taoLuc.localeCompare(b.v.taoLuc))[0]
+      const pick = tiepTheo(anh, groupsOf(anh.viec, req.user))
       if (!pick) return { task: null }
       const claimed = await claim(svc, pick.v.taskId, me).then(() => true, async () => {
         // Flowable lets one of several claims through; the others get an error. A lost answer looks the same, so look.

@@ -2,7 +2,7 @@
 // One mapping from process states to badge tones, so every screen colours the same state the same way.
 
 export { verdictLabel } from '../../../server/requests/verdict.ts'
-export const DOCUMENT_LABEL: Record<string, string> = { 'hop-le': 'Hợp lệ', 'het-han': 'Hết hạn', 'da-thu-hoi': 'Đã thu hồi' }
+export const DOCUMENT_LABEL: Record<string, string> = { 'hop-le': 'Còn hiệu lực', 'het-han': 'Hết hạn', 'da-thu-hoi': 'Đã thu hồi' }
 
 // How much approving would cost the organization (the knowledge graph's impact level, advisory).
 export const IMPACT_LABEL: Record<string, string> = { thap: 'Thấp', 'trung-binh': 'Trung bình', cao: 'Cao', 'nghiem-trong': 'Nghiêm trọng' }

@@ -54,7 +54,7 @@ function withBrowserMocks(fn: (env: MockEnv) => Promise<void> | void) {
   })
 }
 
-test('Documents.vue: "Tải PDF" downloads VB-YYYY-XXXX.pdf and revokes the URL; "Xem PDF" opens a tab and revokes later', async (t) => {
+test('Documents.vue: "Tải về" downloads VB-YYYY-XXXXXXXX.pdf and revokes the URL; "Xem" opens a tab and revokes later', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   await withBrowserMocks(async ({ tabs, made, revoked, opened, links, installDoc }) => {
     const blob = { size: 42, type: 'application/pdf' }
@@ -72,17 +72,18 @@ test('Documents.vue: "Tải PDF" downloads VB-YYYY-XXXX.pdf and revokes the URL;
     } as Parameters<typeof mountSfc>[1]) as Awaited<ReturnType<typeof mountSfc>> & { unmount: () => void }
     installDoc()
 
-    await page.press('Tải PDF')
+    await page.click('them-' + DOC.id)
+    await page.press('Tải về')
     assert.equal(links.length, 1)
     assert.deepEqual(
       [links[0].tag, links[0].download, links[0].href, links[0].appended, links[0].clicked, links[0].removed],
-      ['a', 'VB-2026-5CD1.pdf', 'blob:pdf-1', true, true, true],
+      ['a', 'VB-2026-5CD1A0B2.pdf', 'blob:pdf-1', true, true, true],
     )
     assert.equal(opened.length, 0)
     t.mock.timers.tick(1)
     assert.deepEqual(revoked, ['blob:pdf-1'])
 
-    await page.press('Xem PDF')
+    await page.click('xem-' + DOC.id)
     assert.deepEqual(opened, [['', '_blank']])
     assert.equal(tabs[0].location.href, 'blob:pdf-2')
     assert.deepEqual(revoked, ['blob:pdf-1'])
@@ -129,7 +130,7 @@ test('RequestTrack.vue: recipient page offers both "Tải PDF" (named by documen
 
     await page.press('Tải PDF')
     assert.equal(links.length, 1)
-    assert.equal(links[0].download, 'VB-2026-AB5B.pdf')
+    assert.equal(links[0].download, 'VB-2026-AB5B9900.pdf')
     assert.equal(opened.length, 0)
     t.mock.timers.tick(1)
     assert.deepEqual(revoked, ['blob:pdf-1'])
@@ -147,7 +148,7 @@ type Page = Awaited<ReturnType<typeof mountSfc>> & { unmount: () => void }
 const TIMELINE = { processInstanceId: 'p1', process: 'Quy trình', title: 'Mua giấy in', status: 'Đã duyệt', done: true, running: false, taskId: null, documentId: DOC.id, steps: [], progress: null, events: [], seals: [] }
 // The three screens that open a file they must fetch first: what each needs, and the button that opens it.
 const SCREENS = [
-  { file: 'features/documents/Documents.vue', button: 'Xem PDF', props: {} },
+  { file: 'features/documents/Documents.vue', button: 'XemVB-2026-5CD1A0B2', props: {} },
   { file: 'features/requests/RequestTrack.vue', button: 'Xem văn bản', props: { id: 'p1', leader: false } },
   { file: 'features/requests/TaskDetail.vue', button: 'bao-gia.pdf', props: { task: { ...taskDetail('task-1'), details: [{ id: 'attachment', name: 'Báo giá', value: '0b6f3c1e-2d4a-4b8c-9e1f-3a5b7c9d1e2f/bao-gia.pdf' }] } } },
 ]

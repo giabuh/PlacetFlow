@@ -113,6 +113,9 @@ type OverdueStepAgg = {
   oldest: number
 }
 
+// The item of one step's late reviews. A bare definition id (key lost to Flowable's 64 limit) stays its own group.
+export const overdueKey = (t: Pick<OverdueTaskRow, 'processDefinitionId' | 'taskDefinitionKey'>): string => `overdue:${keyOf(t.processDefinitionId) ?? t.processDefinitionId}:${t.taskDefinitionKey}`
+
 // Review tasks waiting past OVERDUE_HOURS, one item per process step. The caller already scoped the tasks to the viewer.
 export function overdueItems(tasks: OverdueTaskRow[], { now, names }: { now: number; names: Map<string, string> }): BulletinItem[] {
   const steps = new Map<string, OverdueStepAgg>()

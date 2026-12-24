@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: Apache-2.0
+// GET /api/progress: every open request of the processes a person watches, who holds it and where they may read it.
+import { test, type TestContext } from 'node:test'
+import assert from 'node:assert/strict'
+import { engine, KEY, checking, type Person } from '../../workspaces/__tests__/engine.ts'
+import type { ProgressResponse } from '../types.ts'
+
+const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()
+async function setup(t: TestContext) {
+  const { state, get, app } = await engine(t)
+  state.deployed = state.deployed.filter((d) => d.id in state.xml)
+  // The cases of the engine share one task object; each gets its own time here.
+  state.cases = state.cases.filter((c) => !c.end && c.def.startsWith(KEY)).map((c) => ({ ...c, task: { ...c.task!, since: ago({ c1: 100, c4: 6 }[c.id] ?? 5) } }))
+  state.cases.push({ id: 'c5', def: KEY + ':2:b', at: ago(1), vars: { initiator: 'binh', title: 'Loa' } },
+    { id: 'c6', def: KEY + ':2:b', at: ago(30), vars: { initiator: 'an', title: 'Bàn' }, task: { step: 'more', name: 'Bổ sung', groups: [], assignee: 'an', since: ago(20) } })
+  const progress = async (person: Person, query = '', roles?: string[]) => {
+    state.roles = roles
+    return get<ProgressResponse>(person, '/../progress' + query)
+  }
+  return { state, progress, app }
+}
+const ids = (r: { body: ProgressResponse }) => r.body.rows.map((x) => x.id)
+
+test('a manager gets every open request, the longest wait first, with who holds it and an address that opens', async (t) => {
+  const { progress } = await setup(t)
+  const { body } = await progress('quan.ly')
+  assert.deepEqual(body.rows.map((r) => [r.id, r.step, r.waitsFor, r.holders, r.overdue]), [
+    ['c1', 'Kiểm kho', 'group', ['kho'], true], ['c6', 'Bổ sung', 'sender', [], false], ['c4', 'Kiểm kho', 'group', ['kho'], false],
+    ['c2', 'Duyệt cấp', 'group', ['truong-phong'], false], ['c5', null, 'system', [], false]])
+  assert.ok(body.rows.every((r) => r.href === `#/ung-dung/${KEY}/ho-so/${r.id}`))
+  assert.equal(body.rows[0]!.title, 'Máy in tầng 2')
+})
+
+test('the figures count the chosen process; each filter gives what its figure says; a step narrows both', async (t) => {
+  const { progress } = await setup(t)
+  const all = (await progress('quan.ly', '?quyTrinh=' + KEY)).body
+  assert.deepEqual(all.counts, { open: 5, overdue: 1, sender: 1 })
+  const late = await progress('quan.ly', `?quyTrinh=${KEY}&loc=qua-han`), sender = await progress('quan.ly', `?quyTrinh=${KEY}&loc=nguoi-gui`)
+  assert.deepEqual([ids(late), late.body.total, late.body.counts.open, ids(sender)], [['c1'], 1, 5, ['c6']])
+  const step = await progress('quan.ly', `?quyTrinh=${KEY}&buoc=check`)
+  assert.deepEqual([ids(step), step.body.step, step.body.counts.open], [['c1', 'c4'], 'Kiểm kho', 2])
+})
+
+test('pages follow each other without a gap; a page past the end is the last one', async (t) => {
+  const { state, progress } = await setup(t)
+  state.cases = Array.from({ length: 60 }, (_, i) => ({ id: 'n' + i, def: KEY + ':2:b', at: ago(200), vars: { initiator: 'an', title: 'N' + i }, task: { ...checking, since: ago(200 - i) } }))
+  const [one, two, far] = [await progress('quan.ly'), await progress('quan.ly', '?trang=2'), await progress('quan.ly', '?trang=9')]
+  assert.deepEqual([one.body.rows.length, two.body.rows.length, two.body.total], [50, 10, 60])
+  assert.equal(new Set([...ids(one), ...ids(two)]).size, 60)
+  assert.deepEqual([far.body.page, ids(far)], [2, ids(two)])
+})
+
+test('rights: nobody gets a process they do not watch; the leadership sees a row, not an address of a case that is not theirs', async (t) => {
+  const { progress } = await setup(t)
+  assert.deepEqual((await progress('khach')).body.rows, [])
+  assert.equal((await progress('khach', '?quyTrinh=' + KEY)).status, 403)
+  const lead = await progress('khach', '', ['ban-giam-doc'])
+  assert.ok(lead.body.rows.length >= 5)
+  assert.ok(lead.body.rows.every((r) => r.href === null && r.taskId === null))
+  for (const bad of ['?loc=x', '?trang=0', '?trang=a', '?quyTrinh=a&quyTrinh=b']) assert.equal((await progress('quan.ly', bad)).status, 400, bad)
+})
+
+test('a reminder is offered to the leadership only, for a late step of others, with the key the bulletin uses', async (t) => {
+  const { progress, app } = await setup(t)
+  const keys = async (roles: string[]) => (await progress('khach', '?quyTrinh=' + KEY, roles)).body.rows.filter((r) => r.remind).map((r) => [r.id, r.remind])
+  assert.deepEqual(await keys(['ban-giam-doc']), [], 'no chat, no reminder')
+  app.chat = {} as typeof app.chat
+  assert.deepEqual(await keys(['ban-giam-doc']), [['c1', `overdue:${KEY}:check`]])
+  assert.deepEqual(await keys(['quan-tri-quy-trinh', 'quan-ly']), [])
+  assert.deepEqual(await keys(['ban-giam-doc', 'kho']), [], 'a step the reader holds is done, not reminded')
+  const mine = (await progress('khach', '?quyTrinh=' + KEY, ['ban-giam-doc', 'kho'])).body.rows.find((r) => r.id === 'c1')!
+  assert.equal(mine.taskId, 't-c1')
+})
+
+test('a card of the board leads to the same page as the row of the list', async (t) => {
+  const { progress, app } = await setup(t)
+  const { rows } = (await progress('quan.ly')).body
+  const board = (await app.inject({ url: '/api/operations/' + KEY, headers: { authorization: 'Bearer x' } })).json()
+  const cards = board.columns.flatMap((c: { cases: { id: string; href: string }[] }) => c.cases)
+  assert.deepEqual(new Map(cards.map((c: { id: string; href: string }) => [c.id, c.href])), new Map(rows.map((r) => [r.id, r.href])))
+})
+
+test('the list still reads when the addresses do not', async (t) => {
+  const { state, progress } = await setup(t)
+  state.down = (path) => path === '/workflow/query/historic-task-instances'
+  const { status, body } = await progress('quan.ly')
+  assert.deepEqual([status, body.rows.length >= 5, body.rows.every((r) => r.href === null)], [200, true, true])
+})
