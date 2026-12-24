@@ -653,7 +653,7 @@ async function hoiDapFlow(): Promise<void> {
       await sources.waitFor({ timeout: 90_000 })
       check(`hoi-dap ${width}: the answer has text`, /\d/.test(await page.locator('[aria-live=polite]', { hasText: 'Bạn hỏi:' }).innerText()))
       await sources.click()
-      await page.getByRole('button', { name: /^(Đề nghị|Ngân sách|Nhà cung cấp|Đơn vị|Loại chi|Quy trình|Tổng hợp): / }).first().click()
+      await page.getByRole('button', { name: /^(Đề nghị|Ngân sách|Nhà cung cấp|Đơn vị|Loại chi|Quy trình|Tổng hợp):? / }).first().click()
       // On a phone the assistant is a dialog itself: wait for the facts, not for a dialog.
       check(`hoi-dap ${width}: the dialog shows facts`, await page.getByRole('dialog').locator('dt').first().waitFor({ timeout: 30_000 }).then(() => true, () => false))
       check(`hoi-dap ${width}: no sideways scroll`, !(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)))

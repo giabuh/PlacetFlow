@@ -214,14 +214,14 @@ defineExpose({ focus, fresh, toQuestion, started: computed(() => tin.value.lengt
               <KiemTraChi v-else :goi-y="checkOf(m.answer)!" />
             </template>
             <div v-if="toPages(m.answer).length" class="flex flex-wrap gap-2">
-              <UiButton v-for="c in toPages(m.answer)" :key="c.key" size="sm" :href="c.href" class="max-w-full" @click="covers && emit('hide')"><span class="truncate">{{ c.kindLabel }}: {{ c.label }}</span></UiButton>
+              <UiButton v-for="c in toPages(m.answer)" :key="c.key" size="sm" :href="c.href" class="max-w-full" @click="covers && emit('hide')"><span class="truncate">{{ nodeName(c.kindLabel, c.label) }}</span></UiButton>
             </div>
             <UiDisclosure v-if="sources(m.answer).length">
               <template #summary><span class="text-small">Nguồn ({{ sources(m.answer).length }})</span></template>
               <ul class="flex flex-col" aria-label="Nguồn">
                 <li v-for="c in sources(m.answer)" :key="c.key" class="flex items-center gap-1">
                   <div class="min-w-0 flex-1 py-1">
-                    <UiButton v-if="c.href" variant="quiet" size="sm" :href="c.href">{{ c.kindLabel }}: {{ c.label }}</UiButton>
+                    <UiButton v-if="c.href" variant="quiet" size="sm" :href="c.href">{{ nodeName(c.kindLabel, c.label) }}</UiButton>
                     <UiButton v-else-if="c.open" variant="quiet" size="sm" :disabled="nut?.busy" @click="nut?.open(c.key)">{{ nodeName(c.kindLabel, c.label) }}</UiButton>
                     <p v-else class="text-small wrap-anywhere">{{ nodeName(c.kindLabel, c.label) }}</p>
                     <p v-if="c.line" class="text-small text-fog wrap-anywhere">{{ c.line }}</p>
