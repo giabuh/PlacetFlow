@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: Apache-2.0
+// Theo dõi tiến độ as a person uses it: the list, its filters, a reminder, and what it says when there is nothing or no answer.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { ref } from 'vue'
+import { mountSfc } from '../../../../dev/mount-sfc.mts'
+import type { ProgressResponse, ProgressRow } from '../../../../../server/insights/types.ts'
+import { NAVIGATE, RELOAD, ROUTE, RUN } from '../../../core/run.ts'
+import { apiError } from '../../../core/api-error.ts'
+import type { RouteQuery } from '../../../core/router.ts'
+
+const row = (id: string, over: Partial<ProgressRow> = {}): ProgressRow => ({ id, processKey: 'to-trinh', process: 'Duyệt tờ trình', title: 'Hồ sơ ' + id, initiator: 'nv1', initiatorName: 'Đỗ Minh Hải', step: 'Trưởng phòng duyệt', waitsFor: 'group', holders: ['tp'],
+  startTime: null, since: new Date(Date.now() - 80 * 3_600_000).toISOString(), hours: 80, overdue: true, taskId: null, href: null, remind: null, ...over })
+const answer = (rows: ProgressRow[], over: Partial<ProgressResponse> = {}): ProgressResponse => ({ processes: [{ key: 'to-trinh', name: 'Duyệt tờ trình' }, { key: 'giay', name: 'Xin giấy' }], counts: { open: 14, overdue: 2, sender: 1 }, step: null, rows, total: rows.length, page: 1, size: 50, limited: false, ...over })
+const KEY = 'overdue:to-trinh:tpReview'
+
+async function open(reply: (path: string, body?: unknown) => unknown, query: RouteQuery = {}) {
+  const route = ref({ name: 'operations', params: {}, query }), asked: string[] = []
+  const page = await mountSfc('features/insights/Operations.vue', { roles: [{ ma: 'tp', ten: 'Trưởng phòng Kho' }],
+    provide: { [RUN]: (_: string, fn: () => unknown) => fn(), [RELOAD]: ref(0), [ROUTE]: route, [NAVIGATE]: (name: string, _: unknown, q: RouteQuery = {}) => { route.value = { name, params: {}, query: q } } },
+    callApi: async (path: string, options?: { body?: unknown }) => { asked.push(path); const r = reply(path, options?.body); if (r instanceof Error) throw r; return r } })
+  await page.settle()
+  return { page, route, asked }
+}
+
+test('one list over all processes: what, whose, where, with whom, how long; a case that may not be read is no link', async () => {
+  const { page, asked } = await open(() => answer([row('1', { taskId: 't1' }), row('2', { href: '#/ung-dung/to-trinh/ho-so/2' }), row('3')]))
+  assert.deepEqual(asked, ['/progress'])
+  assert.match(page.text, /Duyệt tờ trình · Đỗ Minh Hải gửi/)
+  assert.match(page.text, /Đang ở bước “Trưởng phòng duyệt” · Trưởng phòng Kho đang giữ/)
+  assert.match(page.text, /Quá hạn · Chờ 3 ngày/)
+  assert.ok(page.find((p) => p.href === '#/viec/t1?tu=operations'))
+  assert.ok(page.find((p) => p.href === '#/ung-dung/to-trinh/ho-so/2?ve=operations'))
+  assert.equal(page.el('tien-do-3')!.children.length > 0 && page.find((p) => String(p.href).includes('ho-so/3')), null)
+  assert.equal(page.el('xem-cot'), null, 'columns are of one process')
+})
+
+test('the figures are the filters: pressing one asks for that list and puts it in the address', async () => {
+  const { page, route, asked } = await open(() => answer([row('1')]))
+  assert.equal(page.need('loc-qua-han').props['aria-pressed'], false)
+  await page.click('loc-qua-han')
+  assert.deepEqual(route.value.query, { loc: 'qua-han' })
+  assert.equal(asked.at(-1), '/progress?loc=qua-han')
+  assert.equal(page.need('loc-qua-han').props['aria-pressed'], true)
+})
+
+test('a link from the bulletin narrows the list to the step, by its name, and lets go of it', async () => {
+  const { page, route, asked } = await open(() => answer([row('1')], { step: 'Trưởng phòng duyệt' }), { 'quy-trinh': 'to-trinh', buoc: 'tpReview' })
+  assert.deepEqual(asked, ['/progress?quyTrinh=to-trinh&buoc=tpReview'])
+  assert.match(page.text, /Bước: Trưởng phòng duyệt/)
+  await page.click('bo-buoc')
+  assert.deepEqual(route.value.query, { 'quy-trinh': 'to-trinh' })
+  await page.click('xem-cot')
+  assert.deepEqual(route.value.query, { 'quy-trinh': 'to-trinh', xem: 'cot' })
+})
+
+test('Nhắc names who gets the message before it is sent, then the row says what was done and the step is not reminded twice', async () => {
+  const sent: unknown[] = []
+  const { page } = await open((path, body) => {
+    if (path.startsWith('/ban-tin/nhac?')) { assert.equal(path, '/ban-tin/nhac?key=' + encodeURIComponent(KEY)); return { nguoiNhan: [{ username: 'a', ten: 'Trần Văn Bình', soHoSo: 2 }], daNhac: [] } }
+    if (path === '/ban-tin/nhac') { sent.push(body); return { daGui: 1, trangThai: 'da-xep-hang', soHoSo: 2, daNhacTruocDo: 0, nguoiNhan: [], daNhac: [], thongBao: 'Đang gửi lời nhắc 2 hồ sơ quá hạn cho Trần Văn Bình qua Chat.' } }
+    return answer([row('1', { remind: KEY }), row('2', { remind: KEY })])
+  })
+  await page.click('nhac-1')
+  await page.settle()
+  assert.match(page.text, /mọi hồ sơ quá hạn ở bước “Trưởng phòng duyệt”/)
+  assert.match(page.text, /Trần Văn Bình/)
+  assert.deepEqual(sent, [])
+  await page.press('Gửi lời nhắc')
+  await page.settle()
+  assert.deepEqual(sent, [{ key: KEY }])
+  assert.match(page.text, /Đang gửi lời nhắc 2 hồ sơ/)
+  assert.equal(page.focused, 'da-nhac-1')
+  assert.deepEqual([page.el('nhac-1'), page.el('nhac-2')], [null, null])
+  assert.match(page.text, /Đã nhắc/)
+})
+
+test('nobody to remind, or a reminder that fails, is said in the dialog and nothing is sent', async () => {
+  const none = await open((path) => path.startsWith('/ban-tin') ? { nguoiNhan: [], daNhac: [] } : answer([row('1', { remind: KEY })]))
+  await none.page.click('nhac-1')
+  await none.page.settle()
+  assert.match(none.page.text, /Không có ai khác để nhắc/)
+  assert.ok(none.page.find((p) => 'data-confirm' in p)!.props.disabled)
+  const down = await open((path) => path.startsWith('/ban-tin') ? apiError(404, { message: 'Mục này không còn trong bản tin của bạn' }) : answer([row('1', { remind: KEY })]))
+  await down.page.click('nhac-1')
+  await down.page.settle()
+  assert.match(down.page.text, /không còn trong bản tin/)
+})
+
+test('nothing watched, nothing found and no answer are three different things', async () => {
+  assert.match((await open(() => answer([], { processes: [] }))).page.text, /Bạn chưa theo dõi quy trình nào/)
+  assert.match((await open(() => answer([]), { loc: 'qua-han' })).page.text, /Không có hồ sơ nào quá hạn/)
+  let up = false
+  const { page } = await open(() => up ? answer([row('1')]) : apiError(502, { message: 'Nền tảng từ chối yêu cầu' }))
+  assert.match(page.text, /Chưa tải được tiến độ: Nền tảng từ chối yêu cầu/)
+  assert.doesNotMatch(page.text, /chưa theo dõi|Không có hồ sơ/)
+  up = true
+  await page.press('Thử lại')
+  assert.match(page.text, /Hồ sơ 1/)
+})

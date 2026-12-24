@@ -105,11 +105,13 @@ export type DocumentListRow = {
   status: string
   replaced_by?: string | null
   issued_at?: string
+  revoked_by?: string | null // the account; the list adds the name of a member of staff
   [key: string]: unknown
 }
 
 export type DocumentListItem = DocumentListRow & {
   doc_type_label: string
+  revoked_by_name?: string | null
   can_revoke: boolean
   can_reissue: boolean
 }

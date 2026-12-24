@@ -11,6 +11,7 @@ import { T } from '../org/terms.ts'
 import { stampRevoked } from './documents.ts'
 import { parseAnchor } from './anchors.ts'
 import { UUID, labelOf } from './labels.ts'
+import { staffNames } from '../requests/people.ts'
 import type { Reader } from './issuing.ts'
 
 export function documentRoutes(app: FastifyInstance, ctx: Ctx): void {
@@ -19,10 +20,10 @@ const { gw, bffToken, getFile, w, W, docLabels } = ctx
 app.get('/api/documents', async (req): Promise<DocumentsListResponse> => {
   const svc = await bffToken()
   const rows = await gw(req.user.token, '/data/document_list?order=issued_at.desc') as DocumentListRow[]
-  const labels = await docLabels(svc, rows.map((r) => r.process_key))
+  const [labels, names] = await Promise.all([docLabels(svc, rows.map((r) => r.process_key)), staffNames(gw, svc, rows.map((r) => r.revoked_by))])
   return rows.map((r) => {
     const issuer = req.user.roles.includes(r.issuer_group)
-    return { ...r, doc_type_label: labelOf(labels, r), can_revoke: r.status !== 'da-thu-hoi' && issuer,
+    return { ...r, doc_type_label: labelOf(labels, r), ...(r.revoked_by && { revoked_by_name: names.get(r.revoked_by) ?? null }), can_revoke: r.status !== 'da-thu-hoi' && issuer,
       can_reissue: r.status === 'da-thu-hoi' && !r.replaced_by && issuer }
   })
 })

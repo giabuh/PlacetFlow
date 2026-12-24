@@ -51,6 +51,7 @@ const user = F.USERS[who]
 // ?dv=cho | ?dv=goi: the public service and the counter's line (fixtures.ts hangCho). Without it they do not exist.
 let dv = params.get('dv')
 let dangGoi: Partial<DangGoi> = {}
+let daGoi = 0
 const workspaces = workspacesMock(params, user)
 const figures = figuresMock(workspaces)
 const list = <T>(rows: T[]): T[] => (empty ? [] : rows)
@@ -304,11 +305,11 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
   }
   if (route === '/quy-che' || route.startsWith('/quy-che/')) return quyCheRoute(route, method, body as Record<string, unknown>, query)
   if (get && route === '/requests') return [...list(workspaces.requests()), ...state.requests]
-  if (get && route === '/hang-cho') return F.hangCho(dv, dangGoi)
-  if (dv && route === '/hang-cho/goi') { dv = 'goi'; dangGoi = {}; return { task: F.hangCho(dv).dangGoi } }
+  if (get && route === '/hang-cho') return F.hangCho(dv, dangGoi, daGoi)
+  if (dv && route === '/hang-cho/goi') { dv = 'goi'; dangGoi = {}; const { dangGoi: task } = F.hangCho(dv, {}, daGoi); if (!task) dv = 'cho'; return { task } }
   if (dv && route.startsWith('/hang-cho/')) {
     const viec = route.split('/')[3]
-    if (viec === 'goi-lai') { dangGoi = { ...dangGoi, goiLai: (dangGoi.goiLai ?? 0) + 1 }; return { task: F.hangCho(dv, dangGoi).dangGoi } }
+    if (viec === 'goi-lai') { dangGoi = { ...dangGoi, goiLai: (dangGoi.goiLai ?? 0) + 1 }; return { task: F.hangCho(dv, dangGoi, daGoi).dangGoi } }
     if (viec === 'uu-tien') { dangGoi = { ...dangGoi, uuTien: true }; return { ok: true } }
     if (viec === 'doi-chieu') {
       const khop = (body as { so?: string } | undefined)?.so === '079075001234'
@@ -316,11 +317,13 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
       return { khop }
     }
     dv = 'cho' // vang, tra-ve, chuyen: the number leaves this counter
+    if (viec !== 'tra-ve') daGoi++
     return { ok: true }
   }
-  if (dv && route === '/tasks/t-goi') {
-    if (get) return F.viecGoi()
+  if (dv && route.startsWith('/tasks/t-goi')) {
+    if (get) return F.viecGoi(route.split('/')[2])
     dv = 'cho'
+    daGoi++
     return { ok: true }
   }
   if (dv && get && route === `/dich-vu/${F.DICH_VU_MA}`) return F.dichVuChiTiet()
@@ -342,6 +345,10 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     if (own) return own
     if (!F.operations(who).some((p) => p.key === key)) throw apiError(403, { message: F.NOT_WATCHING })
     return F.operationsBoard(key, empty)
+  }
+  if (get && route === '/progress') {
+    const boards = [...(params.has('ungdung') ? [] : F.operations(who)), ...figures.operations()].map((p) => figures.board(p.key) ?? F.operationsBoard(p.key, empty))
+    return F.progress(empty ? [] : boards, new URLSearchParams(query), { waiting: state.tasks, remindable: F.banTin(who).items.filter((i) => i.code === 'overdue').map((i) => i.key) })
   }
   if (get && route === '/documents') return state.documents
   if (get && route === '/documents/quyen') return { capPhat: state.documents.some((d) => user.realm_access.roles.includes(d.issuer_group)) }
@@ -449,7 +456,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     const doc = state.documents.find((d) => d.id === route.split('/')[2])!, letter = doc.process_key === 'xac-nhan-sinh-vien'
     if (get) return { fields: letter ? [{ id: 'title', name: 'Mục đích cụ thể', type: 'string', required: true, value: 'Vay vốn học kỳ 1' }] : [],
       note: `Không sửa được ở đây: ${letter ? 'Loại giấy, Ghi chú cho phòng CTSV' : 'Nội dung, Số tiền (đồng)'}, vì đây là nội dung đã được duyệt. Muốn đổi, hãy gửi đề nghị mới để được duyệt lại.` }
-    const made = { ...doc, id: crypto.randomUUID(), status: 'hop-le', can_revoke: true, can_reissue: false, issued_at: new Date().toISOString(), replaces: doc.id, reissue_note: (body as { ghiChu: string }).ghiChu, revoked_at: undefined, revoke_reason: undefined, revoked_by: undefined }
+    const made = { ...doc, id: crypto.randomUUID(), status: 'hop-le', can_revoke: true, can_reissue: false, issued_at: new Date().toISOString(), replaces: doc.id, reissue_note: (body as { ghiChu: string }).ghiChu, revoked_at: null, revoke_reason: null, revoked_by: null, revoked_by_name: undefined }
     Object.assign(doc, { can_reissue: false, replaced_by: made.id })
     state.documents.unshift(made)
     return { id: made.id }
@@ -457,7 +464,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
   if (/^\/documents\/[\w-]+\/revoke$/.test(route)) {
     const doc = state.documents.find((d) => d.id === route.split('/')[2])!
     Object.assign(doc, { status: 'da-thu-hoi', can_revoke: false, can_reissue: true, revoked_at: new Date().toISOString(),
-      revoke_reason: `${(body as { loai: string; ghiChu: string }).loai}: ${(body as { loai: string; ghiChu: string }).ghiChu}`, revoked_by: user.preferred_username })
+      revoke_reason: `${(body as { loai: string; ghiChu: string }).loai}: ${(body as { loai: string; ghiChu: string }).ghiChu}`, revoked_by: user.preferred_username, revoked_by_name: user.name })
     return { ok: true }
   }
   if (route === '/admin/processes/preview') {
@@ -592,13 +599,14 @@ function baiHocRoute(route: string, method: string, query: string, body: Record<
   }
   if (method === 'GET') {
     const key = new URLSearchParams(query).get('quyTrinh')
+    if (route === '/bai-hoc/ho-so') return F.baiHocHoSo(view(key).items.find((l) => l.ma === new URLSearchParams(query).get('ma'))?.requests ?? 0)
     if (key && !F.BAI_HOC_PROCESSES.some((p) => p.key === key)) throw apiError(404, { message: 'Không tìm thấy quy trình này' })
     return empty ? { processes: [], quyTrinh: null, quanTri: false, fields: null, reasonsTable: false, items: [] } : view(key)
   }
   const item = view(body?.quyTrinh as string | undefined).items.find((l) => l.ma === body?.ma)
   if (!F.BAI_HOC_PROCESSES.some((p) => p.key === body?.quyTrinh) || !item) throw apiError(404, { message: 'Không tìm thấy bài học này' })
-  // K5: the assistant's change; the attachment made required, since every sample start form has one or may add one.
-  if (route === '/bai-hoc/de-xuat') return { deXuat: { loai: 'sua_muc', muc: 'attachment', ten: 'Tệp đính kèm', batBuoc: true,
+  // K5: the assistant's change; the attachment made required, or added to the form that has none.
+  if (route === '/bai-hoc/de-xuat') return { deXuat: { ...(F.BAI_HOC_FIELDS[body!.quyTrinh as string] ? { loai: 'muc_moi', kieu: 'file' } : { loai: 'sua_muc', muc: 'attachment' }), ten: 'Tệp đính kèm', batBuoc: true,
     goiY: 'Kèm báo giá của ít nhất hai nhà cung cấp', lyDo: `${item.requests} đề nghị trong 12 tháng bị trả lại vì "${item.text}". Bắt buộc kèm báo giá ngay từ lúc gửi thì người duyệt không phải trả lại.`, boi: 'ai' },
     version: state.versions[body!.quyTrinh as string] ?? 1 }
   const mine = (state.baiHoc[body!.quyTrinh as string] ??= {})

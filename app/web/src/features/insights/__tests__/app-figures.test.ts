@@ -6,7 +6,6 @@ import { ref } from 'vue'
 import { mountSfc } from '../../../../dev/mount-sfc.mts'
 import { overview } from '../../../../dev/fixtures.ts'
 import { NAVIGATE, RELOAD, ROUTE, RUN } from '../../../core/run.ts'
-import { apiError } from '../../../core/api-error.ts'
 
 const APPS = [{ key: 'nhap-kho', name: 'Nhập kho', subject: 'Phiếu nhập', manage: true }, { key: 'cap-phat', name: 'Cấp phát', subject: 'Phiếu cấp', manage: false }]
 const provide = (query = {}) => ({ [RUN]: (_: string, fn: () => unknown) => fn(), [RELOAD]: ref(0), [NAVIGATE]: () => {}, [ROUTE]: ref({ name: 'operations', params: {}, query }) })
@@ -14,8 +13,8 @@ const provide = (query = {}) => ({ [RUN]: (_: string, fn: () => unknown) => fn()
 const BOARD = { key: 'nhap-kho', name: 'Nhập kho', limited: false, open: 2, overdue: 0, overdueHours: 72, columns: [
   { id: 'kiem', name: 'Kiểm hàng', kind: 'review', cases: [{ id: 'c1', title: 'Lô 1', hours: 2, overdue: false }, { id: 'c2', title: 'Lô 2', hours: 2, overdue: false }] },
   { id: 'duyet', name: 'Duyệt nhập', kind: 'review', cases: [] }, { id: 'auto', name: 'Hệ thống đang xử lý', kind: 'system', cases: [] }] }
-const operations = (key: string, list: unknown = APPS.map(({ key, name }) => ({ key, name }))) => mountSfc('features/insights/Operations.vue', { apps: APPS, provide: provide({ 'quy-trinh': key }),
-  callApi: async (path: string) => { if (path !== '/operations') return { ...BOARD, key }; if (list instanceof Error) throw list; return list } })
+const operations = (key: string) => mountSfc('features/insights/Operations.vue', { apps: APPS, provide: provide({ 'quy-trinh': key, xem: 'cot' }),
+  callApi: async (path: string) => path.startsWith('/operations/') ? { ...BOARD, key } : { processes: APPS.map(({ key, name }) => ({ key, name })), counts: { open: 2, overdue: 0, sender: 0 }, step: null, rows: [], total: 0, page: 1, size: 50, limited: false } })
 
 test('a step of the board opens the cases standing on it; an empty step and an application one does not manage stay plain', async () => {
   const page = await operations('nhap-kho')
@@ -27,13 +26,6 @@ test('a step of the board opens the cases standing on it; an empty step and an a
   assert.equal(other.el('so-buoc-kiem'), null)
   assert.equal(other.el('so-dang-mo'), null)
   assert.match(other.text, /2 phiếu cấp đang mở/)
-})
-
-test('someone who follows no application is told what the board is for; a failure stays an error', async () => {
-  for (const none of [[], apiError(403, { message: 'Không có quyền' })]) assert.match((await operations('', none)).text, /Bạn chưa theo dõi ứng dụng nào/)
-  const down = await operations('', apiError(502, { message: 'Nền tảng từ chối yêu cầu' }))
-  assert.doesNotMatch(down.text, /chưa theo dõi/)
-  assert.match(down.text, /Nền tảng từ chối yêu cầu/)
 })
 
 test('the overview opens the running cases of an application in its list, and shows the list beside the page where the application would show fewer', async () => {
