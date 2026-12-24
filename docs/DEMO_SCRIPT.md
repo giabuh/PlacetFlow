@@ -179,7 +179,7 @@ Dùng cùng bản cài doanh nghiệp mới; muốn tìm theo nghĩa thì bật 
 
 Khi được hỏi "tên nhà cung cấp Kho gõ tay thì sao" hoặc "dữ liệu các phòng lệch nhau thì ai sửa". Dùng cùng bản cài doanh nghiệp mới như kịch bản trên. Tài sản TS-003 hết hạn 24 ngày sau ngày cài dữ liệu mẫu; trên bản cài cũ hơn thế, điểm "đang giữ tài sản" không còn hiện (đặt lại bằng `./scripts/reset-demo.sh`).
 
-1. **Nối nguồn.** `qt.hethong` mở **Dữ liệu của phòng › Cấu hình**, bấm **Dùng thêm một nguồn**, chọn "Tài sản · Kho vận", bấm **Điền giúp bằng AI** (không có AI thì **Điền giúp theo tên cột**). AI chỉ thấy tên cột và dạng dữ liệu, không thấy giá trị. Kiểm tra đơn vị giữ dữ liệu là Kho vận, bấm **Gửi xác nhận**.
+1. **Nối nguồn.** `qt.hethong` mở **Dữ liệu của phòng › Cấu hình dữ liệu**, bấm **Dùng thêm một nguồn**, chọn "Tài sản · Kho vận", bấm **Điền giúp bằng AI** (không có AI thì **Điền giúp theo tên cột**). AI chỉ thấy tên cột và dạng dữ liệu, không thấy giá trị. Kiểm tra đơn vị giữ dữ liệu là Kho vận, bấm **Gửi xác nhận**.
 2. **Trưởng Kho xác nhận.** `tp.kho` mở việc xác nhận nguồn trong **Việc cần làm**, đọc nghĩa của từng cột rồi đồng ý.
 3. **Nối tên gõ tay.** Đồng bộ sau đó chạy tự động; muốn nhanh thì `qt.hethong` gọi `POST /api/admin/ekg/sync`. `tp.kho` có ba việc xác nhận nhà cung cấp: "An Phat" và "Thiet bi An Phat" là Thiết bị An Phát, "Phan mem Van Khe" là Phần mềm Vân Khê. Mở việc của Vân Khê, đọc lý do gợi ý, chọn ứng viên rồi đồng ý.
 4. **Điểm mới khi duyệt.** Đồng bộ lại, rồi làm bước 2 và 3 của kịch bản "đồ thị tri thức". **Cần xem trước khi quyết định** có thêm dòng cho biết Kho vận đang giữ tài sản "Bản quyền phần mềm thiết kế (12 tháng)" của nhà cung cấp này và sắp hết hạn, nên nhiều khả năng đây là gia hạn.

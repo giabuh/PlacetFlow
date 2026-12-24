@@ -114,7 +114,7 @@ const withCount = (id: PageKey, n: number | undefined): NavItem => item(id, (n a
 export const hubs = (): Record<HubId, HubConfig> => ({
   admin: { title: pages().admin.title, tabs: [['admin', T('quyTrinh')], ['quyChe', 'Quy chế']] },
   operations: { title: pages().operations.title, tabs: [['operations', 'Tiến độ'], ['insights', pages().insights.title]] },
-  banSao: { title: pages().banSao.title, tabs: [['lienThong', pages().lienThong.title], ['banSao', 'Tra cứu tổ chức'], ['thietBi', pages().thietBi.title], ['cauHinhDuLieu', 'Cấu hình']] },
+  banSao: { title: pages().banSao.title, tabs: [['lienThong', pages().lienThong.title], ['banSao', 'Tra cứu tổ chức'], ['thietBi', pages().thietBi.title], ['cauHinhDuLieu', pages().cauHinhDuLieu.title]] },
 })
 const hubOfRoute = (name: string): HubId | undefined => Object.entries(hubs()).find(([, h]) => h.tabs.some(([id]) => id === name))?.[0] as HubId | undefined
 
