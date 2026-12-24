@@ -150,7 +150,7 @@ test('leaving in the middle of an import loses nothing: the register says so and
 test('a register is made out of a pasted table: the types are guessed, the code is found, the rows go in', async () => {
   const { memory, mount, went } = serve()
   const page = await mount('RegisterNew.vue')
-  await type(page, 'paste', 'STT\tSố hiệu\tTên\tNgày mua\tGiá\tĐiện thoại\tNhóm\n1\tM1\tMáy in\t5/1/2025\t1.200.000\t0901234567\tTổ kho\n2\tM2\tMáy chiếu\t\t2.000\t0907654321\tCán bộ Công tác sinh viên')
+  await type(page, 'paste', 'STT\tSố hiệu\tTên\tNgày mua\tGiá\tĐiện thoại\tNhóm\n1\tM1\tMáy in\t05/01/2025\t1.200.000\t0901234567\tTổ kho\n2\tM2\tMáy chiếu\t\t2.000\t0907654321\tCán bộ Công tác sinh viên')
   await click(page, 'paste-next')
   await press(page, 'Tạo sổ với 2 dòng')
   assert.match(page.text, /Đặt tên cho sổ/)

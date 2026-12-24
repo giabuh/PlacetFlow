@@ -13,11 +13,13 @@ export const PASTED_TYPES = ['text', 'number', 'date', 'team'] as const
 const valuesOf = (pasted: Pasted, at: number) => pasted.rows.map((r) => r.cells[at] ?? '').filter(Boolean)
 const most = (n: number, of: number) => n * 3 >= of * 2
 function guessType(values: string[], teams: Team[]): NewColumn['type'] {
-  // A telephone number or a code that begins with 0 would lose it as a number.
-  if (!values.length || values.some((v) => /^0\d/.test(v))) return 'text'
+  if (!values.length) return 'text'
   const fits = (type: NewColumn['type']) => values.filter((v) => { try { return cell({ name: '', type, required: true }, v, teams) !== '' } catch { return false } }).length
   // A date or an amount written wrong here and there: the person is shown those cells instead of getting a column of text.
-  return (['date', 'number'] as const).find((type) => most(fits(type), values.length)) ?? (fits('team') === values.length ? 'team' : 'text')
+  if (most(fits('date'), values.length)) return 'date'
+  // A telephone number or a code that begins with 0 would lose it as a number.
+  if (!values.some((v) => /^0\d/.test(v)) && most(fits('number'), values.length)) return 'number'
+  return fits('team') === values.length ? 'team' : 'text'
 }
 export function guess(pasted: Pasted, teams: Team[]): NonNullable<Kept['create']> {
   const used = new Set(['mã', 'mã liên kết', ''])
