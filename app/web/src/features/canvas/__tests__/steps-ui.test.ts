@@ -88,6 +88,17 @@ test('a step added inside a case is named with that case where the sender’s wa
   assert.match(page.text, /Gửi xong, đề nghị đi qua.*Chưa chọn ai điền thông tin\.\s*Chỉ khi Số ngày nghỉ lớn hơn 3/s)
 })
 
+test('where a way leads can be a step that does not exist yet', async () => {
+  const { page, at } = await build(withFields(), {})
+  await page.click('step-edit-approval1')
+  await pick(page, 'i-way-duyet', 'Thêm bước mới…')
+  assert.equal(to(at.g, 'approval1', 'duyet'), 'end-approved', 'nothing is moved before a step is chosen')
+  ;(page.find((p) => p['data-add'] === 'staff')!.props.onClick as () => void)()
+  await page.settle()
+  const made = at.g.nodes.find((n) => n.kind === 'staff')!.id
+  assert.deepEqual([to(at.g, 'approval1', 'duyet'), to(at.g, made, 'out'), at.opened], [made, 'end-approved', made])
+})
+
 test('sending back for a correction is one press: the step of the sender is made with their fields and comes back', async () => {
   const { page, at } = await build(withFields())
   await page.click('step-return-approval1')
