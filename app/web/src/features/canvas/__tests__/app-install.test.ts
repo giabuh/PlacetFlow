@@ -75,10 +75,10 @@ test('an existing register is compared column by column', () => {
   assert.match(compare({ fields: undefined }).blocks[0], /Chưa đọc được/)
   const swapped = compare({ fields: [...registers[0].fields].reverse() })
   assert.ok(swapped.blocks.length)
-  assert.equal(swapped.differs[0], 'Cột 1 là “Đơn giá” (Số), gói cần “Tên vật tư” (Văn bản).')
+  assert.equal(swapped.differs[0], 'Cột 1 là “Đơn giá” (Số), gói cần “Tên vật tư” (Chữ).')
   assert.match(compare({ fields: registers[0].fields.slice(0, 1) }).differs[0], /Thiếu cột 2/)
   // Another name for a column of the same type does not stop the application, but the person is told.
-  assert.deepEqual(compare({ fields: [{ ...registers[0].fields[0], name: 'Hàng' }, registers[0].fields[1]] }), { blocks: [], differs: ['Cột 1 là “Hàng” (Văn bản), gói cần “Tên vật tư” (Văn bản).'] })
+  assert.deepEqual(compare({ fields: [{ ...registers[0].fields[0], name: 'Hàng' }, registers[0].fields[1]] }), { blocks: [], differs: ['Cột 1 là “Hàng” (Chữ), gói cần “Tên vật tư” (Chữ).'] })
 })
 
 test('a data source without a needed column is told apart', () => {

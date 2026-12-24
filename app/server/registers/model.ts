@@ -5,18 +5,24 @@ import { HttpError } from '../errors.ts'
 import { showDay, typedDay } from '../workflow/day.ts'
 import { BAD_NUMBER, readNumber, showNumber } from '../workflow/number.ts'
 
-export const types = { text: 'Văn bản', number: 'Số', date: 'Ngày', status: 'Trạng thái có kiểm soát', lifecycle: 'Ngừng sử dụng có xét duyệt' }
-export type Field = { name: string; type: keyof typeof types; required: boolean }
+export const types = { text: 'Chữ', number: 'Số', date: 'Ngày', team: 'Nhóm phụ trách', status: 'Trạng thái (chỉ chủ sổ đổi được)', lifecycle: 'Đang dùng / Ngừng dùng (chủ sổ duyệt)' }
+// A column keeps its place for good: rows, reminders and workflows name it by that. So one nobody wants any more is hidden, not removed.
+export type Field = { name: string; type: keyof typeof types; required: boolean; hidden?: boolean }
+// A group of people. A cell of a team column stores the id and shows the name.
+export type Team = { id: string; name: string }
 export type Definition = { name: string; fields: Field[]; parent: string | null }
-export type Book = Definition & { previous_template?:TemplateSnapshot|null; template?:RegisterTemplate | null; id: string; owner: string; revision: number; reader: string | null; editor: string | null }
-export type Summary = Omit<Book, 'previous_template' | 'template' | 'owner' | 'reader' | 'editor'> & { manage: boolean; edit: boolean }
+export type Book = Definition & { previous_template?:TemplateSnapshot|null; template?:RegisterTemplate | null; id: string; owner: string; revision: number; reader: string | null; editor: string | null; retired_at?: string | null }
+export type Summary = Omit<Book, 'previous_template' | 'template' | 'owner' | 'reader' | 'editor' | 'retired_at'> & { manage: boolean; edit: boolean; retired?: boolean; size?: number }
 export type Entry = { retirement_reason?: string | null; id: string; code: string; fields: (string | number)[]; linked: string | null }
-export type Sheet = Summary & { canRestore?:boolean; template?:RegisterTemplate; rows: Entry[]; links: { id: string; code: string }[]; reader?: string | null; editor?: string | null }
+export type Sheet = Summary & { canRestore?:boolean; template?:RegisterTemplate; rows: Entry[]; links: { id: string; code: string }[]; teams?: Team[]; reader?: string | null; editor?: string | null }
 type Actor = { id: string; roles: string[] }
 type DraftRow = Omit<Entry, 'id'>
 // titles: the header line of the sheet. columns: for each name of headers(), the place of its column there, null when it is not found.
 // ignored: the places nothing is read from. rows is empty while a required column is not found. hints: read, but perhaps not as it was meant.
-export type Preview = { titles: string[]; columns: (number | null)[]; ignored: number[]; rows: { row: number; data: DraftRow; errors: string[]; hints?: string[] }[] }
+// cells: the errors that belong to one cell, by its place in the sheet.
+export type PreviewRow = { row: number; data: DraftRow; errors: string[]; cells?: Record<number, string>; hints?: string[] }
+export type Preview = { titles: string[]; columns: (number | null)[]; ignored: number[]; rows: PreviewRow[] }
+export type Pasted = { titles: string[]; rows: { row: number; cells: string[] }[] }
 export const lifecycle = { active: 'Đang sử dụng', pending: 'Chờ duyệt ngừng sử dụng', retired: 'Đã ngừng sử dụng' } as const
 export const controlled = (field: Field) => field.type === 'status' || field.type === 'lifecycle'
 export const statusOptions = ['Chờ xử lý', 'Đã xác nhận', 'Cần bổ sung']
@@ -26,12 +32,22 @@ const clean = (s: unknown, max: number) => {
   if (typeof s !== 'string' || !s.trim() || s.trim().length > max || /[\x00-\x1F]/.test(s)) return fail('Kiểm tra lại tên sổ và tên các cột.')
   return s.trim().normalize('NFC')
 }
+const BAD_CODE = 'Mã cần từ 1 đến 80 ký tự trên một dòng'
+const goodCode = (code: string) => !!code && code.length <= 80 && !/[\x00-\x1F]/.test(code)
+export const newCode = (raw: unknown) => { const code = typeof raw === 'string' ? raw.trim().normalize('NFC') : ''; return goodCode(code) ? code : fail(BAD_CODE) }
 export const fold = (s: string) => s.normalize('NFC').trim().toLowerCase()
 // Without marks: Số lượng and so luong are one name to a person.
 export const bare = (s: string) => fold(s).normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd')
-export const headers = (b: Definition) => ['Mã', ...(b.parent ? ['Mã liên kết'] : []), ...b.fields.filter(f => !controlled(f)).map(f => f.name)]
+const typedIn = (b: Definition) => b.fields.filter(f => !controlled(f) && !f.hidden)
+export const headers = (b: Definition) => ['Mã', ...(b.parent ? ['Mã liên kết'] : []), ...typedIn(b).map(f => f.name)]
 // By place in headers().
-export const requiredHeaders = (b: Definition) => [true, ...(b.parent ? [true] : []), ...b.fields.filter(f => !controlled(f)).map(f => f.required)]
+export const requiredHeaders = (b: Definition) => [true, ...(b.parent ? [true] : []), ...typedIn(b).map(f => f.required)]
+export const usesTeams = (b: Pick<Definition, 'fields'>) => b.fields.some(f => f.type === 'team')
+// What stands in brackets at the end of a group's name is a note for administrators. It stays when two groups differ only there.
+export function teamsOf(roles: { ma: string; ten?: string | null }[]): Team[] {
+  const short = roles.map(r => (r.ten || r.ma).replace(/\s*\([^()]*\)$/, ''))
+  return roles.map((r, i) => ({ id: r.ma, name: short[i] && short.indexOf(short[i]) === short.lastIndexOf(short[i]) ? short[i] : r.ten || r.ma }))
+}
 export function definition(input: Record<string, unknown>): Definition {
   if (!Array.isArray(input.fields) || !input.fields.length || input.fields.length > 20) return fail('Thêm từ 1 đến 20 cột.')
   const names = new Set(['mã', 'mã liên kết'])
@@ -40,19 +56,21 @@ export function definition(input: Record<string, unknown>): Definition {
     if (names.has(fold(name))) return fail('Tên cột bị trùng: ' + name)
     names.add(fold(name))
     if (typeof f.type !== 'string' || !Object.hasOwn(types, f.type)) return fail('Chọn loại dữ liệu cho cột ' + name)
-    return { name, type: f.type, required: f.required === true || controlled(f) }
+    return { name, type: f.type, required: f.required === true || controlled(f), ...(f.hidden === true && { hidden: true }) }
   })
   if (fields.filter(f => f.type === 'lifecycle').length > 1) return fail('Mỗi sổ chỉ có một cột ngừng sử dụng.')
   return { name: clean(input.name, 80), fields, parent: input.parent == null ? null : clean(input.parent, 36) }
 }
 export function access(b: Book, actor: Actor): Summary | undefined {
   const manage = actor.id === b.owner && actor.roles.includes('quan-tri-quy-trinh')
+  // Out of use: its owner still reads it and can bring it back, nobody else finds it.
+  if (b.retired_at) return manage ? { ...summary(b), edit: false, manage, retired: true } : undefined
   const edit = manage || !!b.editor && actor.roles.includes(b.editor)
   if (!edit && !(b.reader && actor.roles.includes(b.reader))) return
-  const { id, revision, name, fields, parent } = b
-  return { id, name, revision, fields, parent, edit, manage }
+  return { ...summary(b), edit, manage }
 }
-export function cell(field: Field, raw: unknown): string | number {
+const summary = ({ id, revision, name, fields, parent }: Book) => ({ id, name, revision, fields, parent })
+export function cell(field: Field, raw: unknown, teams: Team[] = []): string | number {
   if (controlled(field)) throw new HttpError(403, 'Trạng thái chỉ thay đổi qua thao tác xác nhận riêng.')
   if (typeof raw !== 'string' && typeof raw !== 'number') return fail('Giá trị không hợp lệ.')
   const value = String(raw).trim()
@@ -60,6 +78,10 @@ export function cell(field: Field, raw: unknown): string | number {
   if (!value) return ''
   if (value.length > 500 || value.includes('\0')) return fail(field.name + ' tối đa 500 ký tự hợp lệ.')
   if (field.type === 'date') return typedDay(value) ?? fail(field.name + ' cần là ngày có thật, ví dụ 31/12/2026.')
+  if (field.type === 'team') {
+    const named = [(t: Team) => t.id === value, (t: Team) => fold(t.name) === fold(value), (t: Team) => bare(t.name) === bare(value)].map(is => teams.filter(is)).find(found => found.length)
+    return named?.length === 1 ? named[0].id : fail(field.name + ': “' + value + '” không phải tên một nhóm trong tổ chức.')
+  }
   if (field.type === 'number') {
     // A number that is already one is not text: 1.234 stays 1,234.
     const n = typeof raw === 'number' ? (Math.abs(raw) <= Number.MAX_SAFE_INTEGER ? raw : null) : readNumber(value)
@@ -68,8 +90,8 @@ export function cell(field: Field, raw: unknown): string | number {
   return value
 }
 // A stored value as a person writes it. cell() reads it back as the same value.
-export const showCell = (field: Field, value: string | number): string =>
-  typeof value === 'number' ? showNumber(value) : field.type === 'date' ? String(showDay(value)) : value
+export const showCell = (field: Field, value: string | number, teams: Team[] = []): string =>
+  field.type === 'team' ? teams.find(t => t.id === value)?.name ?? String(value) : typeof value === 'number' ? showNumber(value) : field.type === 'date' ? String(showDay(value)) : value
 
 // Accept pasted spreadsheet ranges and UTF-8 CSV, including escaped quotes and quoted line breaks.
 function parse(text: string, delimiter: string, headerOnly = false) {
@@ -117,7 +139,7 @@ function locate(names: string[], titles: string[]): (number | null)[] {
 }
 
 // The separator is the one that gives the header line the most known names, then the most columns: a name may hold a comma itself.
-function sheetOf(raw: unknown, names: string[]) {
+export function sheetOf(raw: unknown, names: string[]): Pasted {
   if (typeof raw !== 'string' || !raw.trim() || raw.length > 250000) return fail('Dán bảng dữ liệu tối đa 250.000 ký tự.')
   const text = raw.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
   const score = (delimiter: string) => {
@@ -150,10 +172,12 @@ function chosen(value: unknown, names: string[], titles: string[]): (number | nu
   return value
 }
 
-export function preview(sheet: Sheet, raw: unknown, choice?: unknown): Preview {
-  const expected = headers(sheet), fixed = sheet.fields.filter(controlled)
-  const names = [...expected, ...fixed.map(f => f.name)]
-  const { titles, rows } = sheetOf(raw, names)
+const fixedIn = (b: Definition) => b.fields.filter(f => controlled(f) && !f.hidden)
+export const namesIn = (b: Definition) => [...headers(b), ...fixedIn(b).map(f => f.name)]
+export const preview = (sheet: Sheet, raw: unknown, choice?: unknown): Preview => check(sheet, sheetOf(raw, namesIn(sheet)), choice)
+// The web runs this too, on every correction of a cell; the server has the last word.
+export function check(sheet: Pick<Sheet, 'fields' | 'parent' | 'name' | 'rows' | 'links' | 'teams'>, { titles, rows }: Pasted, choice?: unknown): Preview {
+  const expected = headers(sheet), fixed = fixedIn(sheet), names = namesIn(sheet)
   const places = locate(names, titles)
   const columns = choice === undefined ? places.slice(0, expected.length) : chosen(choice, expected, titles)
   const states = fixed.map((field, i) => ({ field, at: places[expected.length + i] })).filter((s): s is { field: Field; at: number } => s.at !== null && !columns.includes(s.at))
@@ -166,24 +190,26 @@ export function preview(sheet: Sheet, raw: unknown, choice?: unknown): Preview {
   for (const { cells } of rows) counts.set(fold(value(cells, 0)), (counts.get(fold(value(cells, 0))) ?? 0) + 1)
   return { titles, columns, ignored, rows: rows.map(({ row, cells }) => {
     const code = value(cells, 0).normalize('NFC')
-    const errors: string[] = []
+    const errors: string[] = [], wrong: Record<number, string> = {}
+    const refuse = (at: number | null, message: string) => { errors.push(message); if (at !== null) wrong[at] = wrong[at] ? wrong[at] + ' · ' + message : message }
     if (cells.length < titles.length || cells.slice(titles.length).some(Boolean)) errors.push('Sai số cột')
-    if (!code || code.length > 80 || /[\x00-\x1F]/.test(code)) errors.push('Mã cần từ 1 đến 80 ký tự trên một dòng')
-    if (used.has(fold(code))) errors.push('Mã đã có trong sổ')
-    if (counts.get(fold(code))! > 1) errors.push('Trùng mã trong bảng nhập')
+    if (!goodCode(code)) refuse(columns[0], BAD_CODE)
+    if (used.has(fold(code))) refuse(columns[0], 'Mã đã có trong sổ')
+    if (counts.get(fold(code))! > 1) refuse(columns[0], 'Trùng mã trong bảng nhập')
     const linked = sheet.parent ? links.get(fold(value(cells, 1))) ?? null : null
-    if (sheet.parent && !linked) errors.push('Không tìm thấy mã liên kết')
+    if (sheet.parent && !linked) refuse(columns[1], 'Không tìm thấy mã liên kết')
     // A state in the sheet that the new row will not have must not be dropped without a word.
     for (const { field, at } of states) if (cells[at] && fold(cells[at]) !== fold(initial(field)))
-      errors.push(field.name + ' của dòng mới luôn là “' + initial(field) + '”. Để trống ô này rồi đổi trong sổ sau khi nhập')
+      refuse(at, field.name + ' của dòng mới luôn là “' + initial(field) + '”. Để trống ô này rồi đổi trong sổ sau khi nhập')
     const hints: string[] = []
     let j = sheet.parent ? 2 : 1
     const fields = sheet.fields.map(f => {
       if (controlled(f)) return initial(f)
-      const raw = value(cells, j++)
+      if (f.hidden) return ''
+      const at = columns[j], raw = value(cells, j++)
       if (f.type === 'number') hints.push(...commaHint(f, raw))
-      try { return cell(f, raw) } catch (e) { errors.push((e as Error).message); return raw }
+      try { return cell(f, raw, sheet.teams) } catch (e) { refuse(at, (e as Error).message); return raw }
     })
-    return { row, data: { code, fields, linked }, errors, ...(hints.length && { hints }) }
+    return { row, data: { code, fields, linked }, errors, ...(Object.keys(wrong).length && { cells: wrong }), ...(hints.length && { hints }) }
   }) }
 }

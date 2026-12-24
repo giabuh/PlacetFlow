@@ -36,7 +36,7 @@ export const pages = (): Record<PageKey, PageMeta> => ({
   overview: { title: 'Tổng quan', desc: 'Việc cần bạn hôm nay, rồi đến số liệu.' },
   catalog: { title: `Tạo ${t('deNghi')}`, desc: 'Bạn muốn gửi gì?', alias: `Danh mục ${t('quyTrinh')}, Gửi ${t('deNghi')}` },
   new: { title: `Tạo ${t('deNghi')}`, desc: '' },
-  registers: { title: 'Sổ dữ liệu', desc: 'Tra cứu, nhập bảng tính và cập nhật từng dòng theo quyền của bạn.' },
+  registers: { title: 'Sổ dữ liệu', desc: 'Những bảng dùng chung, như thiết bị, khách hàng, hợp đồng.' },
   mine: { title: `${T('deNghi')} của tôi`, desc: `Theo dõi trạng thái và bổ sung ${t('hoSo')} khi được yêu cầu.`, alias: `Theo dõi ${t('hoSo')}` },
   track: { title: T('deNghi'), desc: '' },
   workbench: { title: T('hopViec'), desc: '' },
@@ -211,13 +211,14 @@ export function searchItems(ctx: NavContext): NavItem[] {
     .map(({ count: _, ...i }) => { const old = map[i.id as PageKey]?.alias; return old ? { ...i, sub: `Tên cũ: ${old}` } : i })
 }
 
+const REGISTERS = { registerNew: 'registers', register: 'registers', registerImport: 'registers', registerRow: 'registers' }
 // The page (key of pages()) a route shows: a task is a page of the inbox, a started process a new request.
-export const pageOf = (route: { name: string }): PageKey => (({ appPage: 'app', appCase: 'app', task: 'tasks', start: 'new', canvasOpen: 'canvas', hopDenChiTiet: 'hopDen', trinhDien: 'banSao', laySo: 'catalog' }) as Record<string, PageKey>)[route.name] ?? route.name as PageKey
+export const pageOf = (route: { name: string }): PageKey => (({ appPage: 'app', appCase: 'app', task: 'tasks', start: 'new', canvasOpen: 'canvas', hopDenChiTiet: 'hopDen', trinhDien: 'banSao', laySo: 'catalog', ...REGISTERS }) as Record<string, PageKey>)[route.name] ?? route.name as PageKey
 
 // The sidebar item a route lights up; creating lights its button.
 export function itemOf(route: { name: string; params?: Record<string, string> }): string {
   if (inApp(route.name)) return APP + route.params?.key
-  return (({ workbench: 'tasks', start: 'catalog', new: 'catalog', task: 'tasks', track: 'mine', canvas: 'admin', canvasOpen: 'admin', hopDenChiTiet: 'hopDen', trinhDien: 'banSao', baiHoc: 'operations', theoNgay: 'banSao', hoiDap: 'overview', thayDoi: 'admin', laySo: 'catalog' }) as Record<string, string>)[route.name] ?? hubOfRoute(route.name) ?? route.name
+  return (({ workbench: 'tasks', start: 'catalog', new: 'catalog', task: 'tasks', track: 'mine', canvas: 'admin', canvasOpen: 'admin', hopDenChiTiet: 'hopDen', trinhDien: 'banSao', baiHoc: 'operations', theoNgay: 'banSao', hoiDap: 'overview', thayDoi: 'admin', laySo: 'catalog', ...REGISTERS }) as Record<string, string>)[route.name] ?? hubOfRoute(route.name) ?? route.name
 }
 
 // The route a sidebar item opens: { name, params } for routeOf.

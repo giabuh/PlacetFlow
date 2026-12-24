@@ -17,6 +17,8 @@ export type Rule = {
   schedule: { zone: string; time: string } | null
 }
 type Origin = 'recovery' | 'manual' | 'api' | 'webhook' | 'plugin' | 'data' | 'workflow' | 'schedule'
+// A row that waits for a group of the person who asks. label: what the row says in words, when it does.
+export type Notice = { book: string; name: string; item: string; code: string; label: string | null; due: string; recipient: string }
 type Binding = { book: string; version: number; config: Rule | null }
 type Context = Pick<Ctx, 'gw' | 'bffToken'>
 type Result = { created: number; due: number; unmatched: number; duplicate: boolean }
@@ -94,7 +96,7 @@ export function automationRoutes(app: FastifyInstance, ctx: Context) {
     const [binding] = await ctx.gw<Binding[]>(svc, '/data/register_rule?book=eq.' + id)
     return { book, binding, svc }
   }
-  app.get('/api/registers/notices', async req => ctx.gw(await ctx.bffToken(),'/data/rpc/register_notices',{method:'POST',body:{p_roles:req.user.roles}}))
+  app.get('/api/registers/notices', async (req): Promise<Notice[]> => ctx.gw(await ctx.bffToken(),'/data/rpc/register_notices',{method:'POST',body:{p_roles:req.user.roles,p_user:req.user.id}}))
   const key = (params:unknown) => (params as {id:string; origin:string})
   app.get('/api/registers/:id/inspection', async req => {
     const {book,binding,svc} = await load(key(req.params).id)

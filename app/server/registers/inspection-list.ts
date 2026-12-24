@@ -3,26 +3,18 @@ import { isDay } from '../workflow/day.ts'
 import { fail, lifecycle, type Field, type Sheet } from './model.ts'
 
 type Columns = { due:number; team:number }
-type Mapping = Columns | string
 type Result = { code:string; status:'pending'|'inactive'|'unmatched'|'due'|'invalid'; team?:string; due?:string }
-export function expression({ due, team }:Columns) {
-  return 'DUE(column(' + (due+1) + '), column(' + (team+1) + '))'
-}
-
-// The formula is a closed grammar for the same two typed column references as the visual editor.
-export function columns(fields:Field[], mapping:Mapping):Columns {
-  if (typeof mapping === 'string') {
-    const pair = /^DUE\(\s*column\(([1-9]\d?)\),\s*column\(([1-9]\d?)\)\s*\)$/.exec(mapping.trim())
-    if (!pair) return fail('Dùng DUE(column(2), column(1)) với số cột ngày, rồi số cột nhóm.')
-    mapping = { due:Number(pair[1])-1, team:Number(pair[2])-1 }
-  }
-  if (!Number.isInteger(mapping.due) || fields[mapping.due]?.type !== 'date' ||
-      !Number.isInteger(mapping.team) || fields[mapping.team]?.type !== 'text')
-    return fail('Chọn cột ngày và cột mã nhóm phụ trách.')
+// A text column holds the id of a group, from the time before there were team columns.
+export const dueColumn = (f:Field) => f.type === 'date' && !f.hidden
+export const teamColumn = (f:Field) => (f.type === 'team' || f.type === 'text') && !f.hidden
+export function columns(fields:Field[], mapping:Columns):Columns {
+  if (!Number.isInteger(mapping.due) || !fields[mapping.due] || !dueColumn(fields[mapping.due]) ||
+      !Number.isInteger(mapping.team) || !fields[mapping.team] || !teamColumn(fields[mapping.team]))
+    return fail('Chọn cột ngày và cột nhóm phụ trách.')
   return { due:mapping.due, team:mapping.team }
 }
 
-export function inspectionList(sheet: Pick<Sheet,'rows'|'fields'|'reader'|'editor'>, mapping:Mapping, day:string) {
+export function inspectionList(sheet: Pick<Sheet,'rows'|'fields'|'reader'|'editor'|'teams'>, mapping:Columns, day:string) {
   if (!isDay(day)) return fail('Ngày kiểm tra không hợp lệ.')
   if (sheet.rows.length > 1000) return fail('Chỉ kiểm tra tối đa 1.000 dòng mỗi lượt.')
   const { due, team } = columns(sheet.fields,mapping)
@@ -34,7 +26,8 @@ export function inspectionList(sheet: Pick<Sheet,'rows'|'fields'|'reader'|'edito
     if (!isDay(deadline)) return {code,status:'invalid'}
     if (deadline > day) return {code,status:'pending',due:deadline}
     const recipient = row.fields[team]
-    if (typeof recipient !== 'string' || !recipient || (recipient !== sheet.reader && recipient !== sheet.editor))
+    if (typeof recipient !== 'string' || !recipient || (sheet.fields[team].type === 'team'
+      ? !sheet.teams?.some(t => t.id === recipient) : recipient !== sheet.reader && recipient !== sheet.editor))
       return {code,status:'unmatched',due:deadline}
     return {code,status:'due',team:recipient,due:deadline}
   })

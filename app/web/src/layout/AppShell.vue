@@ -40,7 +40,7 @@ defineProps({
   bleed: Boolean,
   // A page with its own top row (Tổng quan) drops the visual heading row while keeping padding and an sr-only h1.
   noHeader: Boolean,
-  // A page that draws its own UiPageHeader (an application): the shell adds no name of its own.
+  // A page that draws UiPageHeader itself (an application, a register), because its buttons follow what it read. It has the h1.
   ownHeader: Boolean,
 })
 const emit = defineEmits(['navigate', 'search', 'refresh', 'logout', 'assistant'])
@@ -51,7 +51,7 @@ const main = ref<HTMLElement>()
 const header = ref<{ focus: () => void } | null>(null)
 const plain = ref<HTMLElement | null>(null)
 // A page opened: the reader starts at its name.
-defineExpose({ focusHeading: () => (header.value ?? { focus: () => (plain.value ?? main.value?.querySelector('h1'))?.focus({ preventScroll: true }) }).focus() })
+defineExpose({ focusHeading: () => (header.value ?? { focus: () => (plain.value ?? main.value?.querySelector<HTMLElement>('h1') ?? main.value)?.focus({ preventScroll: true }) }).focus() })
 const drawer = ref(false)
 const desktop = ref(true)
 const collapsed = ref(readCollapsed())

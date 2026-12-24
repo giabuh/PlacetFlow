@@ -877,9 +877,10 @@ const InstallDialog = defineAsyncComponent(loadInstallDialog)
 const install = shallowRef<{ registers: Summary[]; workflows: { key: string; name: string }[] } | null>(null)
 const createRegister = (body: { name: string; fields: Field[] }) => api<Summary>('/registers', { method: 'POST', body })
 // Read again after the dialog made a register, or may have made one.
-const rereadRegisters = () => { api<Summary[]>('/registers').then((registers) => { if (install.value) install.value = { ...install.value, registers } }, () => {}) }
+const openRegisters = async () => (await api<Summary[]>('/registers')).filter((b) => !b.retired)
+const rereadRegisters = () => { openRegisters().then((registers) => { if (install.value) install.value = { ...install.value, registers } }, () => {}) }
 const openInstall = () => run('Đang mở…', async () => {
-  const [registers, workflows] = await Promise.all([api<Summary[]>('/registers').catch(() => []), api<AdminProcessesResponse>('/admin/processes').catch(() => [])])
+  const [registers, workflows] = await Promise.all([openRegisters().catch(() => []), api<AdminProcessesResponse>('/admin/processes').catch(() => [])])
   install.value = { registers, workflows: workflows.map((p) => ({ key: p.key, name: p.name ?? p.key })) }
 })
 const exporting = ref(false)

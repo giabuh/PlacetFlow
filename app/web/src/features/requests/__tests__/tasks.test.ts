@@ -29,6 +29,19 @@ test('a row is a link that says who asks for what, how much, and only then what 
   page.unmount()
 })
 
+test('register rows that are due are counted with the work; with nothing else there is no empty list under them', async () => {
+  const dues = { value: [{ book: 'b1', name: 'Thiết bị', item: 'i1', code: 'TB-01', label: 'Máy in', due: '2020-01-20', recipient: 'ctsv' }], loaded: true, failed: '' }
+  const page = await open([], { dues })
+  assert.match(page.text, /Đang chờ bạn1[\s\S]*Đến hạn trong sổ dữ liệu \(1\)[\s\S]*Máy in · TB-01/)
+  assert.ok(page.el('checked-i1'))
+  assert.equal(page.el('viec-list'), null)
+  page.unmount()
+  const both = await open([row(1)], { dues: { ...dues, value: [], failed: 'Mất kết nối' } })
+  assert.ok(both.el('viec-list'))
+  assert.match(both.text, /Chưa (tải|cập nhật) được các dòng đến hạn trong sổ dữ liệu/)
+  both.unmount()
+})
+
 test('a filter an old link brought is shown and can be let go of', async () => {
   const page = await open([row(1), row(2, { name: 'Ban Giám đốc duyệt', taskDefinitionKey: 'bgdReview' })], { query: { 'quy-trinh': 'mua-sam', buoc: 'tpReview' } })
   assert.deepEqual(page.titles(), ['Mua ghế số 1'])
