@@ -38,6 +38,7 @@ export function wayChoices(graph: CanvasGraph, source: string): { value: string;
 
 const ASKS: Record<string, (node: CanvasNode) => string> = {
   'approval-group-missing': (n) => (n.kind === 'staff' ? 'Ai làm bước này?' : 'Ai duyệt bước này?'),
+  'group-may-be-empty': () => `Không tìm ra ${t('nguoiDuyet')} thì ai nhận việc?`,
   'template-missing': () => `Cấp theo mẫu ${t('vanBan')} nào?`,
   'branch-empty': () => 'Chia theo điều kiện nào?',
   'branch-value': () => 'So với giá trị nào?',

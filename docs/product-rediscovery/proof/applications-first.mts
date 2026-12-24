@@ -94,9 +94,11 @@ try {
     await page.waitForURL(/#\/ung-dung\/nhap-kho\/bao-cao/)
 
     await open('ql', 'quan-ly')
-    await page.getByText('trang tự sắp xếp').locator('visible=true').first().waitFor()
+    await page.getByRole('heading', { name: 'Quản lý quy trình' }).waitFor()
+    await page.getByRole('button', { name: /^Thao tác khác với/ }).locator('visible=true').first().waitFor()
     await shot('administration')
-    await page.getByRole('button', { name: /^Giao diện/ }).locator('visible=true').first().click()
+    await page.getByRole('button', { name: /^Thao tác khác với/ }).locator('visible=true').first().click()
+    await page.getByRole('menuitem', { name: 'Sửa giao diện' }).click()
     await page.waitForURL(/xem=giao-dien/)
 
     // The same screens for someone with no application, one, and many.

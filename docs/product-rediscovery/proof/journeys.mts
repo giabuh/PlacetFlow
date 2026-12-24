@@ -132,7 +132,7 @@ try {
 
   // From the portal to a template, and the groups of the organization.
   await page.getByRole('navigation', { name: 'Chức năng' }).getByRole('link', { name: 'Trang chính' }).click()
-  await button('Tạo ứng dụng').or(link('Tạo ứng dụng')).first().click()
+  await button('Tạo quy trình').or(link('Tạo quy trình')).first().click()
   await seen('Bạn muốn làm quy trình gì?')
   await capture(page, 'chon-mau')
   await button(/^Bảo trì thiết bị/).click()
@@ -149,7 +149,7 @@ try {
   await capture(page, 'da-chon-nhom')
   await button('Tạo bản nháp').click()
   await dialog().waitFor({ state: 'detached' })
-  await seen('Mới lưu trong trình duyệt')
+  await seen(/^Đã lưu lúc/)
   await capture(page, 'ban-nhap')
   // One more thing to fill in on the first form, dragged between two others: a file.
   const drag = async (from: import('playwright').Locator, to: import('playwright').Locator, at: number) => {
@@ -158,8 +158,8 @@ try {
     await page.mouse.down()
     await page.mouse.move(b.x + 80, b.y + at, { steps: 12 })
   }
-  await page.locator('.vue-flow__node').getByText('Báo hỏng', { exact: true }).click()
-  await button(/Thiết lập$/).click()
+  await button('Sửa bước Báo hỏng').click()
+  await button('Sửa biểu mẫu').click()
   await capture(page, 'bieu-mau')
   const kinds = dialog().getByRole('button', { name: 'Thêm ô Tệp' })
   await drag(kinds, dialog().getByRole('region', { name: 'Xem trước' }).getByText(/^Mức độ/).first(), -20)
@@ -255,7 +255,7 @@ try {
   await dialog().getByRole('button', { name: 'Đóng' }).first().click()
   await inMenu('Quản lý quy trình').click()
   await page.getByRole('heading', { name: 'Quản lý quy trình' }).waitFor()
-  assert.equal(await page.getByText('có bản nháp mới hơn').count(), 0, 'nobody edited after the rollback')
+  assert.equal(await page.getByText('Có sửa đổi chưa đưa vào sử dụng').count(), 0, 'nobody edited after the rollback')
   await capture(page, 'danh-sach-sau-quay-lai')
   await inMenu('Trang chính').click()
   await page.locator('#apps a').first().waitFor()
