@@ -38,7 +38,7 @@ test('a review task: the case, the suggestion, the budget, each factor, the simi
   assert.ok(by['trang:ngan-sach'].chiTiet.includes('Còn lại: 52.943.000 đ'))
   assert.ok(by['trang:ngan-sach'].chiTiet.some((l) => l.startsWith('Cách tính:')))
   assert.equal(by['trang:ngan-sach'].cho, 'chuoi-budget.usage')
-  assert.equal(by['trang:yeu-to:precedent.insufficient'].cho, 'mo-yeu-to-khac', 'no point of its own: under "Căn cứ chi tiết"')
+  assert.equal(by['trang:yeu-to:precedent.insufficient'].cho, 'mo-yeu-to-khac', 'no point of its own: under "Các số liệu khác"')
   assert.equal(by['trang:yeu-to:budget.runOut'].cho, 'chuoi-budget.runOut')
   assert.equal(by['trang:yeu-to:anomaly.sharedContact'].cho, 'chuoi-anomaly.sharedContact')
   assert.ok(!by['trang:yeu-to:budget.usage'])

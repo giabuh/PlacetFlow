@@ -5,11 +5,12 @@
 <script setup lang="ts">
 import { onMounted, ref, type PropType } from 'vue'
 import type { DichVuTomTat } from '../../../../server/dich-vu/types.ts'
-import { t } from '../../core/terms.ts'
+import { config, t } from '../../core/terms.ts'
 import PaperCodeForm from '../documents/PaperCodeForm.vue'
 import { cuaCongKhai } from '../dich-vu/cua.ts'
 import { DUONG_DANH_SACH, duongPhieu } from '../dich-vu/duong.ts'
 import { khoCuaTrang, phieuDaNho } from '../dich-vu/phieu-nho.ts'
+import OrgPhone from './OrgPhone.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiDisclosure from '../../ui/UiDisclosure.vue'
 import UiIcon from '../../ui/UiIcon.vue'
@@ -42,7 +43,8 @@ const ROW = 'flex min-h-10.5 items-center gap-2 rounded-card border border-ash b
       </a>
       <p v-if="!taken" class="text-small text-steel">Đã lấy {{ t('phieu') }}? Mở lại trang này trên chính điện thoại đó, hoặc mở đường dẫn bạn nhận được lúc lấy.</p>
     </template>
-    <p v-else-if="list" id="guest-none" class="text-small text-steel">Hiện chưa có dịch vụ qua mạng cho người ngoài. Muốn xin giấy hoặc hỏi việc của bạn tới đâu, hãy hỏi nơi bạn đã nộp hoặc nơi đã đưa giấy cho bạn.</p>
+    <p v-else-if="list" id="guest-none">Hiện chưa có dịch vụ qua mạng cho người ngoài. Muốn xin giấy hoặc hỏi việc của bạn tới đâu, hãy hỏi nơi bạn đã nộp hoặc nơi đã đưa giấy cho bạn.</p>
     <div v-else-if="failed" id="guest-failed" class="flex flex-wrap items-center gap-x-3 gap-y-1 text-small text-steel">Chưa xem được dịch vụ cho người ngoài.<UiButton size="sm" @click="load">Thử lại</UiButton></div>
+    <OrgPhone :org="config.orgName" :phone="config.phone" />
   </section>
 </template>

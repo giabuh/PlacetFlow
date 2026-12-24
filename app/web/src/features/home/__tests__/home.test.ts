@@ -4,6 +4,7 @@ import { test, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { reactive } from 'vue'
 import { mountSfc } from '../../../../dev/mount-sfc.mts'
+import { applyConfig } from '../../../core/terms.ts'
 import { drafts, newDraft } from '../../requests/start.ts'
 
 const list = <T,>(value: T[], over: object = {}) => ({ value, loaded: true, failed: '', load: async () => {}, ...over })
@@ -100,6 +101,14 @@ test('whoever manages finds their first step: the overview, the people, the firs
   const first = await mount({ processes: list([]) }, { roles: ['quan-tri-quy-trinh', 'quan-tri-he-thong'] })
   assert.ok(first.text.indexOf('Người và đơn vị') < first.text.indexOf('Tổ chức chưa có quy trình nào'))
   assert.match(first.text, /Nên khai báo trước khi tạo quy trình/)
+})
+
+test('the system administrator is reminded while the organization has no telephone number', async () => {
+  const door = async (phone: string, role: string) => { applyConfig({ orgName: 'Công ty Mẫu', phone }); return (await mount({}, { roles: [role] })).el('door-phone')?.props.href }
+  assert.equal(await door('', 'quan-tri-he-thong'), '#/cai-dat')
+  assert.equal(await door('0236 000 0000', 'quan-tri-he-thong'), undefined)
+  assert.equal(await door('', 'nhan-vien'), undefined)
+  applyConfig({})
 })
 
 test('the head of a unit and whoever builds processes find their tools on the home page', async () => {

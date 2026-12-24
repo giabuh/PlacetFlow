@@ -34,7 +34,7 @@ import { apiError } from '../src/core/api-error.ts'
 import { money } from '../src/core/format.ts'
 import type { ConfigResponse, RoleAdminResponse, RoleStep, Terms, UnitApprover, UnitLock, UnitSummary } from '../../server/org/types.ts'
 import type { FlowGraph, FormProperty, PlannedStep, StepState } from '../../server/workflow/types.ts'
-import type { BulletinData, HienThi, ImpactLevel, PhieuField, PhieuRow } from '../../server/ekg/types.ts'
+import type { BanTinGiaoTamListResponse, BulletinData, HienThi, ImpactLevel, PhieuField, PhieuRow, UsuallySlow } from '../../server/ekg/types.ts'
 import { byWait } from '../../server/insights/operations.ts'
 import type { BoardColumnKind, OperationsBoardResponse, OverviewDays, OverviewTrend, ProgressResponse, ProgressRow } from '../../server/insights/types.ts'
 import type { PluginManifest } from '../../server/plugins/types.ts'
@@ -498,6 +498,21 @@ export const hoiDapNode = (key: string) => ({
   ],
 })
 
+// The suppliers the assistant knows, and what the departments' data say about the first one (server/ekg/hoi-dap.ts kiemTraNcc).
+export const SUPPLIERS = [{ key: 'Vendor:mst:1', label: 'Công ty Giấy An Phát', count: 5, amount: 96_500_000 },
+  { key: 'Vendor:mst:2', label: 'Công ty TNHH Thiết bị và Giải pháp Văn phòng Toàn cầu Miền Trung', count: 1, amount: 82_000_000 }, { key: 'Vendor:mst:3', label: 'Công ty In Mẫu', count: 3, amount: 33_500_000 }]
+export const LECH = {
+  conflicts: [{ id: 1, vendor: SUPPLIERS[0]!, concept: 'bankAccount' as const, master: 'Phòng Quản trị vật tư', deviating: 'Phòng Hành chính - Tổng hợp', unit: 'hcth', openedAt: '2026-12-01T02:00:00Z', state: 'mo' as const },
+    { id: 2, vendor: SUPPLIERS[2]!, concept: 'bankAccount' as const, master: 'Phòng Quản trị vật tư', deviating: 'Phòng Hành chính - Tổng hợp', unit: 'hcth', openedAt: '2026-12-01T02:00:00Z', state: 'mo' as const }],
+  contacts: [{ vendor: SUPPLIERS[0]!, via: 'phone' as const, tail: '217', record: 'Record:ns_lien_he:NV-QT-07', person: { key: 'Person:cb:NV-QT-07', label: 'Vũ Thu Trang' } }],
+}
+// api.ekg_hoi_nut: a supplier with its requests, and a budget.
+export const hoiNut = (key: string) => {
+  const s = SUPPLIERS.find((x) => x.key === key)
+  if (s) return { key, kind: 'Vendor', label: s.label, props: {}, links: ['In ấn tài liệu sự kiện cuối năm', 'Giấy A4 quý 4'].map((label, i) => ({ edge: 'pays', dir: 'in', key: `Request:pi:hd-00${i + 1}`, kind: 'Request', label })) }
+  return key.startsWith('Budget:') ? { key, kind: 'Budget', label: 'Ngân sách Phòng Hành chính 2026', props: { unit: 'hcth', year: 2026, limit: 50_000_000, approved: 38_500_000, pending: 0 }, links: [{ edge: 'ofUnit', dir: 'out', key: 'Unit:hcth', kind: 'Unit', label: 'Phòng Hành chính - Tổng hợp' }] } : null
+}
+
 export const similarRequests = () => ({
   items: [
     { key: 'Request:pi:hd-001', label: 'In ấn tài liệu sự kiện cuối năm', amount: 21000000, status: 'approved', statusLabel: 'Đã duyệt', submittedAt: '2026-10-12T02:00:00.000Z', similarity: 0.87 },
@@ -549,10 +564,12 @@ export function bulletinRead(today = vnToday()) {
 export const bulletinTasks = () => [5, 8].map((days, i) => ({ id: `task-od${i + 1}`, name: 'Trưởng phòng HCTH duyệt', taskDefinitionKey: 'tpReview',
   processDefinitionId: 'duyet-to-trinh:1:1', createTime: ago(24 * days + 1), assignee: null, groups: ['tp-hcth'] }))
 // GET /api/ban-tin/giao-tam for the overdue HCTH reviews: the two waiting tasks and who could stand in.
-export const banTinGiaoTam = (given: Record<string, { ten: string; luc: string | null }> = {}) => ({
-  viec: bulletinTasks().map((t, i) => ({ id: t.id, tieuDe: ['Tờ trình mua máy chiếu phòng B2.04', 'Tờ trình in ấn tài liệu hội nghị'][i], soNgay: [5, 8][i]!, daGiao: given[t.id] ?? null })),
-  goiY: [{ username: 'cv.hcth', ten: 'Lê Thu Hà', ly: 'Chuyên viên · Phòng Hành chính - Tổng hợp', daGui: [] }, { username: 'nv.hcth', ten: 'Trần Thị Bích', ly: 'Nhân viên · Phòng Hành chính - Tổng hợp', daGui: ['task-od1'] },
-    { username: 'pgd', ten: 'Nguyễn Văn Bình', ly: 'Phó Hiệu trưởng · Ban Giám đốc', daGui: [] }],
+export const banTinGiaoTam = (given: Record<string, { ten: string; luc: string | null }> = {}): BanTinGiaoTamListResponse => ({
+  viec: bulletinTasks().map((t, i) => ({ id: t.id, tieuDe: ['Tờ trình mua máy chiếu phòng B2.04', 'Tờ trình in ấn tài liệu hội nghị'][i], soNgay: [5, 8][i]!, dangGiu: ['Phạm Trưởng Phòng'], daGiao: given[t.id] ?? null })),
+  goiY: [{ username: 'tp.qtvt', ten: 'Đinh Công Sơn', ly: 'Trưởng phòng · Phòng Quản trị vật tư', nhom: 'truong', viec: ['task-od1', 'task-od2'] },
+    { username: 'bgd.hieutruong', ten: 'Nguyễn Hiệu Trưởng', ly: 'Hiệu trưởng · Ban Giám đốc', nhom: 'bgd', viec: ['task-od1', 'task-od2'], toi: true }, { username: 'pgd', ten: 'Nguyễn Văn Bình', ly: 'Phó Hiệu trưởng · Ban Giám đốc', nhom: 'bgd', viec: ['task-od1', 'task-od2'] },
+    { username: 'cv.hcth', ten: 'Lê Thu Hà', ly: 'Chuyên viên · Phòng Hành chính - Tổng hợp', nhom: 'nhan-vien', viec: ['task-od1', 'task-od2'] }, { username: 'nv.hcth', ten: 'Trần Thị Bích', ly: 'Nhân viên · Phòng Hành chính - Tổng hợp', nhom: 'nhan-vien', viec: ['task-od2'] }],
+  vang: [{ ten: 'Phạm Trưởng Phòng', vi: 'giu', viec: ['task-od1', 'task-od2'] }, { ten: 'Trần Thị Bích', vi: 'gui', viec: ['task-od1'] }],
 })
 export const bulletinDefinitions = () => [{ id: 'duyet-to-trinh:1:1', key: 'duyet-to-trinh', name: NAME['duyet-to-trinh'] }]
 // The holder of tp-hcth is the head of HCTH alone: their late reviews wait for them and nobody else can be reminded; the leader can
@@ -773,7 +790,7 @@ function instanceVars(row: MockTask): Record<string, unknown> {
   if (row.taskDefinitionKey === 'bgdReview') {
     const unit = row.initiator === 'nv.qtvt' ? 'qtvt' : 'hcth'
     // task-bgd2 was approved once and came back, because its paper could not be issued.
-    return { ...own, ...(row.id === 'task-bgd2' && { issueError: 'Đơn vị chưa có định mức năm nay. Muốn cấp vẫn phải ghi lý do duyệt ngoại lệ.', approvedAt: ago(1) }), hangMuc: 'dich-vu', soTien: 84000000, note: '', attachment: 'f3/bao-gia.pdf',
+    return { ...own, ...(row.id === 'task-bgd2' && { issueError: 'Đơn vị chưa có định mức năm nay. Muốn vẫn cấp, hãy ghi vì sao vẫn duyệt.', approvedAt: ago(1) }), hangMuc: 'dich-vu', soTien: 84000000, note: '', attachment: 'f3/bao-gia.pdf',
       ...staff(row.initiator, unit, null, 'Chuyên viên', `tp-${unit}`), ...budget(unit), ...rule(row.aiVerdict === 'hop-le' ? null : 'Số tiền vượt định mức còn lại của đơn vị') }
   }
   if (row.taskDefinitionKey === 'hcthReview') {
@@ -1165,14 +1182,14 @@ export function lineage(who: string, days: OverviewDays, so: string | null, { qu
   const total = unit === 'count' ? value! : 0
   const n = Math.min(total, 50)
   // As the route: a request links to #/de-nghi/<id> for its requester, a task to #/viec/<id>.
-  type MockLineageMember = { kind: string; id: string | null; title: string; at: string; note?: string | null; href: string | null; locked?: true; holder?: Holder | null; since?: string | null }
+  type MockLineageMember = { kind: string; id: string | null; title: string; at: string; note?: string | null; href: string | null; locked?: true; holder?: Holder | null; since?: string | null; with?: 'sender' | 'system' }
   // Behind a figure of open cases a leader reads who has each; they follow them without opening them.
   const open = ['running', 'stale', 'process.running', 'process.overdue'].includes(so!) && o.view !== 'requester'
   const followed = open ? progress(Object.keys(BOARDS()).filter((k) => !quyTrinh || k === quyTrinh).map((k) => operationsBoard(k)), new URLSearchParams()).rows.filter((r) => so!.endsWith('running') || (r.overdue && r.waitsFor === 'group')) : []
   const members: MockLineageMember[] = so === 'running' && o.view === 'requester' ? requests().filter((r) => !r.done).map((r) => ({ kind: 'hoSo', id: r.process_instance_id, title: r.title, at: r.created_at, href: `#/de-nghi/${r.process_instance_id}` }))
     : so === 'supplement' ? tasks('sv').map((t) => ({ kind: 'viec', id: t.id, title: t.title, at: t.createTime, note: staleNote(t), href: `#/viec/${t.id}` }))
     : so === 'waiting' || so === 'quick' ? tasks(who).filter((t) => so === 'waiting' || t.aiVerdict === 'hop-le').map((t) => ({ kind: 'viec', id: t.id, title: t.title, at: t.createTime, note: staleNote(t), href: `#/viec/${t.id}` }))
-    : open ? followed.map((r) => ({ kind: KIND[so!] ?? 'hoSo', id: r.id, title: r.title!, at: (KIND[so!] === 'viec' ? r.since : r.startTime) ?? ago(1), note: KIND[so!] === 'viec' ? 'quá 3 ngày' : r.process, href: null, locked: true, holder: r.holder, since: r.since }))
+    : open ? followed.map((r) => ({ kind: KIND[so!] ?? 'hoSo', id: r.id, title: r.title!, at: (KIND[so!] === 'viec' ? r.since : r.startTime) ?? ago(1), note: KIND[so!] === 'viec' ? 'quá 3 ngày' : r.process, href: null, locked: true, holder: r.holder, since: r.since, ...(r.waitsFor !== 'group' && { with: r.waitsFor }) }))
     : []
   // A document is never listed by id (the route gives null); a request or decision keeps its instance id.
   const synthetic = (_: unknown, i: number): MockLineageMember => {
@@ -1196,8 +1213,8 @@ export function lineage(who: string, days: OverviewDays, so: string | null, { qu
 
 // GET /api/config. long: the longest name and words the settings screen accepts, with no spaces (shots.mts long).
 export const config = (long = false): ConfigResponse => ({ ai: model.on, ...(long
-  ? { orgName: 'M'.repeat(100), phone: '0236 3.841.000', terms: Object.fromEntries(Object.keys(DEFAULT_TERMS).map((k) => [k, 'm'.repeat(40)])) as Terms, printNationalHeader: true }
-  : { orgName: 'Trường Đại học Mẫu', phone: '0236 3.841.000', terms: { ...DEFAULT_TERMS }, printNationalHeader: true }) })
+  ? { orgName: 'M'.repeat(100), phone: '0236 000 0000', terms: Object.fromEntries(Object.keys(DEFAULT_TERMS).map((k) => [k, 'm'.repeat(40)])) as Terms, printNationalHeader: true }
+  : { orgName: 'Trường Đại học Mẫu', phone: '0236 000 0000', terms: { ...DEFAULT_TERMS }, printNationalHeader: true }) })
 
 // As the BFF: a process administrator may not change the whole organization.
 export const canConfigure = (who: string): boolean => rolesOf(who).some((r) => ['ban-giam-doc', 'quan-tri-he-thong'].includes(r))
@@ -1321,6 +1338,10 @@ export function progress(boards: OperationsBoardResponse[], query: URLSearchPara
   return { slowest, processes: boards.map(({ key, name }) => ({ key, name })).sort((a, b) => a.name.localeCompare(b.name, 'vi')), counts: { open: all.length, overdue: all.filter((r) => r.overdue).length, sender: all.filter((r) => r.waitsFor === 'sender').length },
     step: step ? all[0]?.step ?? step : null, rows: kept.slice((page - 1) * size, page * size), total: kept.length, page, size, limited: false }
 }
+
+// GET /api/progress/thuong-cham, and the times behind it (thayDoiPaths) for the processes of the mock's boards.
+export const boardPaths = (key: string) => ({ ...thayDoiPaths('admin', 'mua-sam', 1), key, name: NAME[key]! })
+export const usuallySlow = (who: string): UsuallySlow[] => operations(who).map(({ key }) => { const [slow] = boardPaths(key).thoiGian.sort((a, b) => b.gioTrungBinh - a.gioTrungBinh); return { key, process: NAME[key]!, step: slow!.buoc, name: slow!.ten!, hours: slow!.gioTrungBinh, done: slow!.so } })
 
 export function operationsBoard(key: string, empty = false): OperationsBoardResponse {
   const boards = BOARDS()
@@ -1892,7 +1913,7 @@ export const thayDoiPaths = (who: string, key: string, phienBan?: string | numbe
     soHoSo: used ? 5 : 0, soXong: used ? 4 : 0, canh: taken,
     chuaDi: TD_DESIGNED.filter(([x, y]) => !TD_TAKEN[`${x}>${y}`] || !used).map(([x, y]) => ({ tu: x, den: y, tuTen: tdNames[x], denTen: tdNames[y] })),
     lapLai: used ? [{ buoc: 'tpReview', ten: tdNames.tpReview, soHoSo: 1 }] : [],
-    thoiGian: used ? [{ buoc: 'tpReview', ten: tdNames.tpReview, so: 6, gioTrungBinh: 4.5, dangCho: 2, choLauNhat: 150 }, { buoc: 'bgdReview', ten: tdNames.bgdReview, so: 5, gioTrungBinh: 22, dangCho: 0, choLauNhat: null }, { buoc: 'supplement', ten: tdNames.supplement, so: 1, gioTrungBinh: 30.5, dangCho: 0, choLauNhat: null }] : [],
+    thoiGian: used ? [{ buoc: 'tpReview', ten: tdNames.tpReview, so: 6, gioTrungBinh: 4.5, dangCho: 2, choLauNhat: 150 }, { buoc: 'bgdReview', ten: tdNames.bgdReview, so: 5, gioTrungBinh: 22, dangCho: 0, choLauNhat: null }, { buoc: 'supplement', ten: tdNames.supplement, so: 1, gioTrungBinh: 9.5, dangCho: 0, choLauNhat: null }] : [],
     limited: !!limited,
   }
 }

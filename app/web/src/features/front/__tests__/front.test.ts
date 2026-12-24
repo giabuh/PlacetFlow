@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mountSfc } from '../../../../dev/mount-sfc.mts'
 import { renderSfc } from '../../../../dev/render-sfc.mts'
-import { DEFAULT_TERMS } from '../../../core/terms.ts'
+import { DEFAULT_TERMS, applyConfig } from '../../../core/terms.ts'
 import { whatToShow } from '../front.ts'
 
 const org = { orgName: 'Công ty Hòa Bình', terms: { ...DEFAULT_TERMS }, mau: null }
@@ -26,7 +26,8 @@ test('only a demo installation shows the page about PlacetFlow, with the sample 
 test('the front door: the organization, one main button, a paper to check', async () => {
   const html = await renderSfc('features/front/FrontDoor.vue', { org, login: () => {}, services: async () => [] })
   assert.match(html, /<h1[^>]*>Công ty Hòa Bình<\/h1>/)
-  assert.equal(html.match(/bg-blue text-canvas hover/g)!.length, 1)
+  assert.equal(html.replace(/<details[^]*?<\/details>/g, '').match(/bg-blue text-canvas hover/g)!.length, 1)
+  assert.match(html, /Trang này do Công ty Hòa Bình vận hành/)
   assert.ok(html.includes('Kiểm tra một văn bản bạn đang cầm') && html.includes('Chạy bằng PlacetFlow'))
   assert.doesNotMatch(html, /Docker|BPMN|Lấy số|OLP/)
 })
@@ -58,6 +59,12 @@ test('a guest is told when there is nothing for them, and a list that failed is 
   await page.settle()
   assert.match(page.text, /Hiện chưa có dịch vụ qua mạng cho người ngoài.*hãy hỏi nơi bạn đã nộp/)
   assert.doesNotMatch(page.text, /số thứ tự/)
+  assert.equal(page.find((p) => String(p.href).startsWith('tel:')), null, 'no number, no line')
+  applyConfig({ orgName: 'Công ty Hòa Bình', phone: '0236 000 0000' })
+  await page.settle()
+  assert.match(page.text, /Điện thoại Công ty Hòa Bình: 0236 000 0000/)
+  assert.ok(page.find((p) => p.href === 'tel:02360000000'))
+  applyConfig({})
   page.unmount()
 })
 

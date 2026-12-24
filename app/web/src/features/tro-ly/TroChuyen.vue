@@ -13,7 +13,7 @@ import { revealTarget } from '../../core/target.ts'
 import { asked } from './ask.ts'
 import { apBuoc, docSuyLuan, type SuyLuanStep } from './suy-luan.ts'
 import { giuNhap } from './nhap.ts'
-import { MAX, canAsk, errorText, stepText } from '../ekg/hoi-dap.ts'
+import { MAX, canAsk, errorText, nodeName, stepText } from '../ekg/hoi-dap.ts'
 import { keyOf, readTalk, readTyped, writeTalk, suggestionsFor, truocTu, nhapTu, soanTu, type ChatAnswer, type ChatCitation, type TalkMessage } from './hoi-thoai.ts'
 import type { ActionOutcome } from './lam-giup.ts'
 import { trang, thamSo, chiDuoc, goiYTrang, type PageContextRef } from './ngu-canh.ts'
@@ -222,8 +222,8 @@ defineExpose({ focus, fresh, toQuestion, started: computed(() => tin.value.lengt
                 <li v-for="c in sources(m.answer)" :key="c.key" class="flex items-center gap-1">
                   <div class="min-w-0 flex-1 py-1">
                     <UiButton v-if="c.href" variant="quiet" size="sm" :href="c.href">{{ c.kindLabel }}: {{ c.label }}</UiButton>
-                    <UiButton v-else-if="c.open" variant="quiet" size="sm" :disabled="nut?.busy" @click="nut?.open(c.key)">{{ c.kindLabel }}: {{ c.label }}</UiButton>
-                    <p v-else class="text-small wrap-anywhere">{{ c.kindLabel }}: {{ c.label }}</p>
+                    <UiButton v-else-if="c.open" variant="quiet" size="sm" :disabled="nut?.busy" @click="nut?.open(c.key)">{{ nodeName(c.kindLabel, c.label) }}</UiButton>
+                    <p v-else class="text-small wrap-anywhere">{{ nodeName(c.kindLabel, c.label) }}</p>
                     <p v-if="c.line" class="text-small text-fog wrap-anywhere">{{ c.line }}</p>
                     <p v-if="missing.has(`${i}:${c.key}`)" class="text-small text-amber">Mục này không còn trên trang.</p>
                   </div>

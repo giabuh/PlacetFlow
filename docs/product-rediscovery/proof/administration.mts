@@ -190,7 +190,7 @@ try {
     await capture(`organization-${width}`)
     await page.locator('#settings-save').click()
     await page.getByText('Đã lưu, áp dụng ngay cho mọi người').waitFor()
-    await page.locator('#settings-save').waitFor({ state: 'detached' })
+    await page.locator('#settings-save:disabled').waitFor()
 
     // --- setting up from the sample files as they are ---
     await open('as=goi', 'cai-dat?tab=pack')

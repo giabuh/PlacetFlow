@@ -13,6 +13,7 @@ import { NAVIGATE } from '../../core/run.ts'
 import { dateTime, shortDateTime } from '../../core/format.ts'
 import { t, T } from '../../core/terms.ts'
 import { textarea } from '../../ui/classes.ts'
+import { holding, leftOut, nameOf, receiversFor } from './giao-tam.ts'
 import { nhacFeedback, peopleText, reminderWhere, type NhacFeedback } from './nhac.ts'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
@@ -31,7 +32,8 @@ type Row = { key: string; gap: boolean; items: Item[] }
 type BanTinDialog = { card: Item; loading: boolean } & (
   | ({ kind: 'nhac' } & BanTinNhacXemResponse)
   | { kind: 'da-kiem-tra'; lyDo: string }
-  | ({ kind: 'giao-tam'; chon: string[]; nguoi: string; lyDo: string } & BanTinGiaoTamListResponse))
+  // hang: the cases still to come when they are handed over one by one; da: what was said of those already done
+  | ({ kind: 'giao-tam'; chon: string[]; hang: string[]; da: string[]; nguoi: string; lyDo: string } & BanTinGiaoTamListResponse))
 
 const props = defineProps({
   banTin: { type: Object as PropType<BanTinResponse | null>, default: null },
@@ -44,7 +46,7 @@ const props = defineProps({
   callApi: { type: Function as PropType<CallApi>, default: api },
   canAsk: { type: Boolean, default: true }, // without the assistant "Hỏi trợ lý" would lead nowhere
 })
-const emit = defineEmits<{ own: [id: string]; open: [link: BulletinLink]; hoi: [cau: string | undefined] }>()
+const emit = defineEmits<{ own: [id: string]; taken: []; open: [link: BulletinLink]; hoi: [cau: string | undefined] }>()
 const navigate = inject(NAVIGATE, null)
 
 const SHOWN = 5
@@ -113,7 +115,7 @@ function press(r: Row, c: Item, n: TheBanTinNut) {
   else if (n.link) { emit('open', n.link); navigate?.(n.link.route, {}, n.link.query ?? {}) }
   else if (n.ma === 'hoi') emit('hoi', n.cau)
   else if (n.ma === 'nhac') fill<BanTinNhacXemResponse>({ kind: 'nhac', card: c, loading: true, nguoiNhan: [], daNhac: [], kenh: null }, '/ban-tin/nhac', (x) => x)
-  else if (n.ma === 'giao-tam') fill<BanTinGiaoTamListResponse>({ kind: 'giao-tam', card: c, loading: true, viec: [], goiY: [], chon: [], nguoi: '', lyDo: '' }, '/ban-tin/giao-tam', (x) => ({ ...x, chon: x.viec.map((v) => v.id) }))
+  else if (n.ma === 'giao-tam') fill<BanTinGiaoTamListResponse>({ kind: 'giao-tam', card: c, loading: true, viec: [], goiY: [], vang: [], chon: [], hang: [], da: [], nguoi: '', lyDo: '' }, '/ban-tin/giao-tam', (x) => ({ ...x, chon: x.viec.map((v) => v.id) }))
   else if (n.ma === 'da-kiem-tra') dialog.value = { kind: 'da-kiem-tra', card: c, loading: false, lyDo: '' }
 }
 
@@ -125,12 +127,15 @@ const canConfirm = computed(() => {
   return reasonOk(d.lyDo) && (d.kind === 'da-kiem-tra' || (!!d.nguoi && d.chon.length > 0))
 })
 const handedOver = computed(() => dialog.value?.kind === 'giao-tam' && dialog.value.viec.some((v) => v.daGiao && (dialog.value as { chon: string[] }).chon.includes(v.id)))
-// Nobody is handed what they sent: whoever sent a ticked case leaves the list, and the list says why.
-const senders = computed(() => { const d = dialog.value; return d?.kind === 'giao-tam' ? d.goiY.filter((p) => p.daGui.some((id) => d.chon.includes(id))) : [] })
-const pick = (d: BanTinDialog & { kind: 'giao-tam' }, id: string, on: boolean) => {
-  d.chon = on ? [...d.chon, id] : d.chon.filter((x) => x !== id)
-  if (senders.value.some((p) => p.username === d.nguoi)) d.nguoi = ''
+// Only who may take every ticked case is offered (D68). When no one person can, the cases go one after the other.
+type HandOver = BanTinDialog & { kind: 'giao-tam' }
+const offered = computed(() => (dialog.value?.kind === 'giao-tam' ? receiversFor(dialog.value, dialog.value.chon) : []))
+function choose(d: HandOver, chon: string[], hang: string[] = []) {
+  Object.assign(d, { chon, hang })
+  if (!offered.value.some((g) => g.people.some((p) => p.username === d.nguoi))) d.nguoi = ''
 }
+const pick = (d: HandOver, id: string, on: boolean) => choose(d, on ? [...d.chon, id] : d.chon.filter((x) => x !== id))
+const titleOf = (d: HandOver, id: string) => `“${d.viec.find((v) => v.id === id)!.tieuDe}”`
 
 const showChecked = ref(false)
 async function confirm() {
@@ -143,8 +148,17 @@ async function confirm() {
     if (d.kind === 'nhac') done.value[d.card.key] = { ...nhacFeedback(await post<BanTinNhacResponse>('/ban-tin/nhac', {})), gone: ['nhac'] }
     else if (d.kind === 'giao-tam') {
       const { daGiao } = await post<BanTinGiaoTamResponse>('/ban-tin/giao-tam', { viec: d.chon, username: d.nguoi, lyDo: d.lyDo.trim() })
-      done.value[d.card.key] = { trangThai: 'da-giao', tone: 'ok', detail: '', text: `Bạn đã giao ${daGiao} ${t('hoSo')} cho ${d.goiY.find((p) => p.username === d.nguoi)!.ten} lúc ${clock(new Date().toISOString())}.`,
-        gone: daGiao === d.viec.length ? ['xu-ly', 'nhac'] : [], changed: true }
+      const to = d.goiY.find((p) => p.username === d.nguoi)!, at = clock(new Date().toISOString())
+      const what = d.hang.length || d.da.length ? titleOf(d, d.chon[0]!) : `${daGiao} ${t('hoSo')}`
+      d.da.push(to.toi ? `Bạn đã nhận ${what} lúc ${at}. Mở ${T('hopViec')} để quyết định.` : `Bạn đã giao ${what} cho ${to.ten} lúc ${at}.`)
+      done.value[d.card.key] = { trangThai: 'da-giao', tone: 'ok', detail: '', text: d.da.join(' '), gone: daGiao === d.viec.length || d.da.length === d.viec.length ? ['nhac', ...(to.toi ? [] : ['xu-ly'])] : [], changed: true }
+      if (to.toi) emit('taken')
+      if (d.hang.length) {
+        choose(d, d.hang.slice(0, 1), d.hang.slice(1))
+        await nextTick()
+        document.getElementById('giao-tam-da')?.focus()
+        return
+      }
     } else {
       await post('/ban-tin/da-kiem-tra', { lyDo: d.lyDo.trim() })
       showChecked.value = true
@@ -187,7 +201,7 @@ const TONE: Record<NhacFeedback['tone'], string> = { ok: 'text-green', wait: 'te
 </script>
 
 <template>
-  <UiPanel id="can-xu-ly" flush :title="count ? `Cần bạn xử lý · ${count}` : 'Cần bạn xử lý'">
+  <UiPanel id="can-xu-ly" flush :title="count ? `Cần bạn xử lý · ${count} mục` : 'Cần bạn xử lý'">
     <template v-if="summary || banTin?.syncedAt" #actions>
       <UiButton v-if="summary" icon="sparkles" variant="quiet" size="sm" :aria-expanded="showSummary" aria-controls="ban-tin-tom-tat" @click="showSummary = !showSummary">{{ showSummary ? 'Ẩn tóm tắt' : 'Tóm tắt của trợ lý' }}</UiButton>
       <span v-if="banTin?.syncedAt" class="text-micro text-fog">Dữ liệu lúc {{ clock(banTin.syncedAt) }}</span>
@@ -233,7 +247,7 @@ const TONE: Record<NhacFeedback['tone'], string> = { ok: 'text-green', wait: 'te
           </div>
         </div>
       </li>
-      <li v-if="count > SHOWN" class="px-4.5 py-2"><UiButton id="can-xu-ly-them" variant="quiet" :aria-expanded="all" @click="all = !all">{{ all ? 'Thu gọn' : `Xem thêm ${count - SHOWN} việc` }}</UiButton></li>
+      <li v-if="count > SHOWN" class="px-4.5 py-2"><UiButton id="can-xu-ly-them" variant="quiet" :aria-expanded="all" @click="all = !all">{{ all ? 'Thu gọn' : `Xem thêm ${count - SHOWN} mục` }}</UiButton></li>
     </ul>
     <div v-else-if="loading" role="status" aria-label="Đang tải việc cần xử lý" class="flex flex-col gap-3 p-4.5"><div v-for="n in 3" :key="n" class="h-6 rounded-input bg-paper"></div></div>
     <p v-else-if="!failed" id="can-xu-ly-het" class="flex items-center gap-2 px-4.5 py-4 text-steel"><UiIcon name="circle-check" class="text-green" />Hôm nay không có việc nào cần bạn.</p>
@@ -264,22 +278,36 @@ const TONE: Record<NhacFeedback['tone'], string> = { ok: 'text-green', wait: 'te
           <p v-if="dialog.daNhac.length" class="text-steel wrap-anywhere">Hôm nay {{ peopleText(dialog.daNhac) }} đã được nhắc rồi.</p>
         </template>
         <template v-else-if="dialog.kind === 'giao-tam' && dialog.viec.length">
-          <fieldset class="flex flex-col gap-1.5">
+          <p v-if="dialog.da.length" id="giao-tam-da" role="status" tabindex="-1" class="text-small font-semibold text-green wrap-anywhere focus:outline-none">{{ dialog.da.at(-1) }}</p>
+          <div v-if="dialog.da.length || dialog.hang.length" id="giao-tam-dang" class="text-small wrap-anywhere">
+            <p class="text-steel">Giao từng {{ t('hoSo') }}, {{ dialog.hang.length ? `còn ${dialog.hang.length} ${t('hoSo')} sau ${t('hoSo')} này` : `đây là ${t('hoSo')} cuối` }}:</p>
+            <template v-for="v in dialog.viec.filter((x) => x.id === (dialog as HandOver).chon[0])" :key="v.id"><p class="font-semibold">{{ v.tieuDe }}</p><p v-if="holding(v)" class="text-steel">{{ holding(v) }}</p></template>
+          </div>
+          <fieldset v-else class="flex flex-col gap-1.5">
             <legend class="mb-1 text-small font-semibold">{{ T('hoSo') }}</legend>
             <label v-for="v in dialog.viec" :key="v.id" class="flex items-start gap-2 text-small">
               <input :id="`giao-tam-viec-${v.id}`" type="checkbox" :checked="dialog.chon.includes(v.id)" class="mt-0.5" @change="pick(dialog, v.id, ($event.target as HTMLInputElement).checked)" />
-              <span class="wrap-anywhere">{{ v.tieuDe }} · chờ {{ v.soNgay }} ngày<span v-if="v.daGiao" class="block text-charcoal">Đã giao cho <b class="font-semibold">{{ v.daGiao.ten }}</b><template v-if="v.daGiao.luc"> lúc {{ shortDateTime(v.daGiao.luc) }}</template></span></span>
+              <span class="min-w-0 wrap-anywhere">{{ v.tieuDe }} · chờ {{ v.soNgay }} ngày<span v-if="holding(v)" class="block text-steel">{{ holding(v) }}</span><span v-if="v.daGiao" class="block text-charcoal">Đã giao cho <b class="font-semibold">{{ v.daGiao.ten }}</b><template v-if="v.daGiao.luc"> lúc {{ shortDateTime(v.daGiao.luc) }}</template></span></span>
             </label>
           </fieldset>
           <fieldset class="flex flex-col gap-1.5">
             <legend class="mb-1 text-small font-semibold">{{ handedOver ? 'Đổi người, giao cho' : 'Giao cho' }}</legend>
             <p v-if="handedOver" class="text-small text-steel">Người đang được giao sẽ không còn thấy {{ t('hoSo') }} bạn chuyển đi.</p>
-            <p v-if="dialog.goiY.length === senders.length" class="text-small text-fog">Không có ai cùng {{ t('donVi') }} hoặc trong Ban Giám đốc để giao.</p>
-            <label v-for="p in dialog.goiY.filter((x) => !senders.includes(x))" :key="p.username" class="flex items-start gap-2 text-small">
-              <input :id="`giao-tam-nguoi-${p.username}`" type="radio" name="giao-tam-nguoi" :checked="dialog.nguoi === p.username" class="mt-0.5" @change="dialog.nguoi = p.username" />
-              <span class="wrap-anywhere"><span class="font-semibold">{{ p.ten }}</span> · {{ p.ly }}</span>
-            </label>
-            <p v-if="senders.length" id="giao-tam-nguoi-gui" class="text-small text-steel wrap-anywhere">Không giao được cho {{ senders.map((p) => p.ten).join(', ') }}: {{ t('nguoiGui') }} không tự duyệt {{ t('hoSo') }} của mình.</p>
+            <p v-if="!dialog.chon.length" class="text-small text-steel">Chọn {{ t('hoSo') }} trước.</p>
+            <template v-else>
+              <div v-if="!offered.length" id="giao-tam-khong-ai" class="flex flex-col items-start gap-2 text-small">
+                <p>{{ dialog.chon.length > 1 ? `Không có một người nào nhận được cả ${dialog.chon.length} ${t('hoSo')} đã chọn.` : `Không có ai nhận được ${t('hoSo')} này.` }}</p>
+                <UiButton v-if="dialog.chon.length > 1" id="giao-tam-tung-ho-so" size="sm" @click="choose(dialog, dialog.chon.slice(0, 1), dialog.chon.slice(1))">Giao từng {{ t('hoSo') }}</UiButton>
+              </div>
+              <template v-for="g in offered" :key="g.nhan">
+                <p class="mt-1 text-micro font-semibold text-steel">{{ g.nhan }}</p>
+                <label v-for="p in g.people" :key="p.username" class="flex items-start gap-2 text-small">
+                  <input :id="`giao-tam-nguoi-${p.username}`" type="radio" name="giao-tam-nguoi" :checked="dialog.nguoi === p.username" class="mt-0.5" @change="dialog.nguoi = p.username" />
+                  <span class="min-w-0 wrap-anywhere"><span class="font-semibold">{{ nameOf(p) }}</span> · {{ p.ly }}</span>
+                </label>
+              </template>
+              <p v-if="leftOut(dialog, dialog.chon)" id="giao-tam-vang" class="mt-1 text-small text-steel wrap-anywhere">{{ leftOut(dialog, dialog.chon) }}</p>
+            </template>
           </fieldset>
         </template>
         <UiField v-if="dialog.kind !== 'nhac' && !dialog.loading" id="ban-tin-ly-do" label="Lý do" hint="Ít nhất 3 ký tự. Lý do được lưu lại." required>

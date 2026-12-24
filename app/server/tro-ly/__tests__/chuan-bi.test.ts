@@ -164,8 +164,8 @@ test('a reminder names who gets it, and offers no step where nobody is left to r
 
 test('a hand-over: leaders only, the person matched among the suggestions, the reason asked for when missing', async () => {
   const handOver = { viec: [{ id: 't1', tieuDe: 'Mua máy in', soNgay: 5 }, { id: 't2', tieuDe: 'Mua bàn', soNgay: 4 }],
-    goiY: [{ username: 'tp.mkt', ten: 'Hoàng Thu Hà', ly: 'Phòng Marketing', daGui: [] }, { username: 'gd.khang', ten: 'Đỗ Minh Quân', ly: 'Ban Giám đốc', daGui: [] },
-      { username: 'nv.ha', ten: 'Lê Thị Hà', ly: 'Phòng Marketing', daGui: ['t2'] }] }
+    goiY: [{ username: 'tp.mkt', ten: 'Hoàng Thu Hà', ly: 'Phòng Marketing', viec: ['t1', 't2'] }, { username: 'gd.khang', ten: 'Đỗ Minh Quân', ly: 'Ban Giám đốc', viec: ['t1', 't2'] },
+      { username: 'nv.ha', ten: 'Lê Thị Hà', ly: 'Phòng Marketing', viec: ['t1'] }] }
   const get = async (p: string) => (p === '/api/ban-tin?gon=1' ? bulletin([OVERDUE('overdue:a', 'Đề nghị mua sắm', 5), OVERDUE('overdue:b', 'Đề nghị tạm ứng', 7)])
     : p.startsWith('/api/ban-tin/giao-tam?key=') ? handOver : null)
   const cb = createChuanBi({ get, post: noPost, now: () => NOW })

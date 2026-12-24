@@ -253,7 +253,7 @@ check "the holder downloads the PDF" 200 "$(curl -s -o "$pdf" -w '%{http_code}' 
 text=$(pdftotext -enc UTF-8 -layout "$pdf" - 2>/dev/null | tr '\n' ' ' | tr -s ' ')
 rm -f "$pdf"
 check "the paper names the organization" true "$(grep -qF "$ORG" <<<"$text" && echo true || echo false)"
-check "the paper carries the ledger anchor (Mốc sổ ghi)" true "$(grep -qF 'Mốc sổ ghi' <<<"$text" && echo true || echo false)"
+check "the paper carries the ledger anchor (Dấu kiểm tra)" true "$(grep -qF 'Dấu kiểm tra' <<<"$text" && echo true || echo false)"
 
 # --- 7. Public verification.
 v=$(curl -s "$PUB/public/verify/$doc_id")

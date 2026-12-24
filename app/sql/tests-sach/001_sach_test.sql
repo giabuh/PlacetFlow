@@ -17,6 +17,7 @@ DO $$ BEGIN
   ASSERT (SELECT cot ? 'bo_mon' FROM api.nguon_du_lieu WHERE view = 'can_bo'), 'bo_mon stays: duyet-de-cuong.dieu-kien.dmn reads cb_bo_mon';
   ASSERT NOT EXISTS (SELECT 1 FROM api.nguon_du_lieu WHERE (nhan || phong_ban || cot::text) ~* 'sinh viên|cán bộ|tờ trình|bộ môn|khoa|trưởng phòng'), 'no school word in the registry';
   ASSERT to_regclass('api.hoc_phan') IS NULL AND to_regclass('api.han_muc_giay') IS NULL, 'the demo views stay out';
+  ASSERT NOT EXISTS (SELECT 1 FROM api.cau_hinh), 'no settings row: nothing must be configured before first use';
   ASSERT NOT EXISTS (SELECT 1 FROM dao_tao.sinh_vien), 'sinh_vien empty';
   ASSERT NOT EXISTS (SELECT 1 FROM nhan_su.don_vi), 'don_vi empty';
   ASSERT NOT EXISTS (SELECT 1 FROM nhan_su.can_bo), 'can_bo empty';

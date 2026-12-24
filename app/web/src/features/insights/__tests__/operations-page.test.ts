@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { ref } from 'vue'
 import { mountSfc } from '../../../../dev/mount-sfc.mts'
 import type { ProgressResponse, ProgressRow } from '../../../../../server/insights/types.ts'
+import { thayDoiPaths } from '../../../../dev/fixtures.ts'
 import { NAVIGATE, RELOAD, ROUTE, RUN } from '../../../core/run.ts'
 import { apiError } from '../../../core/api-error.ts'
 import type { RouteQuery } from '../../../core/router.ts'
@@ -14,9 +15,9 @@ const row = (id: string, over: Partial<ProgressRow> = {}): ProgressRow => ({ id,
 const answer = (rows: ProgressRow[], over: Partial<ProgressResponse> = {}): ProgressResponse => ({ slowest: [], processes: [{ key: 'to-trinh', name: 'Duyệt tờ trình' }, { key: 'giay', name: 'Xin giấy' }], counts: { open: 14, overdue: 2, sender: 1 }, step: null, rows, total: rows.length, page: 1, size: 50, limited: false, ...over })
 const KEY = 'overdue:to-trinh:tpReview'
 
-async function open(reply: (path: string, body?: unknown) => unknown, query: RouteQuery = {}) {
+async function open(reply: (path: string, body?: unknown) => unknown, query: RouteQuery = {}, props: object = {}) {
   const route = ref({ name: 'operations', params: {}, query }), asked: string[] = []
-  const page = await mountSfc('features/insights/Operations.vue', {
+  const page = await mountSfc('features/insights/Operations.vue', { ...props,
     provide: { [RUN]: (_: string, fn: () => unknown) => fn(), [RELOAD]: ref(0), [ROUTE]: route, [NAVIGATE]: (name: string, _: unknown, q: RouteQuery = {}) => { route.value = { name, params: {}, query: q } } },
     callApi: async (path: string, options?: { body?: unknown }) => { asked.push(path); const r = reply(path, options?.body); if (r instanceof Error) throw r; return r } })
   await page.settle()
@@ -44,6 +45,27 @@ test('each process says its slowest step now, three first, and leads to that ste
   assert.equal(page.el('cham-d'), null)
   await page.click('cham-nhat-them')
   assert.ok(page.el('cham-d'))
+})
+
+test('the step that is usually slow stands on the first page, in minutes when it is quick, and leads to the times of every step', async () => {
+  const usual = [{ key: 'to-trinh', process: 'Duyệt tờ trình', step: 'tpReview', name: 'Trưởng phòng duyệt', hours: 0.05, done: 9 }, { key: 'giay', process: 'Xin giấy', step: 'ct', name: 'CTSV duyệt', hours: 0.02, done: 3 }]
+  const reply = (path: string) => (path === '/progress/thuong-cham' ? usual : path.startsWith('/operations/') ? { key: 'giay', name: 'Xin giấy', columns: [], open: 0, overdue: 0, limited: false } : path.endsWith('/duong-di') ? { ...thayDoiPaths('admin', 'mua-sam', 1), thoiGian: [{ buoc: 'ct', ten: 'CTSV duyệt', so: 3, gioTrungBinh: 0.02, dangCho: 0, choLauNhat: null }] } : answer([row('1')]))
+  const { page, route, asked } = await open(reply, {}, { leader: true })
+  assert.match(page.text, /Thường chậm nhất: Trưởng phòng duyệt của Duyệt tờ trình, trung bình 3 phút \(9 lượt đã xong\)\./)
+  assert.ok(page.find((p) => p.href === '#/van-hanh?quy-trinh=to-trinh&xem=cot&mo=thoi-gian'))
+  route.value = { ...route.value, query: { 'quy-trinh': 'giay' } }
+  await page.settle()
+  assert.match(page.text, /Thường chậm nhất: CTSV duyệt, trung bình 1 phút/)
+  route.value = { ...route.value, query: { 'quy-trinh': 'giay', xem: 'cot', mo: 'thoi-gian' } }
+  await page.settle()
+  await page.settle()
+  assert.ok(asked.includes('/thay-doi/giay/duong-di'), 'the times are open already')
+  assert.match(page.text, /Thời gian trung bình ở mỗi bước[\s\S]*CTSV duyệt \(3 lượt đã xong\)[\s\S]*1 phút/)
+  page.unmount()
+  const other = await open(reply)
+  assert.ok(!other.asked.includes('/progress/thuong-cham') && !/Thường chậm nhất/.test(other.page.text), 'only for who may open the times')
+  const lost = await open((path) => (path === '/progress/thuong-cham' ? new Error('x') : answer([row('1')])), {}, { leader: true })
+  assert.match(lost.page.text, /Hồ sơ 1/, 'the list stands without the line')
 })
 
 test('the figures are the filters: pressing one asks for that list and puts it in the address', async () => {

@@ -3,7 +3,7 @@
 // is said on → one of the fixed actions with its slots, by code alone. Pure. A question goes to Hỏi đáp ('hoi-dap'); an action
 // word the rules cannot settle is 'khong-ro', which the model may then read (phan-loai.ts). Nothing here runs anything.
 import { fold, khoangTien } from './so-tien.ts'
-import { hoiNhacNgay } from '../ekg/duong-tat.ts'
+import { hoiNhacNgay, huongDan } from '../ekg/duong-tat.ts'
 import { nhanKhaNang } from './kha-nang.ts'
 import type { NhanViecResult, PageRef, QuyetDinhSoan } from './types.ts'
 
@@ -20,7 +20,7 @@ const XEP = [/ (nen|can) (duyet|lam|xu ly) (gi|cai gi|cai nao|viec nao|ho so nao
 // "hãy" only with its accent: folded it is "hay" (often), as in "vì sao hay bị trả lại?".
 const IMPERATIVE = / (giup|di|nhe|nha|dum|ho toi|cho toi) /
 const HAY = /(?<!\p{L})hãy(?!\p{L})/iu
-const QUESTION_END = / (bao nhieu|vi sao|tai sao|the nao|lam sao|chua|gi|nao|khong) $/
+const QUESTION_END = / (bao nhieu|vi sao|tai sao|the nao|lam sao|chua|gi|nao|khong|dau) $/
 // A sentence about buying or a budget is Hỏi đáp's (it drafts the request), never an action on the inbox.
 const ASK = / (mua|ngan sach|bao nhieu|la gi|tai sao|vi sao) /
 const NOT_APPROVE = ['khong duyet', 'chua duyet', 'da duyet', 'duoc duyet', 'dang duyet', 'duyet chua', 'nguoi duyet', 'buoc duyet', 'cho duyet']
@@ -83,7 +83,10 @@ export function nhanViec(text: unknown, trang: PageRef | { loai: string } | null
   const raw = String(text ?? '').normalize('NFC')
   if (nhanKhaNang(raw, trang) || hoiNhacNgay(raw)) return { viec: 'hoi-dap' }
   const f = fold(raw)
-  const w = wordsOf(f)
+  // "Nhà cung cấp" folds to "nha", which is also a plea ("duyệt nha").
+  const w = wordsOf(f).replaceAll(' nha cung cap ', ' ncc ')
+  // Words the rules cannot settle: a question how to do something is Hỏi đáp's, the rest is for the model.
+  const unsure = (): NhanViecResult => (huongDan(raw) ? { viec: 'hoi-dap' } : { viec: 'khong-ro' })
   if (has(w, 'giao tam')) return giaoTam(raw, f)
   if (XEP.some((re) => re.test(w))) return { viec: 'xep-viec' }
   const question = /\?\s*$/.test(raw) || QUESTION_END.test(w)
@@ -91,11 +94,11 @@ export function nhanViec(text: unknown, trang: PageRef | { loai: string } | null
   if (has(w, 'nhac')) return { viec: 'nhac' }
   const decide = soanYKien(raw, f)
   if (decide && !(decide.quyetDinh === 'bo-sung' && !has(w, 'tra lai', 'bo sung') && !has(w, 'thieu'))) {
-    return trang.loai === 'ho-so' ? decide : { viec: 'khong-ro' }
+    return trang.loai === 'ho-so' ? decide : unsure()
   }
   if (has(w, 'duyet') && !has(w, ...NOT_APPROVE) && MANY.test(w)) return { viec: 'duyet-nhanh', tien: khoangTien(raw) }
   // Not a question and not about buying: words the rules do not know ("cho qua", "réo"), which the model reads.
-  if (ACTION.test(w)) return { viec: 'khong-ro' }
+  if (ACTION.test(w)) return unsure()
   // A greeting or two words ("xin chào") is no request to act on.
-  return ASK.test(w) || w.trim().split(' ').length < 3 ? { viec: 'hoi-dap' } : { viec: 'khong-ro' }
+  return ASK.test(w) || w.trim().split(' ').length < 3 ? { viec: 'hoi-dap' } : unsure()
 }

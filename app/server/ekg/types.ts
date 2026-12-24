@@ -1517,6 +1517,8 @@ export type PathDuration = {
   choLauNhat: number | null // whole hours of the longest of those
 }
 
+export type UsuallySlow = { key: string; process: string; step: string; name: string; hours: number; done: number } // done: how many the average is of
+
 export type PathsResult = {
   soHoSo: number
   soXong: number
@@ -1961,8 +1963,12 @@ export type BanTinNhacResponse = {
 }
 
 export type BanTinGiaoTamListResponse = {
-  viec: Array<{ id: string; tieuDe: unknown; soNgay: number; daGiao: { ten: string; luc: string | null } | null }> // daGiao: who has it for now; luc: null when only the first time is known
-  goiY: Array<{ username: string; ten: string; ly: string; daGui: string[] }> // daGui: the cases this person sent, never theirs to decide
+  // dangGiu: who else may decide it now, by name; daGiao: who a leader gave it to for now; luc: null when only the first time is known
+  viec: Array<{ id: string; tieuDe: unknown; soNgay: number; dangGiu: string[]; daGiao: { ten: string; luc: string | null } | null }>
+  // In the order they are offered. viec: the cases this person may take; toi: the leader who asks
+  goiY: Array<{ username: string; ten: string; ly: string; nhom: 'truong' | 'bgd' | 'nhan-vien'; viec: string[]; toi?: true }>
+  // Who is left out for these cases: sent them, may decide them already, or has no account that signs in
+  vang: Array<{ ten: string; vi: 'gui' | 'giu' | 'tat'; viec: string[]; toi?: true }>
 }
 
 export type BanTinGiaoTamResponse = {
@@ -2338,6 +2344,7 @@ export type HoiDapAskResponse = {
 }
 
 export type HoiDapUserLike = {
+  username?: string
   token: string
   roles?: string[]
 }
@@ -2352,6 +2359,7 @@ export type HoiDapNodeResponse = {
   kindLabel: string
   label: string
   facts: Array<{ name: string; value: string }>
+  dataCheck?: { points: string[]; note: string } // a supplier: what this reader may be told that the data say (hoi-dap.ts)
   links: Array<{ edge: string; edgeLabel: string; key: string; kind: string; kindLabel: string; label: string }>
 }
 

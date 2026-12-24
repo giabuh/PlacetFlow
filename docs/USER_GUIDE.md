@@ -39,7 +39,7 @@ Sau khi đăng nhập, bạn thấy **Trang chính**: phần **Cần bạn làm*
 1. Bấm **Tạo đề nghị**, chọn thứ bạn muốn gửi. Mỗi mục cho biết ai có thể duyệt và bạn nhận được văn bản gì.
 2. Điền biểu mẫu. Khi tổ chức có bật AI, bạn có thể mở **Mô tả bằng lời để AI điền giúp**, viết nhu cầu rồi bấm **Điền giúp**. Trợ lý chỉ điền ô còn trống; bạn đọc lại trước khi gửi.
 3. Ô nhà cung cấp: gõ tên hoặc mã số thuế rồi chọn trong danh sách. Không có thì bấm **Không thấy trong danh sách** và ghi tên; người duyệt sẽ được báo.
-4. Đọc phần **Trước đây hay bị trả lại vì** dưới biểu mẫu nếu có: đó là những lỗi người gửi trước hay gặp.
+4. Đọc phần **Trước đây hay bị trả lại vì** dưới biểu mẫu nếu có: đó là những lỗi người gửi trước hay gặp. Phần này chỉ để nhắc: thiếu bạn vẫn gửi được, nhưng có thể bị trả lại.
 5. Bấm **Gửi đề nghị**. Hệ thống kiểm tra điều kiện rồi mới gửi. Có chỗ cần xem lại thì trang nói rõ chỗ nào; bấm **Sửa lại** để tới đúng mục đó, hoặc **Vẫn gửi**.
 
 Đang điền dở mà rời trang, lần sau mở lại biểu mẫu bạn chọn **Tiếp tục nội dung đang điền** hoặc **Bỏ và điền từ đầu**.
@@ -48,7 +48,7 @@ Nếu bạn là người duyệt duy nhất của một bước, đề nghị c�
 
 ## Theo dõi đề nghị của bạn
 
-Mở **Đề nghị của tôi** rồi bấm vào một đề nghị. Đầu trang cho biết đề nghị đang ở đâu, ai đang xem và bạn có cần làm gì không. Bên dưới là **Các bước**, **Nội dung đã gửi** và **Lịch sử xử lý**. Bước nào được bỏ qua thì có dòng ghi lý do. Trong danh sách, bấm **Đang xử lý**, **Đã duyệt** hoặc **Từ chối** để lọc.
+Mở **Đề nghị của tôi** rồi bấm vào một đề nghị. Đầu trang cho biết đề nghị đang ở đâu, ai đang xem và bạn có cần làm gì không. Bên dưới là **Các bước**, **Nội dung đã gửi** và **Lịch sử xử lý**. **Các bước** cho biết ai duyệt tiếp theo và khi nào hồ sơ lên Ban Giám đốc. Bước nào được bỏ qua thì có dòng ghi lý do. Trong danh sách, bấm **Đang xử lý**, **Đã duyệt**, **Từ chối** hoặc **Đã rút, đã hủy** để lọc; đề nghị chờ từ 3 ngày ghi "chậm hơn thường lệ". Trên điện thoại, trang này là mục **Của tôi** ở thanh dưới cùng.
 
 | Trang ghi | Bạn làm gì |
 |---|---|
@@ -58,7 +58,7 @@ Mở **Đề nghị của tôi** rồi bấm vào một đề nghị. Đầu tra
 | Từ chối | Đọc lý do. Muốn thử lại, bấm **Sửa và gửi lại**: nội dung cũ được điền sẵn. |
 | Đã thu hồi | Văn bản không còn giá trị; trang ghi ngày và lý do. |
 
-**Rút lại đề nghị:** khi chưa ai xử lý, mở đề nghị và bấm **Rút lại đề nghị**. Đề nghị dừng lại, vẫn nằm trong danh sách với trạng thái Đã rút lại và không khôi phục được. Nếu đã có người xử lý, hãy nhờ người đang giữ trả lại hoặc từ chối.
+**Sửa hoặc rút lại đề nghị đã gửi:** khi chưa ai xử lý, mở đề nghị và bấm **Rút lại đề nghị**. Muốn sửa thì bấm tiếp **Tạo đề nghị mới**: nội dung cũ được điền sẵn. Đề nghị dừng lại, vẫn nằm trong danh sách với trạng thái Đã rút lại và không khôi phục được. Nếu đã có người xử lý, hãy nhờ người đang giữ trả lại hoặc từ chối.
 
 ## Dùng một ứng dụng
 
@@ -77,7 +77,7 @@ Việc điền thêm thông tin thì điền xong và bấm nút ở cuối tran
 
 Quyết định được ghi lại và không rút lại được. Bạn không tự duyệt được đề nghị do chính mình gửi. Quyết định xong, trang cho biết hồ sơ đi tiếp tới ai và tự cập nhật khi văn bản được cấp; **Mở việc tiếp theo** mở hồ sơ chờ lâu nhất.
 
-**Đọc lại lý do mình đã ghi:** mở lại hồ sơ; ý kiến và lý do duyệt ngoại lệ của bạn nằm ở **Các bước**. Lý do duyệt ngoại lệ cũng được in trên văn bản nên người gửi đọc được. Hồ sơ quay lại sau khi bạn đã duyệt thì dòng đầu ghi bạn duyệt lúc nào và vì sao nó quay lại.
+**Đọc lại lý do mình đã ghi:** mở lại hồ sơ; ý kiến và lý do vẫn duyệt của bạn nằm ở **Các bước**. Lý do vẫn duyệt cũng được in trên văn bản nên người gửi đọc được. Hồ sơ quay lại sau khi bạn đã duyệt thì dòng đầu ghi bạn duyệt lúc nào và vì sao nó quay lại.
 
 **Câu gợi ý ở đầu trang:** "Cần xem kỹ" nghĩa là có điểm nặng phải đọc trước, hệ thống không gợi ý duyệt. "Nên yêu cầu bổ sung" nghĩa là nên hỏi lại người gửi. "Xem lại …" chỉ nhắc bạn nhìn kỹ một chỗ, không khuyên duyệt hay từ chối.
 
@@ -98,7 +98,7 @@ Trang này có cho ban giám đốc, người quản trị quy trình và ngư�
 
 **Tổng quan** mở đầu bằng **Cần bạn xử lý**: việc gấp nhất đứng đầu và đã mở sẵn, kèm nút như **Nhắc người duyệt** hoặc **Giao người khác**. Lời nhắc hiện trên việc của người được nhắc, mỗi người một lần mỗi ngày cho một bước. Hồ sơ không giao được cho chính người đã gửi nó; muốn đổi người làm thay thì bấm **Đổi người**, người trước không còn thấy hồ sơ đó. Phần **Số liệu** ở dưới tính theo 7, 30 hoặc 90 ngày; bấm một con số để xem danh sách làm nên nó.
 
-**Nhật ký quyết định** (ban giám đốc, quản trị quy trình) ghi ai đã quyết định gì, lúc nào và đã thấy gì lúc đó. Mỗi dòng có số tiền; mức ảnh hưởng cao có kèm lý do ngắn. Mở một dòng để đọc ý kiến, quy tắc không đạt và lý do duyệt ngoại lệ; quyết định cũ hơn có thể không lưu các mục này. Trên điện thoại, bấm **Lọc** để mở các bộ lọc. Tìm theo nội dung, người quyết định hoặc ngày. Dòng "Bản ghi còn nguyên, chưa ai sửa từ lúc quyết định" nghĩa là nội dung chưa bị thay đổi; nó không nói quyết định đúng hay sai. Bấm **In tờ căn cứ** để in một bản ghi.
+**Nhật ký quyết định** (ban giám đốc, quản trị quy trình) ghi ai đã quyết định gì, lúc nào và đã thấy gì lúc đó. Mỗi dòng có số tiền; mức ảnh hưởng cao có kèm lý do ngắn. Mở một dòng để đọc ý kiến, quy tắc không đạt và lý do vẫn duyệt; quyết định cũ hơn có thể không lưu các mục này. Trên điện thoại, bấm **Lọc** để mở các bộ lọc. Tìm theo nội dung, người quyết định hoặc ngày. Dòng "Bản ghi còn nguyên, chưa ai sửa từ lúc quyết định" nghĩa là nội dung chưa bị thay đổi; nó không nói quyết định đúng hay sai. Bấm **In tờ căn cứ** để in một bản ghi.
 
 **Dữ liệu tổ chức** (ban giám đốc, quản trị quy trình): ở tab **Tra cứu tổ chức**, gõ tên đơn vị, người hoặc nhà cung cấp để mở trang của mục đó và xem mọi thứ liên quan. Ô **Xem tại ngày** cho xem tổ chức như vào một ngày đã qua. Tab **Thiết bị** chỉ hiện khi có thiết bị gửi số đo.
 
@@ -220,11 +220,11 @@ Dành cho người có vai trò Quản trị hệ thống.
 
 ## Thiết lập tổ chức
 
-**Tên và cách gọi:** ban giám đốc hoặc quản trị hệ thống mở **Tổ chức** để đặt tên in trên văn bản, số điện thoại hiện cho khách ở biểu mẫu đăng ký, và bấm **Đổi cách gọi** để đổi các từ dùng trên mọi trang. Bấm **Lưu**. Văn bản đã cấp giữ nguyên tên cũ.
+**Tên và cách gọi:** ban giám đốc hoặc quản trị hệ thống mở **Tên tổ chức** để đặt tên in trên văn bản, số điện thoại hiện cho người ngoài ở trang đầu, trang kiểm tra văn bản và biểu mẫu công khai, và bấm **Đổi cách gọi** để đổi các từ dùng trên mọi trang. Bấm **Lưu**. Văn bản đã cấp giữ nguyên tên cũ.
 
-**Thiết lập từ tệp:** tạo đơn vị, tài khoản nhân viên và định mức cùng lúc từ bảng Excel. Việc này cần một tài khoản có đủ ba vai trò Ban Giám đốc, Quản trị quy trình và Quản trị hệ thống. Từ trang **Tổ chức**, bấm **Mở thiết lập** rồi đi qua bốn bước: chọn tệp, kiểm tra, quy trình gợi ý (khi có AI), cài. Mật khẩu lần đầu chỉ hiện ở thẻ vừa cài: bấm **Tải danh sách mật khẩu** ngay.
+**Thiết lập từ tệp:** tạo đơn vị, tài khoản nhân viên và định mức cùng lúc từ bảng Excel. Việc này cần một tài khoản có đủ ba vai trò Ban Giám đốc, Quản trị quy trình và Quản trị hệ thống. Từ trang **Tên tổ chức**, bấm **Mở thiết lập** rồi đi qua bốn bước: chọn tệp, kiểm tra, quy trình gợi ý (khi có AI), cài. Mật khẩu lần đầu chỉ hiện ở thẻ vừa cài: bấm **Tải danh sách mật khẩu** ngay.
 
-**Trạng thái hệ thống** (quản trị hệ thống) cho biết dịch vụ nào đang có vấn đề, ảnh hưởng gì và cần làm gì.
+**Trạng thái hệ thống** (quản trị hệ thống) cho biết dịch vụ nào đang có vấn đề, ảnh hưởng gì và cần làm gì. Mọi dịch vụ chạy bình thường mà vẫn có người thấy trang lạ thì bấm **Sao chép tình trạng để gửi** và gửi kèm tên trang, giờ xảy ra, câu báo lỗi.
 
 ## Quầy gọi số
 
@@ -246,7 +246,9 @@ Nút **⋯** có **Trả về hàng**, **Chuyển sang nơi khác** (khi bước
 
 Bấm **Trợ lý** ở thanh trên cùng hoặc Ctrl+J. Màn hình rộng: trợ lý đứng cạnh trang và ở lại khi bạn sang trang khác. Màn hình hẹp: trợ lý phủ lên trang, bấm nút đóng để quay lại. Trợ lý không có trên trang soạn quy trình.
 
-- Hỏi bằng lời thường: "Ngân sách phòng mình còn bao nhiêu?", "Việc nào nên duyệt trước?", "Bạn làm được gì?". Câu trả lời kèm nguồn, và chỉ dùng dữ liệu bạn được xem.
+- Hỏi bằng lời thường: "Ngân sách phòng mình còn bao nhiêu?", "Việc nào nên duyệt trước?", "Bạn làm được gì?". Câu trả lời kèm nguồn, và chỉ dùng dữ liệu bạn được xem. Có thể hỏi hai điều trong một câu; phần nào chưa trả lời được thì trợ lý nói rõ.
+- Hỏi cách làm một việc, ví dụ "Cách sửa đề nghị đã gửi?": bạn nhận các bước có đánh số và nút mở đúng trang.
+- Hỏi "Nhà cung cấp … có vấn đề gì không?" để biết dữ liệu các phòng có chỗ nào nên kiểm tra. Đó là gợi ý từ dữ liệu, không phải kết luận về công ty. "Chưa ghi nhận vấn đề nào" không có nghĩa là chắc chắn không có.
 - Bấm **Soạn đề nghị** và nói nhu cầu; trợ lý soạn nháp, bạn bấm **Mở bản nháp**, kiểm tra rồi tự gửi.
 - Bấm **Dừng** để ngừng, **Thử lại** để hỏi lại câu đó, **Trò chuyện mới** để bắt đầu lại. Chấm xanh trên nút **Trợ lý** nghĩa là có câu trả lời mới.
 

@@ -32,6 +32,9 @@ export function troubleOf(s: ServiceStatus): Trouble {
   return base
 }
 
+// All green and a page still behaves oddly: what to try, and what to pass on to whoever supports the installation.
+export const STILL_ODD = 'Có người vẫn thấy trang chạy lạ? Hãy bảo họ tải lại trang, hoặc đăng xuất rồi đăng nhập lại. Vẫn lạ thì gửi cho người hỗ trợ hệ thống: tên trang, giờ xảy ra, câu báo lỗi, và tình trạng dưới đây.'
+
 export function verdictOf(services: ServiceStatus[], notices = 0): Verdict {
   const down = services.filter((s) => !s.ok).map(troubleOf)
   const bad = down.filter((d) => d.tone === 'bad')

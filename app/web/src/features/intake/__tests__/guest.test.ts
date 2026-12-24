@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { mountSfc } from '../../../../dev/mount-sfc.mts'
 
 const FORM = { heading: 'Đăng ký học', courses: ['Tiếng Anh', 'Tin học'] }
-const ORG = { orgName: 'Trung tâm Mẫu', phone: '0236 3.841.000', terms: {}, mau: null }
+const ORG = { orgName: 'Trung tâm Mẫu', phone: '0236 000 0000', terms: {}, mau: null }
 async function open(org: object | null = ORG) {
   const sent: unknown[] = []
   const m = await mountSfc('features/intake/GuestIntake.vue', { org, send: async (body?: unknown) => { if (!body) return FORM; sent.push(body); return { received: true } } })
@@ -21,7 +21,7 @@ async function open(org: object | null = ORG) {
 test('a guest sees whose form it is and whom to call', async () => {
   const { m } = await open()
   assert.match(m.text, /Trung tâm Mẫu/)
-  assert.ok(m.find((p) => p.href === 'tel:02363841000'))
+  assert.ok(m.find((p) => p.href === 'tel:02360000000'))
   m.unmount()
   const without = await open({ ...ORG, phone: '' })
   assert.ok(!without.m.find((p) => String(p.href).startsWith('tel:')))
@@ -50,6 +50,6 @@ test('the confirmation repeats the number that will be called', async () => {
   await m.settle()
   assert.equal((sent[0] as { phone: string }).phone, '0905123456')
   assert.match(m.text, /0905 123 456/)
-  assert.match(m.text, /hãy gọi 0236 3\.841\.000/)
+  assert.match(m.text, /hãy gọi 0236 000 0000/)
   m.unmount()
 })

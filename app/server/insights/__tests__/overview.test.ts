@@ -237,7 +237,8 @@ test('summarize leader: approved and rejected by end time, average hours, AI war
 
   const labelled = summarize(input({ view: 'leader', unitLabels: { hcth: 'Phòng Hành chính - Tổng hợp' },
     quotas: [{ don_vi: 'hcth', han_muc: 10, da_duyet: 1, con_lai: 9 }, { don_vi: 'khoa-moi', han_muc: 5, da_duyet: 0, con_lai: 5 }] }))
-  assert.deepEqual(labelled.quotas!.map((q) => q.unit), ['Phòng Hành chính - Tổng hợp', 'Đơn vị chưa có trong danh sách (mã khoa-moi)'])
+  assert.deepEqual(labelled.quotas!.map((q) => q.unit), ['Phòng Hành chính - Tổng hợp', 'Mã “khoa-moi”, chưa có đơn vị nào mang mã này'])
+  assert.deepEqual(labelled.quotas!.map((q) => q.noUnit), [undefined, true])
 
   const admin = summarize(input({ view: 'admin', quotas: [{ don_vi: 'X', han_muc: 1, da_duyet: 0, con_lai: 1 }] }))
   assert.equal(admin.quotas, null)
@@ -274,6 +275,17 @@ test('a request its sender took back is no handled one: it leaves the average al
   const o = summarize(input({ instances: [inst({ id: 'a', startTime: s, endTime: after(s, 4 * HOUR), endActivityId: 'end-approved' }), back] }))
   assert.deepEqual([o.table![0].avgHours, o.table![0].completed, o.table![0].rejected], [4, 1, 0])
   assert.equal(summarize(input({ view: 'requester', instances: [back] })).activity[0].text, 'Bạn rút lại "Rút"')
+})
+
+test('finished is one figure: the card, the days, the rows and the lists behind them count the same cases', () => {
+  const s = ago(2 * DAY), e = ago(DAY), end = (id: string, over: Partial<OverviewInstance>) => inst({ id, startTime: s, endTime: e, ...over })
+  const data = input({ view: 'leader', instances: [end('a', { endActivityId: 'end-approved' }), end('b', { endActivityId: 'end-rejected' }), end('taken-back', { deleteReason: 'rut-lai' }), end('expired', {})] })
+  const o = summarize(data), [r] = o.table!
+  assert.equal(card(o, 'finished').value, 2)
+  assert.equal(r!.completed + r!.rejected, 2)
+  assert.equal(o.chart!.series.find((x) => x.id === 'finished')!.values.reduce((a, b) => a + b), 2)
+  assert.deepEqual(lineageOf(data, 'finished')!.members.map((m) => m.id).sort(), ['a', 'b'])
+  assert.equal(card(summarize({ ...data, view: 'requester' }), 'finished').value, 2)
 })
 
 test('summarize: limited data hides every trend', () => {
@@ -625,7 +637,7 @@ test('the overview explains each figure with the same sentences as the source di
   const out = summarize(input())
   assert.match(out.explain.running, /chưa kết thúc/)
   assert.match(out.explain.stale, /72 giờ/)
-  assert.match(out.explain.finished, /kết thúc trong kỳ/)
+  assert.match(out.explain.finished, /có kết quả trong kỳ.*Không tính hồ sơ đã rút lại/)
   assert.match(out.explain['process.avgHours'], /từ lúc gửi đến lúc kết thúc/)
   assert.match(out.explain['quota.used'], /phiếu phê duyệt/)
   for (const c of out.cards) assert.ok(out.explain[c.id], c.id)

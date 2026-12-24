@@ -23,7 +23,7 @@ test('UiStepCards labels each state clearly, and shows nobody by their login', a
   assert.match(html, /Yêu cầu bổ sung/)
   assert.match(html, /Trần Thị Bình/)
   assert.match(html, /Bạn ghi rõ phường cư trú\./)
-  assert.match(html, /Duyệt ngoại lệ vì: “Cần gấp cho kỳ thi\.”/)
+  assert.match(html, /Vẫn duyệt vì: “Cần gấp cho kỳ thi\.”/)
   assert.match(html, /Đang ở bước này/)
   assert.match(html, /Chỉ khi cần/)
   assert.match(html, /Hệ thống tự cấp/)

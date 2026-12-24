@@ -10,7 +10,7 @@ import type { Notice } from '../../../../server/registers/automation.ts'
 import DueRow from '../registers/DueRow.vue'
 import { money, shortDateTime } from '../../core/format.ts'
 import { routeOf } from '../../core/router.ts'
-import { t, T } from '../../core/terms.ts'
+import { config, t, T } from '../../core/terms.ts'
 import { initials, pages, processTitle, shown, type NavContext } from '../../layout/nav.ts'
 import { requestStatus, toneOf } from '../../ui/status.ts'
 import { forMe, inboxOrder, reminded, senderName, waited, type WorkItem } from '../requests/inbox.ts'
@@ -90,6 +90,8 @@ const doors = computed(() => {
     ...roles.includes('quan-tri-quy-trinh') && !none ? [{ id: 'new-process', title: `Tạo ${t('quyTrinh')} mới`, meta: 'Chọn một mẫu có sẵn hoặc tự tạo từng bước, rồi đưa vào sử dụng.', verb: 'Tạo', href: routeOf('canvas'), main: false }] : [],
     ...roles.includes('ban-giam-doc') ? [{ id: 'overview', title: pages().overview.title, meta: 'Số liệu của tổ chức và những việc cần bạn chú ý.', verb: 'Xem', href: routeOf('overview'), main: false }] : [],
     ...none ? [] : users,
+    // Public pages tell a guest to ask the organization. The name is known: the settings were read.
+    ...roles.includes('quan-tri-he-thong') && config.value.orgName && !config.value.phone ? [{ id: 'phone', title: 'Tổ chức chưa có số điện thoại', meta: 'Người ngoài kiểm tra giấy tờ của bạn không biết gọi số nào khi cần hỏi.', verb: 'Thêm số', href: routeOf('settings'), main: false }] : [],
     // The head of a unit; whoever sees every unit has other work first.
     ...props.context.lienThong && !['ban-giam-doc', 'quan-tri-quy-trinh', 'quan-tri-he-thong'].some((r) => roles.includes(r)) ? [{ id: 'data', title: pages().lienThong.title, meta: `Danh sách nhà cung cấp của ${t('phongBan')}, để ${t('nguoiDuyet')} thấy tên và được cảnh báo. Tồn kho, số lượng thì ghi trong Sổ dữ liệu.`, verb: 'Mở', href: routeOf('lienThong'), main: false }] : [],
   ]

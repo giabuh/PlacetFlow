@@ -124,10 +124,10 @@ test('a case the user sent is never batchable', () => {
 const HOUR = 36e5, NOW = Date.parse('2026-12-23T08:00:00Z')
 const row = (id: string, hours: number, more: Partial<WorkItem> = {}): WorkItem => ({ id, name: 'Duyệt', taskDefinitionKey: 'duyet', processKey: 'a', process: 'Mua sắm', title: 'Hồ sơ ' + id, createTime: new Date(NOW - hours * HOUR).toISOString(), ownRequest: false, escalation: null, impactLevel: null, impactFailed: false, review: true, ...more })
 
-test('whoever waited longest comes first, and the cases this person sent stand last', () => {
+test('whoever waited longest comes first, and the cases this person sent are not in the list', () => {
   const rows = [row('new', 1), row('own', 90, { ownRequest: true }), row('old', 80), row('mid', 5)]
-  assert.deepEqual(inboxRows(rows, {}, '').map((x) => x.id), ['old', 'mid', 'new', 'own'])
-  assert.deepEqual(inboxRows(rows, {}, '', ['new']).map((x) => x.id), ['new', 'old', 'mid', 'own'], 'the order the assistant proposed goes before')
+  assert.deepEqual(inboxRows(rows, {}, '').map((x) => x.id), ['old', 'mid', 'new'])
+  assert.deepEqual(inboxRows(rows, {}, '', ['new']).map((x) => x.id), ['new', 'old', 'mid'], 'the order the assistant proposed goes before')
   assert.deepEqual(forMe(rows).map((x) => x.id), ['new', 'old', 'mid'])
   assert.deepEqual(inboxRows([row('x', 1, { initiatorName: 'Đỗ Minh Hải' }), row('y', 2)], {}, 'do minh').map((x) => x.id), ['x'])
   assert.deepEqual(filterTasks([row('x', 80, { overdue: true }), row('y', 1)], { han: 'qua' }).map((x) => x.id), ['x'])
@@ -147,7 +147,6 @@ test('a row says one thing that is out of order, and red is only for a case that
   assert.deepEqual(note({ impactLevel: 'nghiem-trong', impactWhy: 'Ngân sách 109% sau khoản này', aiVerdict: 'khong-du-dieu-kien' }), ['bad', 'Không đủ điều kiện'])
   assert.deepEqual(note({ impactLevel: 'cao' }), ['wait', 'Ảnh hưởng cao'])
   assert.deepEqual(note({ impactFailed: true }), ['neutral', 'Chưa tính được ảnh hưởng'])
-  assert.deepEqual(note({ ownRequest: true, aiVerdict: 'can-luu-y' }), ['neutral', 'Bạn gửi · chờ người khác duyệt'])
 })
 
 test('a reminder says who and when, with the day when it is not of today', () => {

@@ -7,7 +7,7 @@ import { HttpError } from '../../errors.ts'
 import type { GwOptions } from '../../infra/platform.ts'
 import { createHoiDap, tokensOf, phrasesOf, keywordLine, periodOf } from '../hoi-dap.ts'
 import { budgetShares } from '../format.ts'
-import type { ChatFn, ChatMessage, ChatReply, Embedder, HoiDapAskResponse, HoiDapFact, HoiDapStepEvent } from '../types.ts'
+import type { BulletinData, ChatFn, ChatMessage, ChatReply, Embedder, HoiDapAskResponse, HoiDapFact, HoiDapStepEvent } from '../types.ts'
 
 const USER = { username: 'tp.mkt', token: 'user-token' }
 const CATALOG = {
@@ -35,9 +35,10 @@ type HarnessOpts = {
   lyDo?: unknown
   now?: Date
   duongTat?: boolean
+  docLech?: () => Promise<Pick<BulletinData, 'contacts' | 'conflicts'>>
 }
 
-function harness({ plan, answer, rows = [REQ], embedder, gwFail = () => false, nut = null, similar = [], tongHop, catalog = CATALOG, catalogFail = false, budget = {}, lyDo, now = new Date('2026-12-31T18:00:00Z'), duongTat = false }: HarnessOpts = {}) {
+function harness({ plan, answer, rows = [REQ], embedder, gwFail = () => false, nut = null, similar = [], tongHop, catalog = CATALOG, catalogFail = false, budget = {}, lyDo, now = new Date('2026-12-31T18:00:00Z'), duongTat = false, docLech }: HarnessOpts = {}) {
   const calls: Array<{ token: string; path: string; p: Record<string, unknown> | undefined }> = []
   const prompts: ChatMessage[][] = []
   const warns: unknown[][] = []
@@ -63,7 +64,7 @@ function harness({ plan, answer, rows = [REQ], embedder, gwFail = () => false, n
     return call(name, typeof given === 'function' ? (given as (c: PromptPayload) => unknown)(JSON.parse(messages[1].content)) : given)
   }
   const log = { warn: (...a: unknown[]) => warns.push(a), info() {}, error() {} }
-  const hoiDap = createHoiDap({ gw, chat, embedder, log, now: () => now, duongTat })
+  const hoiDap = createHoiDap({ gw, chat, embedder, log, now: () => now, duongTat, docLech })
   const rpcs = (name: string) => calls.filter((c) => c.path === `/data/rpc/${name}`)
   return { hoiDap, calls, prompts, warns, rpcs }
 }
@@ -1598,4 +1599,106 @@ test('the top supplier is answered by rule, also where a model plans', async () 
   assert.equal(h.prompts.length, 0)
   assert.deepEqual(h.rpcs('ekg_hoi_tong_hop')[0].p, { status: 'approved', year: 2027, by: 'vendor' })
   assert.match(out.answer.text, /năm 2027: Công ty Quảng Cáo Sao: 30\.000\.000 đ, 3 đề nghị/)
+})
+
+// Two suppliers the departments' data say something about: two bank accounts of one, a staff member's phone on the same one.
+const SAO = 'Vendor:stk:0123456789'
+const HAI_NCC = { ...CATALOG, units: [{ code: 'mkt', name: 'Phòng Marketing', head: 'tp-mkt' }, { code: 'mh', name: 'Phòng Mua hàng', head: 'tp-mh' }, { code: 'kt', name: 'Phòng Kế toán', head: 'tp-kt' }],
+  vendors: [{ key: SAO, name: 'Công ty Quảng Cáo Sao' }, { key: 'Vendor:mst:1', name: 'Công ty CP Thiết bị An Phát (mẫu)' }, { key: 'Vendor:mst:2', name: 'Công ty TNHH An Phát Sài Gòn' }] }
+const LECH: Pick<BulletinData, 'contacts' | 'conflicts'> = {
+  conflicts: [{ id: 1, vendor: { key: SAO, label: 'Công ty Quảng Cáo Sao' }, concept: 'bankAccount', master: 'Phòng Mua hàng', deviating: 'Phòng Kế toán', unit: 'kt', openedAt: '2026-12-01T00:00:00Z', state: 'mo' }],
+  contacts: [{ vendor: { key: SAO, label: 'Công ty Quảng Cáo Sao' }, via: 'phone', tail: '217', record: 'Record:ns:1', person: { key: 'Person:cb:1', label: 'Vũ Thu Trang' } }] }
+const paid = (submitter: string) => ({ ...REQ, props: { ...REQ.props, vendor: SAO, submitter } })
+const nccOf = (o: HarnessOpts = {}) => harness({ plan: new Error('no model'), answer: new Error('no model'), catalog: HAI_NCC, docLech: async () => LECH, rows: [paid('nv.mkt')], ...o })
+
+test('whether a supplier is all right: what the data say, to whoever judges requests that pay it, with no number and no name', async () => {
+  for (const cau of ['Nhà cung cấp Quảng Cáo Sao có vấn đề gì không?', 'nha cung cap quang cao sao co van de gi khong', 'Quảng Cáo Sao có rủi ro gì không']) {
+    const h = nccOf()
+    const out = await h.hoiDap.ask({ ...USER, roles: ['tp-mkt'] }, cau)
+    assert.equal(out.answer.text, `Công ty Quảng Cáo Sao: có 2 điều nên kiểm tra.
+• Phòng Mua hàng và Phòng Kế toán ghi hai số tài khoản khác nhau. Phòng Kế toán đang được giao xử lý.
+• Số điện thoại trùng với một nhân viên trong tổ chức.
+Đây là gợi ý từ dữ liệu, không phải kết luận về công ty. Cần chắc thì hỏi Phòng Mua hàng trước khi duyệt hoặc trả tiền.`, cau)
+    assert.doesNotMatch(JSON.stringify(out.answer), /217|Trang|0123456789/)
+    assert.equal(h.prompts.length, 0, 'never a model')
+    assert.deepEqual(h.rpcs('ekg_hoi_ho_so')[0].p, { vendor: SAO, limit: 10 })
+    assert.deepEqual(out.citations.map((c) => [c.key, c.open]), [[SAO, true]])
+  }
+})
+
+test('a sender hears only that nothing is noted in what they may read; the unit that corrects hears of its own difference; the leaders hear all', async () => {
+  const ask = async (roles: string[], submitter: string, o: HarnessOpts = {}) => (await nccOf({ rows: [paid(submitter)], ...o }).hoiDap.ask({ ...USER, roles }, 'Nhà cung cấp Quảng Cáo Sao có vấn đề gì không?')).answer.text
+  const none = 'Công ty Quảng Cáo Sao: chưa ghi nhận vấn đề nào trong dữ liệu bạn xem được. Cần chắc thì hỏi Phòng Mua hàng.'
+  assert.equal(await ask([], USER.username), none)
+  assert.equal(await ask([], USER.username, { docLech: async () => ({ contacts: [], conflicts: [] }) }), none, 'the same words, so they tell nothing')
+  const kt = await ask(['tp-kt'], USER.username)
+  assert.match(kt, /số tài khoản khác nhau/)
+  assert.doesNotMatch(kt, /điện thoại/)
+  assert.match(await ask(['ban-giam-doc'], USER.username), /có 2 điều/)
+  assert.match(await ask(['tp-mh'], USER.username), /đối chiếu với giấy tờ gốc/, 'nobody is sent to themself')
+  assert.match(await ask(['tp-mkt'], 'nv.mkt', { docLech: async () => { throw new Error('down') } }), /chưa đọc được dữ liệu đối chiếu.*thử lại sau/, 'not read is not "nothing noted"')
+})
+
+test('a supplier by part of its name: several are offered, none is said, "nhà cung cấp đó" is the one before', async () => {
+  const many = await nccOf().hoiDap.ask(USER, 'nhà cung cấp An Phát có vấn đề gì không?')
+  assert.deepEqual(many.luaChon!.map((c) => c.nhan), ['Công ty CP Thiết bị An Phát (mẫu)', 'Công ty TNHH An Phát Sài Gòn'])
+  assert.match((await nccOf().hoiDap.ask(USER, many.luaChon![0]!.cau)).answer.text, /^Công ty CP Thiết bị An Phát \(mẫu\): chưa ghi nhận/)
+  assert.match((await nccOf().hoiDap.ask(USER, 'nhà cung cấp Hòa Bình có vấn đề gì không')).answer.text, /không có nhà cung cấp nào tên “hoa binh”/)
+  assert.match((await nccOf().hoiDap.ask(USER, 'nhà cung cấp nào có vấn đề?')).answer.text, /^Bạn hỏi nhà cung cấp nào\?/)
+  assert.match((await nccOf().hoiDap.ask(USER, 'nhà cung cấp')).answer.text, /^Bạn hỏi nhà cung cấp nào\?/)
+  const tongHop = { count: 3, amount: 30_000_000, groups: [{ group: SAO, label: 'Công ty Quảng Cáo Sao', count: 3, amount: 30_000_000 }] }
+  const next = await nccOf({ tongHop }).hoiDap.ask({ ...USER, roles: ['tp-mkt'] }, 'nhà cung cấp đó có vấn đề gì không?', { truoc: { cau: 'Nhà cung cấp nào được mua nhiều nhất?', traLoi: '…' } })
+  assert.match(next.answer.text, /^Công ty Quảng Cáo Sao: có 2 điều/)
+  // A request or an amount to spend is another question.
+  for (const cau of ['Hồ sơ này của nhà cung cấp Quảng Cáo Sao có vấn đề gì không?', 'mua 2 biển của nhà cung cấp Quảng Cáo Sao 5 triệu có rủi ro gì không']) {
+    assert.doesNotMatch((await nccOf().hoiDap.ask({ ...USER, roles: ['tp-mkt'] }, cau)).answer.text, /điều nên kiểm tra/, cau)
+  }
+})
+
+test('the window of a supplier says the same; other windows say nothing of it', async () => {
+  const nut = { key: SAO, kind: 'Vendor', label: 'Công ty Quảng Cáo Sao', props: {}, links: [] }
+  const card = await nccOf({ nut }).hoiDap.node({ ...USER, roles: ['tp-mkt'] }, SAO)
+  assert.equal(card.dataCheck!.points.length, 2)
+  assert.match(card.dataCheck!.note, /không phải kết luận về công ty/)
+  assert.deepEqual((await nccOf({ nut, rows: [] }).hoiDap.node(USER, SAO)).dataCheck, { points: [], note: 'Chưa ghi nhận vấn đề nào trong dữ liệu bạn xem được. Cần chắc thì hỏi Phòng Mua hàng.' })
+  assert.equal('dataCheck' in await nccOf({ nut: { key: 'Unit:mkt', kind: 'Unit', label: 'Phòng Marketing', props: {}, links: [] } }).hoiDap.node(USER, 'Unit:mkt'), false)
+})
+
+test('the supplier most is bought from: a leader gets the page of all of them, anybody else whom to ask', async () => {
+  const o = { tongHop: { count: 3, amount: 30_000_000, groups: [{ group: SAO, label: 'Công ty Quảng Cáo Sao', count: 3, amount: 30_000_000 }] } }
+  const head = await nccOf(o).hoiDap.ask({ ...USER, roles: ['tp-mkt'] }, 'Nhà cung cấp nào được mua nhiều nhất năm 2026?')
+  assert.match(head.answer.text, /mà bạn được xem\. Cần số của cả tổ chức thì hỏi Ban Giám đốc\.$/)
+  assert.ok(head.citations.every((c) => !c.href))
+  const lead = await nccOf(o).hoiDap.ask({ ...USER, roles: ['ban-giam-doc'] }, 'Nhà cung cấp nào được mua nhiều nhất năm 2026?')
+  assert.match(lead.answer.text, /Dữ liệu tổ chức › Tra cứu tổ chức/)
+  assert.equal(lead.citations.at(-1)!.href, '#/ban-sao')
+})
+
+test('a message of two questions: both are answered, and a part that is not understood is named', async () => {
+  const o = { duongTat: true, tongHop: { count: 3, amount: 30_000_000, groups: [{ group: SAO, label: 'Công ty Quảng Cáo Sao', count: 3, amount: 30_000_000 }] } }
+  const head = { ...USER, roles: ['tp-mkt'] }
+  for (const cau of ['Công ty mua hàng của nhà cung cấp nào nhiều nhất, và nhà cung cấp đó có vấn đề gì không?', 'cong ty mua hang cua nha cung cap nao nhieu nhat va nha cung cap do co van de gi khong',
+    'Nhà cung cấp nào được mua nhiều nhất? Có vấn đề gì không?', 'nhà cung cấp mua nhiều nhất có vấn đề gì không']) {
+    const out = await nccOf(o).hoiDap.ask(head, cau)
+    assert.match(out.answer.text, /^Mua nhiều nhất theo số tiền.*Công ty Quảng Cáo Sao: 30\.000\.000 đ[^]*\n\nCông ty Quảng Cáo Sao: có 2 điều nên kiểm tra/, cau)
+    assert.equal(out.citations.filter((c) => c.key === SAO).length, 1, 'the supplier once')
+  }
+  const half = await nccOf(o).hoiDap.ask(head, 'Ngân sách phòng mình còn bao nhiêu, và bao giờ sếp tổng đi công tác về, có ai biết không?')
+  assert.match(half.answer.text, /hạn mức 600\.000\.000 đ[^]*Trợ lý chưa trả lời được phần “bao giờ sếp tổng đi công tác về”/)
+  const guide = await nccOf(o).hoiDap.ask(head, 'Cách sửa đề nghị đã gửi? Phòng mình đã chi bao nhiêu năm nay?')
+  assert.match(guide.answer.text, /^Đề nghị đã gửi không sửa ngay[^]*30\.000\.000 đ/)
+  // One thought in two pieces stays one question.
+  const one = await nccOf(o).hoiDap.ask(head, 'Tôi muốn xem lại các đề nghị bị từ chối, thì vào đâu?')
+  assert.doesNotMatch(one.answer.text, /chưa trả lời được phần/)
+  // With a model, the parts about figures are its own to read.
+  const model = harness({ plan: FIND, answer: GOOD, catalog: HAI_NCC })
+  await model.hoiDap.ask(head, 'Ngân sách phòng mình còn bao nhiêu, và vì sao tăng nhanh thế?')
+  assert.ok(model.prompts.length > 0)
+})
+
+test('a miss about figures does not list the requests one may send', async () => {
+  const nguon = { guiDuoc: async () => ['Mua sắm', 'Tạm ứng'] }
+  const out = await harness({ plan: new Error('down'), rows: [] }).hoiDap.ask(USER, 'Nhà cung cấp nào giao hàng trễ và báo cáo ở đâu ra', { nguon })
+  assert.doesNotMatch(out.answer.text, /Bạn gửi được/)
+  assert.match(out.answer.text, /hãy hỏi trưởng đơn vị của bạn/)
 })

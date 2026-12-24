@@ -122,3 +122,12 @@ test('a miss says what can be searched and hands the words to the assistant; wit
   assert.equal(alone.el('quick-search-ask'), null)
   assert.match(alone.text, /hỏi trưởng đơn vị/)
 })
+
+test('on a phone: "Đóng" and no word of keys it does not have; the hint in the box is short', async () => {
+  const page = await mount()
+  assert.equal(page.need('quick-search-input').props.placeholder, 'Tìm việc, đề nghị, trang…')
+  const textOf = (cls: string) => page.find((p) => p.class === cls)?.text
+  assert.equal(textOf('max-md:hidden'), 'Esc')
+  assert.equal(textOf('md:hidden'), 'Đóng')
+  assert.match(page.text, /Gõ không cần dấu/)
+})

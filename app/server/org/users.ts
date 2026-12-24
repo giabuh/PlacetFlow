@@ -188,20 +188,24 @@ export function userRoutes(app: FastifyInstance, { idp, gw, bffToken, w, onOrgCh
     return { ...made, password }
   })
 
-  app.put('/api/users/:id', route({ params: id, body: body({ firstName: name, lastName: name, email, roles, ...staff }, ['unit', 'title']) }), async (req): Promise<UserRow> => {
+  // `had`: the roles the caller was shown. With it only the difference is written, so a form opened before somebody else changed the
+  // roles gives none back and takes none away; without it `roles` is the whole list.
+  app.put('/api/users/:id', route({ params: id, body: body({ firstName: name, lastName: name, email, roles, had: roles, ...staff }, ['had', 'unit', 'title']) }), async (req): Promise<UserRow> => {
     guard(req)
     const known = await catalog()
     const units = await readUnits()
     const managed = managedRoles(units)
     const picked = checkRoles((req.body as { roles: string[] }).roles, known).filter((r) => !managed.has(r))
     const u = await target(req)
-    if (u.id === req.user.id && !picked.includes(SYSTEM_ADMIN)) throw new HttpError(400, SELF)
+    const have = await rolesOf(req, u.id)
+    const had = (req.body as { had?: string[] }).had ?? have
+    const added = picked.filter((r) => !have.includes(r) && !had.includes(r))
+    const removed = have.filter((r) => known.has(r) && !managed.has(r) && had.includes(r) && !picked.includes(r))
+    const now = [...added, ...have.filter((r) => known.has(r) && !removed.includes(r))]
+    if (u.id === req.user.id && !now.includes(SYSTEM_ADMIN)) throw new HttpError(400, SELF)
     const { firstName, lastName, email: mail } = req.body as { firstName: string; lastName: string; email: string; unit?: string | null; title?: string }
     const rec = await staffPlan(u.username, req.body as { unit?: string | null; title?: string }, fullName(u.username, firstName, lastName), units, false)
     await kc(req, `/users/${u.id}`, { method: 'PUT', body: { username: u.username, firstName, lastName, email: mail } })
-    const have = await rolesOf(req, u.id)
-    const added = picked.filter((r) => !have.includes(r))
-    const removed = have.filter((r) => known.has(r) && !managed.has(r) && !picked.includes(r))
     try {
       await mapRoles(req, u.id, added, removed)
       await writeStaff(rec)
@@ -211,7 +215,7 @@ export function userRoutes(app: FastifyInstance, { idp, gw, bffToken, w, onOrgCh
     }
     audit(req, { id: u.id, added, removed, unit: (req.body as { unit?: string | null }).unit }, 'user changed')
     onOrgChange()
-    return row({ ...u, firstName, lastName, email: mail }, [...picked, ...have.filter((r) => managed.has(r) && known.has(r))])
+    return row({ ...u, firstName, lastName, email: mail }, now)
   })
 
   // Open tasks that stop being seen when this user is disabled: assigned or offered to them, or offered to a head group no other enabled person holds.

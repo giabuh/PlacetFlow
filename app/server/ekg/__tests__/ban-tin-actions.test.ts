@@ -42,9 +42,10 @@ type HarnessOpts = {
   staff?: Array<(typeof STAFF)[number] & { chuc_vu?: string }>
   outboxKeys?: Set<string>
   handed?: Array<{ task_id: string; nguoi_nhan: string; at: string }>
+  locked?: string[]
 }
 
-async function harness(t: TestContext, user: MockUser, { checked = [], brokenLinks = false, chat = true, task = TASK, tasks = null, linksByTask = null, holders = HOLDERS, staff = STAFF, outboxKeys = new Set<string>(), handed = [] }: HarnessOpts = {}) {
+async function harness(t: TestContext, user: MockUser, { checked = [], brokenLinks = false, chat = true, task = TASK, tasks = null, linksByTask = null, holders = HOLDERS, staff = STAFF, outboxKeys = new Set<string>(), handed = [], locked = [] }: HarnessOpts = {}) {
   const asked: Array<{ path: string; method: string; body: unknown; prefer?: string }> = []
   const taskList = tasks ?? [task]
   const gw = async (_token: string, path: string, opts: GwOptions = {}) => {
@@ -93,8 +94,11 @@ async function harness(t: TestContext, user: MockUser, { checked = [], brokenLin
     throw new Error(`Unexpected gateway request: ${path}`)
   }
   const idp = async (path: string) => {
+    const account = (username: string) => ({ username, enabled: !locked.includes(username) })
+    const one = path.match(/^\/users\?username=([^&]+)&exact=true$/)?.[1]
+    if (one) return { status: 200, body: staff.filter((s) => s.ma_cb === decodeURIComponent(one)).map((s) => account(s.ma_cb)) }
     const role = decodeURIComponent(path.match(/^\/roles\/([^/]+)\/users/)?.[1] ?? '')
-    return holders[role] ? { status: 200, body: holders[role].map((username) => ({ username })) } : { status: 404, body: null }
+    return holders[role] ? { status: 200, body: holders[role].map(account) } : { status: 404, body: null }
   }
   const app = await buildApp({ logger: false, gw, idp, bffToken: async () => 'service',
     ekgSync: { run: async () => ({}), touch() {}, start() {} },
@@ -129,7 +133,9 @@ test('a late step offers only what the reader can do: their own work first, a re
   assert.deepEqual(leader, { ketLuan: '1 hồ sơ Mua sắm chờ ở bước Trưởng kho duyệt, lâu nhất 4 ngày', nut: ['nhac', 'giao-tam', 'xem'] })
   assert.deepEqual((await buttons((await harness(t, LEADER, { chat: false })).send)).nut, ['nhac', 'giao-tam', 'xem'], 'a reminder needs no chat')
   const alone = { holders: { 'tp-kho': ['tp.kho'], 'ban-giam-doc': ['giamdoc'] }, staff: STAFF.filter((p) => p.ma_cb !== 'nv.kho2') }
-  assert.deepEqual((await buttons((await harness(t, LEADER, alone)).send)).nut, ['nhac', 'xem'], 'nobody to hand over to')
+  assert.deepEqual((await buttons((await harness(t, LEADER, alone)).send)).nut, ['nhac', 'giao-tam', 'xem'], 'the leader can take it over')
+  const mine = { ...TASK, variables: [...TASK.variables, { name: 'initiator', value: 'giamdoc' }] }
+  assert.deepEqual((await buttons((await harness(t, LEADER, { ...alone, task: mine })).send)).nut, ['nhac', 'xem'], 'nobody to hand over to')
   assert.deepEqual((await buttons((await harness(t, LEADER, { brokenLinks: true })).send)).nut, ['xem'], 'the bulletin stands when the people cannot be read')
 })
 
@@ -367,15 +373,45 @@ test('Nhắc without chat: it stands on the task of the person reminded, names w
   assert.deepEqual([sent!.nguoi_nhac, sent!.status], ['Tú', 'pending'], 'a head reminds by name, and the chat sends it too')
 })
 
-test('Giao tạm: leaders only; suggests the unit and the leaders, never the group holders or the presser', async (t) => {
+test('Giao tạm: leaders only; the present holder beside the case, the leaders with the presser first, then the staff of the unit', async (t) => {
   const head = await harness(t, HEAD)
   assert.equal((await head.send('GET', `/api/ban-tin/giao-tam?key=${encodeURIComponent(OVERDUE)}`)).statusCode, 403)
   const { send } = await harness(t, LEADER)
   const res = await send('GET', `/api/ban-tin/giao-tam?key=${encodeURIComponent(OVERDUE)}`)
   assert.equal(res.statusCode, 200, res.body)
   const body = res.json<BanTinGiaoTamListResponse>()
-  assert.deepEqual(body.viec.map((v) => [v.id, v.tieuDe, v.soNgay]), [['t1', 'Mua pallet', 4]])
-  assert.deepEqual(body.goiY, [{ username: 'nv.kho2', ten: 'Minh', ly: 'Phòng Kho vận', daGui: [] }, { username: 'pgd', ten: 'Hà', ly: 'Ban Giám đốc', daGui: [] }])
+  assert.deepEqual(body.viec.map((v) => [v.id, v.tieuDe, v.soNgay, v.dangGiu]), [['t1', 'Mua pallet', 4, ['Lan']]])
+  assert.deepEqual(body.goiY, [{ username: 'giamdoc', ten: 'Khang', ly: 'Ban Giám đốc', nhom: 'bgd', viec: ['t1'], toi: true }, { username: 'pgd', ten: 'Hà', ly: 'Ban Giám đốc', nhom: 'bgd', viec: ['t1'] },
+    { username: 'nv.kho2', ten: 'Minh', ly: 'Phòng Kho vận', nhom: 'nhan-vien', viec: ['t1'] }])
+  assert.deepEqual(body.vang, [{ ten: 'Lan', vi: 'giu', viec: ['t1'] }])
+})
+
+// D68: the cases of two heads in one item. Each head may take the other's; nobody takes what they sent or hold; a locked account takes nothing.
+test('Giao tạm: worked out for each case, heads of units first; what a person sent or holds stays out, and so does a locked account', async (t) => {
+  const sent = (id: string, by: string) => ({ ...TASK, id, variables: [{ name: 'title', value: id }, { name: 'initiator', value: by }] })
+  const holders = { 'tp-kho': ['tp.kho'], 'tp-kt': ['tp.kt', 'tp.kt2'], 'ban-giam-doc': ['giamdoc', 'pgd'] }
+  const staff = [...STAFF, { ma_cb: 'tp.kt', ho_ten: 'An', don_vi: 'kt', chuc_vu: 'Kế toán trưởng' }, { ma_cb: 'tp.kt2', ho_ten: 'Cúc', don_vi: 'kt' }, { ma_cb: 'nv.khoa', ho_ten: 'Dũng', don_vi: 'kho' }]
+  const h = await harness(t, LEADER, { holders, staff, locked: ['tp.kt2', 'nv.khoa'], tasks: [sent('t1', 'giamdoc'), sent('t2', 'nv.kt')],
+    linksByTask: { t1: [{ type: 'candidate', group: 'tp-kho' }], t2: [{ type: 'candidate', group: 'tp-kt' }] } })
+  const { goiY, vang, viec } = (await h.send('GET', `/api/ban-tin/giao-tam?key=${encodeURIComponent(OVERDUE)}`)).json<BanTinGiaoTamListResponse>()
+  assert.deepEqual(viec.map((v) => v.dangGiu), [['Lan'], ['An']])
+  assert.deepEqual(goiY.map((p) => [p.username, p.nhom, p.viec]), [['tp.kt', 'truong', ['t1']], ['tp.kho', 'truong', ['t2']], ['giamdoc', 'bgd', ['t2']], ['pgd', 'bgd', ['t1', 't2']], ['nv.kho2', 'nhan-vien', ['t1']]])
+  assert.equal(goiY[0]!.ly, 'Kế toán trưởng · Phòng Kế toán')
+  assert.deepEqual(vang, [{ ten: 'An', vi: 'giu', viec: ['t2'] }, { ten: 'Cúc', vi: 'tat', viec: ['t1', 't2'] }, { ten: 'Lan', vi: 'giu', viec: ['t1'] }, { ten: 'Khang', vi: 'gui', viec: ['t1'], toi: true },
+    { ten: 'Dũng', vi: 'tat', viec: ['t1'] }, { ten: 'Tú', vi: 'gui', viec: ['t2'] }])
+  const give = async (username: string, ...ids: string[]) => { const r = await h.send('POST', '/api/ban-tin/giao-tam', { key: OVERDUE, viec: ids, username, lyDo: 'Nghỉ phép' }); return [r.statusCode, r.json().message ?? ''] }
+  assert.deepEqual(await give('giamdoc', 't1'), [422, 'Bạn đã gửi một hồ sơ bạn chọn nên không tự quyết định được. Hãy chọn người khác'])
+  assert.deepEqual(await give('tp.kho', 't1'), [422, 'Lan đang giữ một hồ sơ bạn chọn rồi. Hãy chọn người khác'])
+  assert.deepEqual(await give('nv.kho2', 't1', 't2'), [422, 'Minh chỉ nhận được hồ sơ của phòng mình. Hãy chọn người khác'])
+  for (const locked of ['tp.kt2', 'nv.khoa']) assert.deepEqual(await give(locked, 't1'), [422, 'Hãy chọn một người trong danh sách gợi ý'])
+  assert.equal(h.asked.some((a) => a.method === 'POST' && a.path.endsWith('/identitylinks')), false)
+  assert.equal((await give('tp.kt', 't1'))[0], 200)
+  h.asked.length = 0
+  assert.equal((await give('giamdoc', 't2'))[0], 200, 'the leader takes over what somebody else sent')
+  assert.deepEqual(h.asked.find((a) => a.path === '/data/giao_tam')!.body, [{ task_id: 't2', process_instance_id: 'p1', nguoi_giao: 'giamdoc', nguoi_nhan: 'giamdoc', ly_do: 'Nghỉ phép' }])
+  assert.equal(h.asked.some((a) => a.path === '/data/chat_outbox'), false, 'no message to oneself')
+  const nhac = (await h.send('GET', `/api/ban-tin/nhac?key=${encodeURIComponent(OVERDUE)}`)).json<{ nguoiNhan: { username: string }[] }>()
+  assert.deepEqual(nhac.nguoiNhan.map((p) => p.username), ['tp.kho', 'tp.kt'], 'a locked account is not reminded either')
 })
 
 test('Giao tạm: a case never goes to the person who sent it: neither offered nor accepted, and nobody is reminded of their own', async (t) => {
@@ -383,10 +419,10 @@ test('Giao tạm: a case never goes to the person who sent it: neither offered n
   const staff = STAFF.map((p) => (p.ma_cb === 'nv.kho2' ? { ...p, chuc_vu: 'Thủ kho' } : p))
   const list = async (h: Awaited<ReturnType<typeof harness>>) => (await h.send('GET', `/api/ban-tin/giao-tam?key=${encodeURIComponent(OVERDUE)}`)).json<BanTinGiaoTamListResponse>()
   const only = await harness(t, LEADER, { task: sent('t1', 'nv.kho2') })
-  assert.deepEqual((await list(only)).goiY.map((p) => p.username), ['pgd'])
+  assert.deepEqual((await list(only)).goiY.map((p) => p.username), ['giamdoc', 'pgd'])
   const two = await harness(t, LEADER, { tasks: [sent('t1', 'nv.kho2'), sent('t2', 'nv.kt')], staff })
   const { goiY } = await list(two)
-  assert.deepEqual(goiY, [{ username: 'nv.kho2', ten: 'Minh', ly: 'Thủ kho · Phòng Kho vận', daGui: ['t1'] }, { username: 'pgd', ten: 'Hà', ly: 'Ban Giám đốc', daGui: [] }])
+  assert.deepEqual(goiY.at(-1), { username: 'nv.kho2', ten: 'Minh', ly: 'Thủ kho · Phòng Kho vận', nhom: 'nhan-vien', viec: ['t2'] })
   const give = (viec: string[]) => two.send('POST', '/api/ban-tin/giao-tam', { key: OVERDUE, viec, username: 'nv.kho2', lyDo: 'Nghỉ phép' })
   const refused = await give(['t1', 't2'])
   assert.equal(refused.statusCode, 422)

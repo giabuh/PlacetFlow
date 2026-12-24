@@ -74,7 +74,8 @@ onBeforeUnmount(() => { draft.value = dirty.value ? JSON.parse(JSON.stringify(fo
     <UiPanel title="Tên và liên hệ" :description="`Tên in trên ${t('vanBan')} và trang kiểm tra công khai. ${capitalize(t('vanBan'))} đã cấp giữ nguyên tên cũ.`">
       <div class="flex max-w-xl flex-col gap-4">
         <UiField id="settings-name" v-slot="{ attrs }" label="Tên tổ chức" required :error="missing"><input id="settings-name" v-bind="attrs" v-model="form.name" :class="input" maxlength="100" /></UiField>
-        <UiField id="settings-phone" label="Số điện thoại" hint="Hiện cho khách mở biểu mẫu đăng ký không cần tài khoản. Để trống nếu không muốn hiện."><input id="settings-phone" v-model="form.phone" type="tel" :class="input" maxlength="30" /></UiField>
+        <UiField id="settings-phone" label="Số điện thoại" :hint="`Hiện cho người không có tài khoản: ở trang đầu, trang kiểm tra ${t('vanBan')} và biểu mẫu công khai. Để trống thì không hiện.`"><input id="settings-phone" v-model="form.phone" type="tel" :class="input" maxlength="30" /></UiField>
+        <UiAlert v-if="!config.phone" id="settings-no-phone" tone="wait">Chưa có số điện thoại. Người không có tài khoản được nhắc hỏi tổ chức của bạn, nhưng không biết gọi số nào.</UiAlert>
         <label class="flex cursor-pointer items-start gap-2.5"><input id="settings-header" v-model="form.header" type="checkbox" class="mt-1 size-4 shrink-0" /><span>In quốc hiệu “CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM” trên giấy</span></label>
       </div>
     </UiPanel>
@@ -100,9 +101,9 @@ onBeforeUnmount(() => { draft.value = dirty.value ? JSON.parse(JSON.stringify(fo
       <p class="text-small text-steel">Dùng khi mới cài đặt, hoặc khi cần thêm nhiều người một lúc.</p>
     </UiPanel>
   </form>
-  <UiActionBar v-if="dirty" label="Lưu thay đổi">
-    <template #info><UiAlert v-if="error" tone="error">{{ error }}</UiAlert><template v-else>Có thay đổi chưa lưu.</template></template>
-    <UiButton id="settings-undo" :disabled="!!busy" @click="back">Bỏ thay đổi</UiButton>
-    <UiButton id="settings-save" type="submit" form="settings-form" variant="primary" :loading="!!busy">Lưu</UiButton>
+  <UiActionBar label="Lưu thay đổi">
+    <template #info><UiAlert v-if="error" tone="error">{{ error }}</UiAlert><template v-else>{{ dirty ? 'Có thay đổi chưa lưu.' : 'Chưa có thay đổi nào để lưu.' }}</template></template>
+    <UiButton v-if="dirty" id="settings-undo" :disabled="!!busy" @click="back">Bỏ thay đổi</UiButton>
+    <UiButton id="settings-save" type="submit" form="settings-form" variant="primary" :disabled="!dirty" :loading="!!busy">Lưu</UiButton>
   </UiActionBar>
 </template>

@@ -52,7 +52,7 @@ test('nguoi sua: PUT with the full body filled from the current record, id encod
   const c = ctx('chuan_bi_to_chuc', { '/api/users?q=nv.an': { rows: [user({ id: 'a/b c', roles: ['nhan-vien', 'truong-kt'] })] } })
   const r = await run('chuan_bi_to_chuc', { doiTuong: 'nguoi', hanhDong: 'sua', taiKhoan: 'nv.an', vaiTro: ['ke-toan'] }, c)
   sealed(r, c)
-  assert.deepEqual(c.cards[0].calls, [{ method: 'PUT', path: '/api/users/a%2Fb%20c', body: { firstName: 'An', lastName: 'Nguyễn', email: 'an.nguyen@example.com', roles: ['ke-toan', 'truong-kt'] } }])
+  assert.deepEqual(c.cards[0].calls, [{ method: 'PUT', path: '/api/users/a%2Fb%20c', body: { firstName: 'An', lastName: 'Nguyễn', email: 'an.nguyen@example.com', roles: ['ke-toan', 'truong-kt'], had: ['nhan-vien', 'truong-kt'] } }])
   assert.ok(c.cards[0].lines.find((l) => l.field === 'roles')!.before!.includes('nhan-vien'))
   assert.ok(!r.text.includes('an.nguyen@example.com'))
 })

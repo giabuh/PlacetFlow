@@ -24,3 +24,15 @@ test('every figure an administrator can open counts exactly the cases of the lis
   assert.equal(row.running, 4)
   assert.equal(await total(board.columns.map((c) => c.id)), row.running)
 })
+
+test('an approver who also sends reads the same number of refused cases on the overview and in the application', async (t) => {
+  const { state, get } = await engine(t)
+  state.deployed = state.deployed.filter((d) => d.id in state.xml)
+  const ago = (days: number) => new Date(Date.now() - days * 864e5).toISOString()
+  const refused = (id: string, initiator: string, approvers: string) => ({ id, def: KEY + ':1:a', at: ago(3), end: ago(2), endId: 'end-rejected', vars: { initiator, title: id, approvers } })
+  // Two they refused, one of their own that somebody else refused, one they took back, and one that is no business of theirs.
+  state.cases = [refused('x1', 'an', ',sep.cu,'), refused('x2', 'binh', ',sep.cu,'), refused('x3', 'sep.cu', ',sep,'), { ...refused('x4', 'sep.cu', ''), endId: undefined, deleteReason: 'rut-lai' }, refused('x5', 'an', ',sep,')]
+  const row = (await get<OverviewResponse>('sep.cu', '/../overview')).body.table!.find((r) => r.key === KEY)!
+  const list = (await get<RecordPage>('sep.cu', `/${KEY}/records?stage=rejected`)).body
+  assert.deepEqual([row.rejected, list.total], [3, 3])
+})

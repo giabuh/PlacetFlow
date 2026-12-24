@@ -31,7 +31,7 @@ export function footerText(id: string, anchor: LedgerAnchor | null = null, publi
     qrUrl: verifyUrl(id, publicUrl, anchor),
     url: verifyUrl(id, publicUrl),
     code: `Mã ${t(terms, 'vanBan')}: ${id}`,
-    anchor: anchor ? `Mốc sổ ghi: #${seq} · ${hash}` : null,
+    anchor: anchor ? `Dấu kiểm tra: #${seq} · ${hash}` : null,
   }
 }
 
@@ -208,7 +208,7 @@ export async function renderRecord({ id, orgName = ORG_NAME, printNationalHeader
     const who = [s.byName || s.by, s.byTitle].filter(Boolean).join(', ')
     row(`${s.step}:`, `${DECISIONS[s.decision] ?? s.decision} · ${who} · ${formatDateTime(s.at)}${s.comment ? ` · ${s.comment}` : ''}`)
   }
-  if (exception) row('Lý do duyệt ngoại lệ:', exception)
+  if (exception) row('Lý do vẫn duyệt:', exception)
   row('Ngày cấp:', formatDate(issuedAt))
   row('Có giá trị đến hết ngày:', formatDate(expiresAt))
 

@@ -38,7 +38,7 @@ test('three web-card tools, none declares a consequential route', () => {
 // ---- 18 ----
 const item = { key: 'overdue:a/b', code: 'overdue', text: 'Có 3 hồ sơ quá hạn, liên hệ 0912345678', leadersOnly: false }
 const secret = { key: 'sharedContact:v:1', code: 'sharedContact', text: 'Hai nhà cung cấp dùng chung liên hệ', leadersOnly: true }
-const giaoTam = { viec: [{ id: 't1', tieuDe: 'Xin ứng 0912345678', soNgay: 4 }, { id: 't2', tieuDe: 'Mua máy', soNgay: 6 }], goiY: [{ username: 'cv.hcth', ten: 'Đỗ Minh Quân', ly: 'Hành chính', daGui: ['t2'] }] }
+const giaoTam = { viec: [{ id: 't1', tieuDe: 'Xin ứng 0912345678', soNgay: 4 }, { id: 't2', tieuDe: 'Mua máy', soNgay: 6 }], goiY: [{ username: 'cv.hcth', ten: 'Đỗ Minh Quân', ly: 'Hành chính', viec: ['t1'] }] }
 const bulletin = { '/api/ban-tin?gon=1': { items: [item, secret] } }
 
 test('18 giao-tam: stores the one POST giao-tam call with the encoded key, shows every body field, chat is masked', async () => {

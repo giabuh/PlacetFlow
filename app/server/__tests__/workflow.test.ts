@@ -1146,7 +1146,7 @@ test('a case that was undone because sending it failed is in no figure, list or 
   assert.match(seen.body, /Bị hủy sau khi gửi/)
   assert.doesNotMatch(seen.body, /Gửi hỏng/)
   const behind = (await call('/api/overview/nguon-goc?days=30&so=finished', undefined, 'GET')).json()
-  assert.deepEqual([behind.value, behind.items.map((i: { title: string }) => i.title).sort()], [2, ['Bị hủy sau khi gửi', 'Gửi được']])
+  assert.deepEqual([behind.value, behind.items.map((i: { title: string }) => i.title)], [1, ['Gửi được']], 'the cancelled one is told among what happened, but came to no result')
 })
 
 test('the overview accepts only 7, 30 or 90 days and defaults to 30', async (t) => {

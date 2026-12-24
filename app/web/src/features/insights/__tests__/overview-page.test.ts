@@ -71,6 +71,14 @@ test('a figure opens the cases it counts; how it is worked out is folded, withou
   assert.match(String(page.need('so-lieu-nut-stale').props.class), /text-red-deep/)
 })
 
+test('a case that waits for its sender says so in the list behind a figure', async () => {
+  const item = { kind: 'viec', id: 't1', title: 'Mua đồ', at: SYNCED, note: null, href: null, locked: true, holder: null, since: null, with: 'sender' }
+  const { page } = await open({ '/overview': overview('lead', 30), '/overview/nguon-goc': { ...LINEAGE, items: [item] } })
+  await page.click('so-lieu-nut-running')
+  await page.settle()
+  assert.match(page.text, /Mua đồ[\s\S]*Người gửi đang bổ sung/)
+})
+
 test('a list that fails can be asked for again', async () => {
   const { page, calls } = await open({ '/overview': overview('lead', 30), '/overview/nguon-goc': new Error('Mạng chậm') })
   await page.click('so-lieu-nut-running')

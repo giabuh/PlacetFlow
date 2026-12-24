@@ -58,7 +58,7 @@ const fileRows = computed(() => [
   { name: 'nhan-vien.csv', title: 'Danh sách nhân viên', about: `Mỗi dòng một người: tên đăng nhập, họ tên, ${t('donVi')}, chức vụ, email. Mỗi người có một tài khoản.` },
   { name: 'dinh-muc.csv', title: 'Định mức chi năm nay', about: `Số tiền mỗi ${t('donVi')} được chi, và mức trưởng ${t('donVi')} tự duyệt. Viết liền các chữ số.` },
   { name: 'mo-ta.txt', title: 'Mô tả công việc', about: config.value.ai ? `Vài đoạn văn kể tổ chức làm gì, để AI gợi ý ${t('quyTrinh')} sát hơn.` : 'Chỉ dùng khi máy chủ có bật AI.' },
-  { name: 'goi.json', title: 'Tên tổ chức và cách gọi', about: 'Có sẵn trong gói tải từ Kho mẫu. Không có thì đặt ở trang Tổ chức.' },
+  { name: 'goi.json', title: 'Tên tổ chức và cách gọi', about: 'Có sẵn trong gói tải từ Kho mẫu. Không có thì đặt ở trang Tên tổ chức.' },
 ].map((r) => ({ ...r, id: r.name.split('.')[0]!, ext: `.${r.name.split('.')[1]}`, sample: SAMPLES[r.name], required: REQUIRED_FILES.includes(r.name), chosen: files.value.find((f) => f.name.toLowerCase() === r.name) })))
 const mainRows = computed(() => fileRows.value.filter((r) => r.required))
 const moreRows = computed(() => fileRows.value.filter((r) => !r.required))

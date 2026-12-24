@@ -83,8 +83,11 @@ test('a new account shows the three lines to pass on, once, to copy together', a
   Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { clipboard: { writeText: async (t: string) => { copied = t } } } })
   await page.click('handover-copy')
   assert.equal(copied, 'Địa chỉ: https://pf.congty.vn/\nTên đăng nhập: le.van.dat\nMật khẩu tạm: ab2c-de3f-gh4k')
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { clipboard: { writeText: async () => { throw new Error('denied') } } } })
+  await page.click('handover-copy')
+  assert.match(page.text, /đã được chọn sẵn.*Ctrl\+C/, 'said where the lines are')
   await page.click('handover-done')
-  assert.doesNotMatch(page.text, /ab2c/)
+  assert.doesNotMatch(page.text, /ab2c|Ctrl/)
 })
 
 test('an account made without a password says so and makes one with one press', async () => {
@@ -251,6 +254,37 @@ test('changing the approver on the way comes back to the question, and the accou
   assert.equal(page.el('not-locked'), null)
 })
 
+test('after somebody is taken off as approver, the panel shows the person as they are now', async () => {
+  let off = false
+  const { page, sent, settle } = await open('People', (c) => {
+    if (c.path === '/units') return { rows: [off ? { ...KHO, role: null, approvers: [] } : KHO, XUONG], fallback: 'Ban Giám đốc' }
+    if (c.path === '/units/kho') { off = true; return KHO }
+    return people([{ ...LEAVING, roles: off ? ['nhan-vien'] : ['nhan-vien', 'truong-kho'] }])(c)
+  })
+  await page.click('person-binh')
+  assert.match(page.text, /Trưởng Kho/)
+  await page.click('person-lock')
+  await page.click('person-approvers')
+  await submit(page)
+  await settle()
+  assert.match(page.text, /Khóa tài khoản của Nguyễn Bình\?/)
+  assert.doesNotMatch(page.text, /Trưởng Kho/)
+  await page.press('Hủy')
+  await type(page, 'person-title', 'Nhân viên')
+  await submit(page)
+  await settle()
+  assert.deepEqual([sent().at(-1)!.body!.roles, sent().at(-1)!.body!.had], [['nhan-vien'], ['nhan-vien']])
+})
+
+test('a unit renamed says nothing of its approvers', async () => {
+  const { page, sent, settle } = await open('People', people([]), {}, { 'don-vi': 'kho' })
+  await page.click('unit-edit')
+  await type(page, 'unit-name', 'Kho vận')
+  await submit(page)
+  await settle()
+  assert.deepEqual(sent()[0].body, { ten: 'Kho vận' })
+})
+
 test('whoever gives up on the way reads in red that the account is still open, and can go on from there', async () => {
   const { page, sent, settle } = await toUnit()
   await page.click('person-approvers')
@@ -297,7 +331,7 @@ test('a unit takes somebody who has an account already, keeping their roles', as
   assert.match(page.text, /Nguyễn An đang ở Kho, Thủ kho\. Người này sẽ rời Kho/)
   await submit(page)
   await settle()
-  assert.deepEqual([sent()[0].path, sent()[0].body], ['/users/u-1', { firstName: 'An', lastName: 'Nguyễn', email: 'an@x.vn', roles: ['nhan-vien'], unit: 'xuong', title: 'Thủ kho' }])
+  assert.deepEqual([sent()[0].path, sent()[0].body], ['/users/u-1', { firstName: 'An', lastName: 'Nguyễn', email: 'an@x.vn', roles: ['nhan-vien'], had: ['nhan-vien'], unit: 'xuong', title: 'Thủ kho' }])
   assert.equal(page.el('move-title'), null)
 })
 
@@ -454,7 +488,7 @@ test('a saved role and a saved unit are announced, so the other screens read the
 test('a role says what it opens and which steps it does; a role that does nothing yet says that too', async () => {
   const role = (ma: string, more = {}) => ({ ma, ten: ma, phong_ban: '', kind: 'custom', holders: 1, steps: [], ...more })
   const about = async (r: object) => (await open('Roles', () => ({ rows: [r], unlabeled: [] }))).page.text
-  assert.match(await about(role('quan-tri-he-thong', { kind: 'system' })), /Mở được .*Người và đơn vị.*Trạng thái hệ thống, Tổ chức/)
+  assert.match(await about(role('quan-tri-he-thong', { kind: 'system' })), /Mở được .*Người và đơn vị.*Trạng thái hệ thống, Tên tổ chức/)
   assert.match(await about(role('ke-toan', { steps: [1, 2, 3, 4].map((n) => ({ process: `Loại ${n}`, step: 'Kế toán kiểm tra' })) })), /Làm bước Kế toán kiểm tra \(Loại 1\), .* và 1 bước khác\./)
   assert.match(await about(role('truong-kho', { kind: 'unit', unit: 'kho', phong_ban: 'Kho' })), /Duyệt đề nghị của Kho ở các bước dành cho người đứng đầu đơn vị\. .*Dữ liệu của phòng/)
   assert.match(await about(role('thu-quy')), /Chỉ dùng các trang chung\. Chưa có bước nào/)

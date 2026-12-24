@@ -22,7 +22,7 @@ const RETIRED: [word: RegExp, instead: string][] = [
   [/đồ thị (tổ chức|tri thức|liên quan)|bản sao số|\bekg\b/, 'Dữ liệu tổ chức'],
   [/liên thông/, 'Dữ liệu của phòng'],
   [/(?<![-./])\bplugin\b(?!\.json)/, 'tiện ích'],
-  [/(trang|mục|mở|vào|về) cài đặt(?! ô)/, 'Tổ chức'],
+  [/(trang|mục|mở|vào|về) cài đặt(?! ô)/, 'Tên tổ chức'],
   [/cài gói ngành/, 'Thiết lập từ tệp'],
   [/bài học/, 'lý do hay bị trả lại'],
   [/ứng dụng của tôi/, 'Trang chính'],
