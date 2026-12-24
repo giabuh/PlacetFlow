@@ -117,6 +117,21 @@ export function stepList(graph: CanvasGraph): StepList {
   return { steps, loose, ends: graph.nodes.filter((n) => n.kind === 'end').map((n) => n.id) }
 }
 
+// The ways out of a step that splits the cases, taken together: where all that goes on comes to, past the steps inside the cases. A new
+// step there is for every case. all: no case ends or turns off before it.
+export function joinOf(graph: CanvasGraph, item: StepItem): { ways: { source: string; port: string }[]; all: boolean } | null {
+  const steps = flatSteps([item]), inside = new Set(steps.map((s) => s.id)), at = new Map<string, { source: string; port: string }[]>()
+  const refused = new Set(graph.nodes.filter((n) => n.kind === 'end' && n.props.outcome !== 'approved').map((n) => n.id))
+  for (const s of steps) for (const w of s.ways) {
+    if (!w.target || inside.has(w.target) || refused.has(w.target) || !['next', 'end'].includes(w.to) || ['tu-choi', 'bo-sung', 'failed'].includes(w.port)) continue
+    at.set(w.target, [...(at.get(w.target) ?? []), { source: s.id, port: w.port }])
+  }
+  const ways = [...at.values()].sort((a, b) => b.length - a.length)[0]
+  if (!ways || ways.length < 2) return null
+  const from = (w: StepWay): boolean => ways.some((x) => (x.source === item.id ? x.port === w.port : flatSteps(w.steps).some((s) => s.id === x.source)))
+  return { ways, all: item.ways.every((w) => w.port === 'timer' || from(w)) }
+}
+
 // Every step in reading order, those inside a way after the step they belong to.
 export const flatSteps = (row: StepItem[]): StepItem[] => row.flatMap((s) => [s, ...s.ways.flatMap((w) => flatSteps(w.steps))])
 // The number a person sees on each card.

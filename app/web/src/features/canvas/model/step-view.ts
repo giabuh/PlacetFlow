@@ -11,11 +11,8 @@ export const END_WORD = { approved: 'Kết thúc: được duyệt', rejected: '
 
 // What each step says (server/canvas/sentences.ts), by step; a plugin's results by the names its maintainer gave them.
 export function stepSentences(graph: CanvasGraph, catalog: CanvasCatalog | null): Map<string, Sentence> {
-  const all = sentencesOf(graph, { ...labelCtx(catalog), template: (code) => catalog?.templates?.find((x) => x.code === code)?.label ?? undefined })
-  return new Map(all.map((s) => {
-    const node = s.kind === 'plugin' ? graph.nodes.find((n) => n.id === s.id) : undefined
-    return [s.id, node ? { ...s, ways: s.ways.map((w) => ({ ...w, when: w.port === 'timer' ? w.when : `Kết quả “${PORT_LABEL(node)[w.port]}”` })) } : s]
-  }))
+  const all = sentencesOf(graph, { ...labelCtx(catalog), template: (code) => catalog?.templates?.find((x) => x.code === code)?.label ?? undefined, port: (n, p) => PORT_LABEL(n)[p] })
+  return new Map(all.map((s) => [s.id, s]))
 }
 
 const WHOLE = /^(Nếu|Các|Quá|Kết quả)/ // already says when
@@ -70,6 +67,9 @@ export function questionOf(finding: CanvasFinding, graph: CanvasGraph, sentence:
 
 // "Nếu duyệt: sang bước 3". What stands before the colon.
 export const wayWhen = (when: string): string => (WHOLE.test(when) ? when : `Nếu ${when.charAt(0).toLowerCase()}${when.slice(1)}`)
+// The same case named as a place for a new step: "trường hợp Số ngày nghỉ lớn hơn 3".
+export const caseOf = (when: string): string => (when.startsWith('Các trường hợp') ? when.charAt(0).toLowerCase() + when.slice(1)
+  : `trường hợp ${when.replace(/^Nếu /, '').replace(/^\((.*)\)$/, '$1').replace(/^(Quá|Kết quả)/, (x) => x.toLowerCase())}`)
 // Where a way leads, by the numbers on the cards.
 export function wayThen(graph: CanvasGraph, numbers: Map<string, number>, from: string, to: string | null): string {
   const node = graph.nodes.find((n) => n.id === to)

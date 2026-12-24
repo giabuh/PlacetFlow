@@ -3,7 +3,7 @@
      that changed, then where every case of the dry run ends. `steps` false: only pages change, so there is nothing of this to say. -->
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch, type PropType } from 'vue'
-import { sentencesOf, waysText, type SentenceChange } from '../../../../../server/canvas/sentences.ts'
+import { sentencesOf, waysText, withOnly, type SentenceChange } from '../../../../../server/canvas/sentences.ts'
 import { t, words } from '../../../core/terms.ts'
 import UiAlert from '../../../ui/UiAlert.vue'
 import UiBadge from '../../../ui/UiBadge.vue'
@@ -23,7 +23,7 @@ const props = defineProps({
   tryAll: { type: Function as PropType<() => Promise<DryRun>>, required: true },
 })
 const sentences = computed(() => sentencesOf(props.graph, labelCtx(props.catalog))
-  .filter((s) => s.kind !== 'end').map((s) => ({ ...s, ways: waysText(s) })))
+  .filter((s) => s.kind !== 'end').map((s) => ({ ...s, text: withOnly(s), ways: waysText(s) })))
 const whole = computed(() => props.first || !props.changes)
 const answer = shallowRef<DryRun | null>(null)
 const failure = ref('')

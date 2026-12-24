@@ -2,13 +2,14 @@
 <!-- What people will see: the sender's form, or, while a step for somebody else is open, that person's screen. Only to look at. -->
 <script setup lang="ts">
 import { computed, type PropType } from 'vue'
-import { T } from '../../../core/terms.ts'
+import { T, t } from '../../../core/terms.ts'
 import UiButton from '../../../ui/UiButton.vue'
 import Fields from '../../requests/Fields.vue'
 import type { UiCatalog } from '../forms/form-props.ts'
 import { DEVICE_KINDS, isDeviceKind, toFormFields } from '../model/form-fields.ts'
 import { UNNAMED_FIELD } from '../model/labels.ts'
 import { labelOf, reviewerSees } from '../model/data-view.ts'
+import { stepSentences } from '../model/step-view.ts'
 import type { CanvasDataMap, CanvasGraph, StaffNode, StartNode } from '../model/types.ts'
 
 const props = defineProps({
@@ -23,11 +24,16 @@ const form = computed(() => (node.value?.kind === 'staff' || node.value?.kind ==
 const title = computed(() => (approval.value ? `${T('nguoiDuyet')} sẽ thấy` : form.value.kind === 'staff' ? 'Người làm bước này sẽ thấy' : `${T('nguoiGui')} sẽ thấy`))
 const fields = computed(() => form.value.props.fields.map((f) => ({ ...f, name: f.name?.trim() || UNNAMED_FIELD })))
 const seen = computed(() => (approval.value ? reviewerSees(props.graph, props.dataMap, approval.value.id) : []))
+const said = computed(() => stepSentences(props.graph, props.catalog))
+const only = computed(() => (node.value ? said.value.get(node.value.id)?.only ?? '' : ''))
+// Who the request passes after it was sent, with the cases a step is only for: the place where a step put in the wrong case shows.
+const passes = computed(() => (form.value.kind === 'start' && !approval.value ? [...said.value.values()].filter((s) => ['approval', 'approvalTask', 'staff'].includes(s.kind)) : []))
 </script>
 
 <template>
   <section aria-labelledby="step-preview" class="flex flex-col gap-4 rounded-card border border-ash bg-canvas p-5">
     <h3 id="step-preview" class="text-title font-semibold">{{ title }}</h3>
+    <p v-if="only" class="text-body font-medium">{{ only.replace(/^c/, 'C') }}.</p>
     <template v-if="approval">
       <p v-if="!seen.length" class="text-body text-slate">Chưa có mục nào.</p>
       <dl v-else class="flex flex-col gap-3">
@@ -54,5 +60,11 @@ const seen = computed(() => (approval.value ? reviewerSees(props.graph, props.da
         <Fields v-else :model-value="{}" :fields="toFormFields([f])" />
       </template>
     </fieldset>
+    <div v-if="passes.length" class="flex flex-col gap-2 border-t border-ash pt-4">
+      <h4 class="text-body font-semibold">Gửi xong, {{ t('deNghi') }} đi qua</h4>
+      <ol class="flex list-decimal flex-col gap-2 pl-5 text-body">
+        <li v-for="s in passes" :key="s.id" class="wrap-anywhere">{{ s.text }}<span v-if="s.only" class="block font-medium">{{ s.only.replace(/^c/, 'C') }}</span></li>
+      </ol>
+    </div>
   </section>
 </template>

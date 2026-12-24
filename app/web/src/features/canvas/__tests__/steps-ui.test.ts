@@ -54,6 +54,40 @@ test('a new process reads as two cards and a result, and every other step is add
   assert.equal(to(at.g, second, 'duyet'), 'end-approved')
 })
 
+// The leave form with a second approval over three days: the state in which the last "Thêm bước" was taken for everybody's.
+async function split() {
+  const { page, at } = await build(withFields())
+  await add(page, 'add-approval1-duyet', 'branch')
+  const branch = at.g.nodes.find((n) => n.kind === 'branch')!.id
+  await page.click('i-b-add')
+  await pick(page, 'i-b0-c0-op', 'lớn hơn')
+  await page.change('i-b0-c0-value', '3')
+  const row = node<BranchNode>(at.g, branch).props.rows[0]!.id
+  await add(page, `add-${branch}-${row}`, 'approval')
+  return { page, at, branch, second: to(at.g, branch, row)! }
+}
+
+test('below the cases there are two places for a new step, and each says whom it is for', async () => {
+  const { page, at, branch, second } = await split()
+  assert.match(page.text, /Thêm bước cho trường hợp Số ngày nghỉ lớn hơn 3/)
+  assert.match(page.text, /Thêm bước cho mọi trường hợp/)
+  await page.click(`add-${branch}-all`)
+  assert.match(page.text, /Thêm bước nào cho mọi trường hợp\?/)
+  ;(page.find((p) => p['data-add'] === 'staff')!.props.onClick as () => void)()
+  await page.settle()
+  const last = at.g.nodes.find((n) => n.kind === 'staff')!.id
+  assert.deepEqual([to(at.g, branch, 'otherwise'), to(at.g, second, 'duyet'), to(at.g, last, 'out')], [last, last, 'end-approved'])
+  assert.equal(to(at.g, second, 'tu-choi'), 'end-rejected')
+  assert.match(page.text, /Thêm bước cho mọi trường hợp/, 'and between the cases and what follows them the place says the same')
+})
+
+test('a step added inside a case is named with that case where the sender’s way is shown', async () => {
+  const { page, second } = await split()
+  await add(page, `add-${second}-duyet`, 'staff')
+  await page.click('step-edit-start')
+  assert.match(page.text, /Gửi xong, đề nghị đi qua.*Chưa chọn ai điền thông tin\.\s*Chỉ khi Số ngày nghỉ lớn hơn 3/s)
+})
+
 test('sending back for a correction is one press: the step of the sender is made with their fields and comes back', async () => {
   const { page, at } = await build(withFields())
   await page.click('step-return-approval1')
