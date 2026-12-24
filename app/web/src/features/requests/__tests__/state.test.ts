@@ -10,12 +10,14 @@ const tl = (over: Partial<TimelineLike>): TimelineLike => ({ status: 'Phòng CTS
 const step = (over: object) => ({ name: 'Phòng CTSV duyệt', state: 'done' as const, byName: 'Trần Thị Bình', at: '2026-11-22T03:00:00Z', ...over })
 const told = (over: Partial<TimelineLike>) => { const { title, quote, text } = stateOf(tl(over), 'đề nghị', now); return [title, quote, text].filter(Boolean).join(' | ') }
 
+const CTSV = { guidance: { summary: '', nextAction: 'wait' as const, label: '', holder: { name: 'Phòng CTSV' } } }
+
 test('one sentence says who has it and whether the sender must do something', () => {
-  assert.equal(told({}), 'Phòng CTSV đang xem từ 22/11/2026 | Bạn chưa cần làm gì.')
+  assert.equal(told(CTSV), 'Phòng CTSV đang xem từ 22/11/2026 | Bạn chưa cần làm gì.')
   assert.equal(told({ status: 'Kiểm đếm', waitingSince: 'bad' }), 'Đang ở bước “Kiểm đếm” | Bạn chưa cần làm gì.')
   assert.match(told({ running: true }), /^Hệ thống đang kiểm tra \| Thường xong trong ít phút/)
   assert.match(told({ running: true, steps: [step({ decision: 'duyet' })] }), /^Đã duyệt, hệ thống đang hoàn tất/)
-  assert.equal(told({ overdue: true, waitingSince: '2026-11-20T03:00:00Z' }), 'Phòng CTSV đang xem từ 20/11/2026 | Đã chờ 4 ngày, chậm hơn thường lệ. Bạn có thể hỏi Phòng CTSV.')
+  assert.equal(told({ ...CTSV, overdue: true, waitingSince: '2026-11-20T03:00:00Z' }), 'Phòng CTSV đang xem từ 20/11/2026 | Đã chờ 4 ngày, chậm hơn thường lệ. Bạn có thể hỏi Phòng CTSV.')
   assert.match(told({ guidance: { summary: 'Chưa cấp được văn bản', nextAction: 'wait', label: '', problem: true } }), /Chưa cấp được văn bản/)
 })
 
@@ -23,11 +25,11 @@ test('what somebody asked, refused or wrote comes with their name and their word
   assert.equal(told({ taskId: 't', status: 'Bổ sung', steps: [step({ decision: 'bo-sung', comment: 'Ghi rõ phường' })] }), 'Trần Thị Bình cần bạn bổ sung | Ghi rõ phường')
   assert.equal(told({ taskId: 't', status: 'Sửa phiếu', steps: [step({ decision: 'duyet', comment: 'Được' })] }), 'Cần bạn bổ sung', 'no words of another decision')
   assert.equal(told({ done: true, status: 'Từ chối', steps: [step({ decision: 'tu-choi', comment: 'Hết hạn mức' })] }), 'Trần Thị Bình đã từ chối ngày 22/11/2026 | Hết hạn mức')
-  assert.match(told({ done: true, status: 'Từ chối', steps: [step({ decision: 'tu-choi', byName: undefined })] }), /^Phòng CTSV đã từ chối .* \| Không có lý do/, 'never a login')
+  assert.match(told({ done: true, status: 'Từ chối', steps: [step({ decision: 'tu-choi', byName: undefined })] }), /^Người duyệt đã từ chối .* \| Không có lý do/, 'never a login')
 })
 
 test('a review that went to the next level says who has it now', () => {
-  assert.equal(told({ status: 'Trưởng phòng duyệt', guidance: { summary: 'Vì bạn là người duyệt duy nhất.', nextAction: 'wait', label: '', holder: 'Ban Giám đốc' } }), 'Ban Giám đốc đang xem từ 22/11/2026 | Vì bạn là người duyệt duy nhất.')
+  assert.equal(told({ status: 'Trưởng phòng duyệt', guidance: { summary: 'Vì bạn là người duyệt duy nhất.', nextAction: 'wait', label: '', holder: { name: 'Ban Giám đốc', instead: 'Trưởng phòng' } } }), 'Ban Giám đốc đang xem từ 22/11/2026, thay Trưởng phòng | Vì bạn là người duyệt duy nhất.')
 })
 
 test('an end is told by what it means', () => {
@@ -43,10 +45,11 @@ test('every request of the sample has a sentence', () => {
 })
 
 test('whoever handles or manages a case reads where it stands, and that it waits for them', () => {
-  const row = { outcome: 'open' as const, step: { id: 'a', name: 'Kiểm đếm' }, since: '2026-11-22T03:00:00Z', endedAt: null, ending: null, taskId: null }
+  const row = { outcome: 'open' as const, step: { id: 'a', name: 'Kiểm đếm' }, since: '2026-11-22T03:00:00Z', endedAt: null, ending: null, taskId: null, holder: null }
   const said = (over: object, automatic = false) => { const { title, text } = caseState({ ...row, ...over }, automatic); return [title, text].filter(Boolean).join(' | ') }
   assert.equal(said({ taskId: 't' }), 'Đang chờ bạn: Kiểm đếm | Chờ từ 22/11/2026 10:00.')
   assert.equal(said({}), 'Đang ở bước “Kiểm đếm” từ 22/11/2026 10:00')
+  assert.equal(said({ holder: { name: 'Tổ Kho', work: true } }), 'Tổ Kho đang xử lý từ 22/11/2026 10:00')
   assert.match(said({}, true), /^Hệ thống đang xử lý/)
   const ended = { step: null, since: null, endedAt: '2026-11-23T03:00:00Z' }
   assert.equal(said({ ...ended, outcome: 'rejected', ending: 'Từ chối' }), 'Từ chối ngày 23/11/2026')

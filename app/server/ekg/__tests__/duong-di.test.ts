@@ -29,10 +29,10 @@ test('designed vs taken edges, never-taken, finished count', () => {
 })
 
 test('chuaDi lists unvisited designed edges in order', () => {
-  const r = pathsOf({ activities: [row('1', 'a', 'userTask', T(9), null)], steps, designed: [['bat-dau', 'a'], ['a', 'b'], ['b', 'ket-thuc']] })
+  const r = pathsOf({ now: Date.parse(T(12, 30)), activities: [row('1', 'a', 'userTask', T(9), null)], steps, designed: [['bat-dau', 'a'], ['a', 'b'], ['b', 'ket-thuc']] })
   assert.equal(r.soXong, 0)
   assert.deepEqual(r.chuaDi.map((c) => [c.tu, c.den]), [['a', 'b'], ['b', 'ket-thuc']])
-  assert.deepEqual(r.thoiGian, [])
+  assert.deepEqual(r.thoiGian, [{ buoc: 'a', ten: 'Buoc A', so: 0, gioTrungBinh: null, dangCho: 1, choLauNhat: 3 }], 'one that waits is told, without an average')
 })
 
 test('loop: a step entered twice counts a pair and lapLai', () => {
@@ -70,7 +70,7 @@ test('ignored rows and unknown step ids', () => {
   })
   assert.equal(r.soHoSo, 1)
   assert.equal(edge(r, 'bat-dau', 'x').denTen, 'x')
-  assert.deepEqual(r.thoiGian, [{ buoc: 'x', ten: 'x', so: 1, gioTrungBinh: 1 }])
+  assert.deepEqual(r.thoiGian, [{ buoc: 'x', ten: 'x', so: 1, gioTrungBinh: 1, dangCho: 0, choLauNhat: null }])
 })
 
 test('mean hours one decimal, ordered by steps', () => {

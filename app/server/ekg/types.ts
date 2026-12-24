@@ -1486,7 +1486,9 @@ export type PathDuration = {
   buoc: string
   ten: string
   so: number
-  gioTrungBinh: number
+  gioTrungBinh: number | null // of the finished ones; null when none is
+  dangCho: number // open now, which no average counts
+  choLauNhat: number | null // whole hours of the longest of those
 }
 
 export type PathsResult = {
@@ -1933,7 +1935,7 @@ export type BanTinNhacResponse = {
 }
 
 export type BanTinGiaoTamListResponse = {
-  viec: Array<{ id: string; tieuDe: unknown; soNgay: number }>
+  viec: Array<{ id: string; tieuDe: unknown; soNgay: number; daGiao: { ten: string; luc: string | null } | null }> // daGiao: who has it for now; luc: null when only the first time is known
   goiY: Array<{ username: string; ten: string; ly: string }>
 }
 

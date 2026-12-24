@@ -41,9 +41,10 @@ type HarnessOpts = {
   holders?: Record<string, string[]>
   staff?: typeof STAFF
   outboxKeys?: Set<string>
+  handed?: Array<{ task_id: string; nguoi_nhan: string; at: string }>
 }
 
-async function harness(t: TestContext, user: MockUser, { checked = [], brokenLinks = false, chat = true, task = TASK, tasks = null, linksByTask = null, holders = HOLDERS, staff = STAFF, outboxKeys = new Set<string>() }: HarnessOpts = {}) {
+async function harness(t: TestContext, user: MockUser, { checked = [], brokenLinks = false, chat = true, task = TASK, tasks = null, linksByTask = null, holders = HOLDERS, staff = STAFF, outboxKeys = new Set<string>(), handed = [] }: HarnessOpts = {}) {
   const asked: Array<{ path: string; method: string; body: unknown; prefer?: string }> = []
   const taskList = tasks ?? [task]
   const gw = async (_token: string, path: string, opts: GwOptions = {}) => {
@@ -84,6 +85,9 @@ async function harness(t: TestContext, user: MockUser, { checked = [], brokenLin
       }
       return inserted
     }
+    if (path.startsWith('/data/giao_tam?')) return handed
+    if (path.startsWith('/data/ns_can_bo?select=ma_cb,ho_ten&ma_cb=in.')) return staff.filter((s) => decodeURIComponent(path).includes(`"${s.ma_cb}"`))
+    if (path.endsWith('/candidate') && opts.method === 'DELETE') return null
     if (path === '/data/giao_tam' || path === '/data/ban_tin_da_xem') return null
     if (path.startsWith('/data/cau_hinh?')) return []
     throw new Error(`Unexpected gateway request: ${path}`)
@@ -380,6 +384,20 @@ test('Giao tạm: a reason and a suggested person, then the link, the log and a 
   const dm = asked.find((a) => a.path === '/data/chat_outbox')!.body as OutboxRow[]
   assert.equal(dm[0].target, 'dm:nv.kho2')
   assert.match(dm[0].message, /Khang giao tạm cho bạn 1 hồ sơ "Mua sắm".*Lý do: Chị Lan nghỉ phép/)
+})
+
+test('Giao tạm: who has it now is shown; a new person takes it over from the one before', async (t) => {
+  const linksByTask = { t1: [{ type: 'candidate', group: 'tp-kho' }, { type: 'candidate', user: 'pgd' }] }
+  const handed = [{ task_id: 't1', nguoi_nhan: 'pgd', at: '2026-11-23T06:58:00Z' }]
+  const { asked, send } = await harness(t, LEADER, { linksByTask, handed })
+  const list = (await send('GET', `/api/ban-tin/giao-tam?key=${encodeURIComponent(OVERDUE)}`)).json<BanTinGiaoTamListResponse>()
+  assert.deepEqual(list.viec[0]!.daGiao, { ten: 'Hà', luc: '2026-11-23T06:58:00Z' })
+  const removed = () => asked.filter((a) => a.method === 'DELETE').map((a) => a.path)
+  const give = (username: string) => send('POST', '/api/ban-tin/giao-tam', { key: OVERDUE, viec: ['t1'], username, lyDo: 'Đổi người' })
+  assert.equal((await give('pgd')).statusCode, 200)
+  assert.deepEqual(removed(), [], 'the same person again changes nothing')
+  assert.equal((await give('nv.kho2')).statusCode, 200)
+  assert.deepEqual(removed(), ['/workflow/runtime/tasks/t1/identitylinks/users/pgd/candidate'])
 })
 
 test('Đã kiểm tra: leaders only, a leaders-only item, a reason', async (t) => {

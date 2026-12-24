@@ -19,10 +19,9 @@ test('a row opens the step when it waits for the reader, else the case they may 
 })
 
 test('where a case stands: with a group by its name, with its sender, with nobody', () => {
-  const roles = [{ ma: 'tp', ten: 'Trưởng phòng Kho' }]
-  assert.equal(standing({ step: 'Duyệt', waitsFor: 'group', holders: ['tp'] }, roles), 'Đang ở bước “Duyệt” · Trưởng phòng Kho đang giữ')
-  assert.equal(standing({ step: 'Duyệt', waitsFor: 'group', holders: [] }, roles), 'Đang ở bước “Duyệt”')
-  assert.equal(standing({ step: 'Duyệt', waitsFor: 'group', holders: ['tp'] }, null), 'Đang ở bước “Duyệt”', 'no code before the names are there')
-  assert.equal(standing({ step: 'Bổ sung', waitsFor: 'sender', holders: [] }, roles), 'Chờ người gửi làm bước “Bổ sung”')
-  assert.equal(standing({ step: null, waitsFor: 'system', holders: [] }, roles), 'Hệ thống đang tự xử lý')
+  assert.equal(standing({ step: 'Duyệt', waitsFor: 'group', holder: { name: 'Trưởng phòng Kho' } }), 'Trưởng phòng Kho đang xem · bước “Duyệt”')
+  assert.equal(standing({ step: 'Duyệt', waitsFor: 'group', holder: { name: 'Lê Thu Hà', instead: 'Trưởng phòng Kho' } }), 'Lê Thu Hà đang xem, thay Trưởng phòng Kho · bước “Duyệt”')
+  assert.equal(standing({ step: 'Duyệt', waitsFor: 'group', holder: null }), 'Đang ở bước “Duyệt”')
+  assert.equal(standing({ step: 'Bổ sung', waitsFor: 'sender', holder: null }), 'Chờ người gửi làm bước “Bổ sung”')
+  assert.equal(standing({ step: null, waitsFor: 'system', holder: null }), 'Hệ thống đang tự xử lý')
 })

@@ -88,6 +88,7 @@ const state = {
   tasks: list(F.tasks(params.has('staff') ? 'staff' : who)),
   documents: list(F.documents(user.preferred_username)),
   reminded: new Set<string>(),
+  given: {} as Record<string, { ten: string; luc: string | null }>,
   checked: new Map<string, F.MockChecked>(),
   staleForm: false,
   versions: {} as Record<string, number>,
@@ -632,12 +633,13 @@ function banTinRoute(route: string, method: string, query: string, body: Record<
   if (route === '/ban-tin/giao-tam') {
     if (!leader) throw apiError(403, { message: 'Chỉ Ban Giám đốc được giao tạm' })
     if (item.code !== 'overdue') throw apiError(422, { message: 'Mục này không có hồ sơ đang chờ' })
-    const found = F.banTinGiaoTam()
+    const found = F.banTinGiaoTam(state.given)
     if (method === 'GET') return found
     reason()
     if (!found.goiY.some((p) => p.username === body!.username)) throw apiError(422, { message: 'Hãy chọn một người trong danh sách gợi ý' })
     const ids = new Set<string>(body!.viec as string[] ?? [])
     if (!ids.size || [...ids].some((id) => !found.viec.some((v) => v.id === id))) throw apiError(422, { message: 'Hãy chọn hồ sơ trong mục này' })
+    for (const id of ids) state.given[id] = { ten: found.goiY.find((p) => p.username === body!.username)!.ten, luc: new Date().toISOString() }
     return { daGiao: ids.size }
   }
   if (route === '/ban-tin/da-kiem-tra' && method === 'POST') {

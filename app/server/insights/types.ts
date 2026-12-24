@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Terms } from '../org/types.ts'
+import type { Holder } from '../requests/holder.ts'
 import type { VerdictBy } from '../requests/types.ts'
 import type { FlowableVariable } from '../workflow/types.ts'
 
@@ -35,6 +36,7 @@ export type BoardCase = {
   hours: number | null
   overdue: boolean
   href?: string | null // where the viewer reads the case
+  holder?: Holder | null // who has the open step, as far as the viewer may know
 }
 
 export type BoardColumn = {
@@ -75,7 +77,7 @@ export type ProgressRow = {
   initiatorName: string | null
   step: string | null // null: an automated step is running
   waitsFor: 'group' | 'sender' | 'system'
-  holders: string[] // role codes of the groups that hold it, as far as the process and the viewer's read rules tell
+  holder: Holder | null // who has it, as far as the process and the viewer's read rules tell; null when nobody of the office does
   startTime: string | null
   since: string | null
   hours: number | null
@@ -84,7 +86,10 @@ export type ProgressRow = {
   href: string | null // where the viewer reads the case; null when they may not
   remind: string | null // the item of the bulletin a reminder about this step belongs to; null when the viewer cannot send one
 }
+// Of one process: the step where a group has let a case wait the longest, and how many wait there.
+export type SlowestStep = { key: string; process: string; step: string; name: string; waiting: number; since: string }
 export type ProgressResponse = {
+  slowest: SlowestStep[] // of every process with a case at a group, the longest wait first, whatever is filtered
   processes: OperationsProcessResponse
   counts: { open: number; overdue: number; sender: number } // of the chosen process and step
   step: string | null // the name of the step asked for
@@ -163,6 +168,8 @@ export type OverviewTask = {
   createTime?: string
   aiVerdict?: string | null
   review: boolean
+  own?: boolean // a review of a case the viewer sent: it waits for somebody else
+  title?: string | null // of a supplement of the viewer's own
 }
 
 export type OverviewDocument = {
@@ -196,6 +203,7 @@ export type OverviewProgressItem = {
   title: string | null
   process: string
   current: string | null
+  holder: Holder | null
   at: number | null
   of: number | null
 }
@@ -241,6 +249,7 @@ export type OverviewTableRow = {
   rejected: number
   approvalRate: number | null // approved out of the results a review step decided on; null when there are none
   avgHours: number | null
+  avgHoursBefore: number | null // the same for the period before; null when nothing ended then, or not all of it was read
   aiWarnRate: number | null
 }
 
@@ -296,6 +305,9 @@ export type LineageMember = {
   at: string | null | undefined
   note: string | null
   href: string | null
+  locked?: true // a case the viewer may follow but not open
+  holder?: Holder | null // of an open case: who has it, and since when
+  since?: string | null
 }
 
 export type LineageResult = {

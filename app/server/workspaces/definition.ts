@@ -21,6 +21,7 @@ export type Definition = {
   policy: TaskFields | undefined
   personal: Set<string>
   choices: Map<string, FormEnumValue[]>
+  offered: Map<string, string> // candidate groups by step as the process writes them, a value of the case included (requests/holders.ts)
   groups: Map<string, string[]> // fixed candidate groups by step; a group taken from data is only known on an open task
   public: boolean // cases start with a ticket number (dich-vu), never through the create form
   internal: (id: string) => boolean // a variable the platform writes, whatever a form calls it
@@ -69,10 +70,11 @@ export function readDefinition(doc: Document): Definition {
         type: type !== 'string' ? type : field === 'attachment' ? 'file' : Object.hasOwn(kinds, field) ? kinds[field] : type }
     })
   }
-  const groups = new Map<string, string[]>()
+  const groups = new Map<string, string[]>(), offered = new Map<string, string>()
   const steps = humanSteps(graph).map(({ id, kind, before }): FlowStep => {
     const n = graph.nodes.get(id)!
-    groups.set(id, (elements.get(id)!.getAttributeNS(NS.flowable, 'candidateGroups') || '').split(',').map((g) => g.trim()).filter((g) => /^[a-z0-9-]+$/.test(g)))
+    offered.set(id, elements.get(id)!.getAttributeNS(NS.flowable, 'candidateGroups') || '')
+    groups.set(id, offered.get(id)!.split(',').map((g) => g.trim()).filter((g) => /^[a-z0-9-]+$/.test(g)))
     const fields = fieldsOf(id)
     return { id, name: n.name, kind,
       fields: n.review ? fields.filter((f) => !REVIEW_FIELDS.has(f.id)) : fields,
@@ -83,7 +85,7 @@ export function readDefinition(doc: Document): Definition {
     graph,
     flow: { key: process.getAttribute('id') ?? '', name: process.getAttribute('name') ?? '',
       start: { name: graph.start === null ? '' : graph.nodes.get(graph.start)!.name, fields: fieldsOf(graph.start) }, steps },
-    workspace: workspaceOf(objects), managers: processMeta(objects).managers, policy, personal: new Set(Object.keys(personal)), choices, groups,
+    workspace: workspaceOf(objects), managers: processMeta(objects).managers, policy, personal: new Set(Object.keys(personal)), choices, offered, groups,
     public: objects.congKhai !== undefined,
     internal: (id) => RESERVED.test(id) || REVIEW_FIELDS.has(id) || written.has(id) || Object.hasOwn(objects, id),
   }
