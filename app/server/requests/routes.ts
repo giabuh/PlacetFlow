@@ -16,7 +16,7 @@ import { toVariables, describe, processName } from '../workflow/forms.ts'
 import { intakeOrThrow } from '../workflow/intake.ts'
 import { hangChoOf, congKhaiOf, personalOf, UU_TIEN_THUONG, HANG_CHO } from '../workflow/cong-khai.ts'
 import { definitionConfig, screeningConfig, parseXml, byTag, NS, dataObjects, processMeta, fieldHints, parseWrites, deviceFieldsOf, formRights, parseLookups } from '../workflow/bpmn.ts'
-import { endWord, flowGraph, planSteps, progressOf, outcomeOf } from '../workflow/progress.ts'
+import { endWord, flowGraph, passedOver, planSteps, progressOf, outcomeOf } from '../workflow/progress.ts'
 import { readAttachment, KEY } from '../infra/pdftext.ts'
 import { screenUpload } from '../infra/scan.ts'
 import { checkKind } from '../infra/file-kind.ts'
@@ -104,6 +104,8 @@ const caseTerms = (terms: Terms, doc: Document): Terms => {
 }
 
 const enc = encodeURIComponent
+// What a case asks for, when its process says which field is the amount.
+const amountOf = (v: Record<string, unknown>): number | null => { const n = Number(v[expenseConfig(v)?.amount ?? '']); return n > 0 ? n : null }
 // The case was approved, but what its sender reads first is that the paper no longer counts.
 const REVOKED = 'Đã thu hồi'
 
@@ -349,7 +351,7 @@ app.get('/api/requests', async (req): Promise<RequestsResponse> => {
       currentTask = (await gw<{ data: FlowableTask[] }>(svc, `/workflow/runtime/tasks?processInstanceId=${pid}`)).data[0] ?? null
       status = currentTask?.name ?? `${T(caseWords, 'hoSo')} đang được xử lý`
     }
-    return { ...r, title: v.title as string ?? r.title, process: instanceProcess(hist), status, done: Boolean(hist.endTime), running: !hist.endTime && !currentTask, comment: v.comment,
+    return { ...r, title: v.title as string ?? r.title, process: instanceProcess(hist), amount: amountOf(v), status, done: Boolean(hist.endTime), running: !hist.endTime && !currentTask, comment: v.comment,
       taskId: currentTask && currentTask.assignee === req.user.username ? currentTask.id : null,
       escalation: escalationOf(v, currentTask),
       guidance: requestGuidance(hist, v, currentTask, caseWords, { hasIssue: issue, paper }), revisions: parseRevisions(v.revisionHistory, caseWords),
@@ -400,6 +402,8 @@ app.get('/api/requests/:pid/timeline', async (req): Promise<RequestTimelineRespo
     ...phieuEvents(tickets) as TimelineEvent[],
   ].filter((e) => e.at).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
   const status = done ? paper?.revoked ? REVOKED : endWord(hist.endActivityId, v, hist.deleteReason) : task?.name ?? `${T(caseWords, 'hoSo')} đang được xử lý`
+  // Said only when the process says why.
+  const over = v.lyDoChuyenCap && !levelUpOf(v, task) ? passedOver(graph, steps) : []
   // How long the open step has waited; a task without a readable createTime has no waiting line.
   const since = Date.parse(task?.createTime!)
   const waitingSince = Number.isFinite(since) ? new Date(since).toISOString() : null
@@ -419,7 +423,7 @@ app.get('/api/requests/:pid/timeline', async (req): Promise<RequestTimelineRespo
     .catch((err) => { req.log.warn({ err, pid: (req.params as { pid: string }).pid }, 'finished steps unreadable for the timeline'); return false })
   return { processInstanceId: (req.params as { pid: string }).pid, process: instanceProcess(hist), processKey: keyOf(hist.processDefinitionId) || null, title: v.title ?? null, status, done, running: !done && !task, waitingSince, overdue,
     taskId: task && task.assignee === req.user.username ? task.id : null, documentId, paper: paper && { revoked: paper.revoked, note: paperNote(paper, terms) }, steps, progress: progressOf(steps, graph), events, seals, sent, canWithdraw,
-    guidance: requestGuidance(hist, v, task, caseWords, { hasIssue: [...graph.nodes.values()].some((n) => n.issue), paper }), resend }
+    guidance: requestGuidance(hist, v, task, caseWords, { hasIssue: [...graph.nodes.values()].some((n) => n.issue), paper }), resend, passedOver: over.length ? { steps: over, reason: v.lyDoChuyenCap as string } : null }
 })
 
 // The sender takes the request back (withdraw.ts). Asking again after a lost answer finds it done.

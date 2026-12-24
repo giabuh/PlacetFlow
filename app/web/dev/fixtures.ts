@@ -301,7 +301,7 @@ export function requests() {
   // The AI label is the reviewers': /api/requests never sends it to the requester.
   return rows.map(({ task = null, end, documentId, aiVerdict, aiReview, ...r }, i) => ({
     id: i + 1, owner: sv, process_instance_id: `pi-${i + 1}`, process_key: i === 4 ? 'de-nghi-khac' : 'xac-nhan-sinh-vien', created_at: ago(i * 20 + 2),
-    process: i === 4 ? NAME['de-nghi-khac'] : NAME['xac-nhan-sinh-vien'], taskId: null as string | null, escalation: null as string | null, revisions: [] as MockRevision[], running: !r.done && !task, ...r, ...(PAPER_NEWS[`pi-${i + 1}`]?.revoked && { status: 'Đã thu hồi' }),
+    process: i === 4 ? NAME['de-nghi-khac'] : NAME['xac-nhan-sinh-vien'], amount: null as number | null, taskId: null as string | null, escalation: null as string | null, revisions: [] as MockRevision[], running: !r.done && !task, ...r, ...(PAPER_NEWS[`pi-${i + 1}`]?.revoked && { status: 'Đã thu hồi' }),
     guidance: requestGuidance(r.done ? { endTime: ago(1), endActivityId: end } : {}, { initiator: sv, documentId }, task, undefined, { paper: PAPER_NEWS[`pi-${i + 1}`] }),
   }))
 }
@@ -394,7 +394,7 @@ export function timeline(pid: string) {
     documentId, paper: news ? { revoked: news.revoked, note: paperNote(news, {}) } : null, steps, progress: progressOf(steps), events, seals,
     // The open step has waited since the last thing that happened (the BFF reads the task's createTime).
     waitingSince: waiting, overdue: waiting !== null && Date.now() - Date.parse(waiting) >= 72 * 3600e3,
-    sent, guidance: r.guidance, resend: again ? resendOf(r.process_key, vars) : null, canWithdraw: !r.done && !p.trail.length,
+    sent, guidance: r.guidance, resend: again ? resendOf(r.process_key, vars) : null, passedOver: null, canWithdraw: !r.done && !p.trail.length,
   }
 }
 

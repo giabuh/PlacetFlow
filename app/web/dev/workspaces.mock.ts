@@ -205,7 +205,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
     return { processInstanceId: id, process: a.app.name, processKey: a.id, title: c.title, status: statusOf(a, c), done: c.outcome !== 'open', running: false, waitingSince: c.outcome === 'open' ? iso(c.since) : null, overdue: c.outcome === 'open' && now - c.since >= LATE, taskId: null, documentId: null, paper: null,
       steps: c.outcome === 'withdrawn' ? [] : a.flow.steps.map((s, i) => ({ id: s.id, name: s.name, state: state(i), ...(c.past[i] && { at: iso(c.past[i]!.at), byName: PEOPLE[c.past[i]!.by] ?? c.past[i]!.by }) })), progress: null,
       events: [{ at: iso(c.at), text: a.app.create }, ...c.past.map((p) => ({ at: iso(p.at), text: p.step })), ...takenBack(c)], seals: [], sent: described(a, c),
-      guidance: guidanceOf(a, c), resend: ['open', 'approved'].includes(c.outcome) ? null : resend(a, c), canWithdraw: c.outcome === 'open' && !c.past.length } as unknown as RequestTimelineResponse
+      guidance: guidanceOf(a, c), resend: ['open', 'approved'].includes(c.outcome) ? null : resend(a, c), passedOver: null, canWithdraw: c.outcome === 'open' && !c.past.length } as unknown as RequestTimelineResponse
   }
 
   return {
@@ -219,7 +219,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
         waitingFor: c.outcome === 'open' ? a.flow.steps[c.step]!.name : null, ending: endingOf(a, c), endedAt: c.outcome === 'open' ? null : iso(c.since), escalation: null, issueError: null, href: `#/ung-dung/${a.id}/ho-so/${c.id}` }
     })),
     requests: (): RequestListItem[] => apps.flatMap((a) => a.cases.filter((c) => c.by === me).slice(0, 4).map((c) => ({ owner: me, process_instance_id: c.id, process_key: a.id, title: c.title, created_at: iso(c.at), process: a.app.name, status: statusOf(a, c),
-      done: c.outcome !== 'open', running: false, comment: null, taskId: null, escalation: null, guidance: guidanceOf(a, c), revisions: [] }) as RequestListItem)),
+      amount: null, done: c.outcome !== 'open', running: false, comment: null, taskId: null, escalation: null, guidance: guidanceOf(a, c), revisions: [] }) as RequestListItem)),
     processes: (): ProcessCatalogItem[] => apps.filter(maySend).map((a) => a.item),
     // What an administrator does here: puts an application into use, stops one and lists them.
     publish(key: string, graph: CanvasGraph) {

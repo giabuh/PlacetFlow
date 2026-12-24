@@ -6,7 +6,7 @@ import { ref } from 'vue'
 import { mountSfc } from '../../../../dev/mount-sfc.mts'
 import { defaultWorkspace } from '../../../../../server/studio/workspace.ts'
 import type { WorkspaceSummary } from '../../../../../server/workspaces/types.ts'
-import { APPLICATIONS, applicationsOf, nounOf } from '../applications.ts'
+import { APPLICATIONS, applicationsOf, nounOf, pathOf } from '../applications.ts'
 import { NAVIGATE, REFRESH, RELOAD, ROUTE, RUN } from '../../../core/run.ts'
 import { taskDetail } from '../../../../dev/fixtures.ts'
 
@@ -120,4 +120,14 @@ test('what the person handled opens where the server says it may, finished or no
   assert.equal(more, 1)
   const { page: whole } = await mount('Tasks.vue', { tasks: [], handled: [row('a')], handledTotal: 30, handledMore: false }, { query: { xem: 'da-xu-ly' } })
   assert.equal(whole.el('handled-more'), null, 'nothing older to read')
+})
+
+test('who a request goes to is a sentence: a choice for steps only some pass, never "nếu cần"', () => {
+  const step = (name: string, state: string, id = name) => ({ id, name, state })
+  const TP = step('Trưởng phòng duyệt', 'maybe'), BGD = step('Ban Giám đốc duyệt', 'maybe'), money = [{ type: 'long', name: 'Số tiền (đồng)' }]
+  assert.deepEqual(pathOf({ steps: [TP, BGD, step('Cấp phiếu', 'next', 'issue')], document: 'Phiếu phê duyệt', fields: money }), { people: 'Trưởng phòng hoặc Ban Giám đốc duyệt, tùy số tiền và nội dung', paper: 'Phiếu phê duyệt' })
+  assert.equal(pathOf({ steps: [TP, BGD, step('Kế toán chi', 'next')] }).people, 'Trưởng phòng hoặc Ban Giám đốc duyệt, tùy nội dung, rồi Kế toán chi')
+  assert.equal(pathOf({ steps: [TP, step('Phòng Đào tạo duyệt', 'next')] }).people, 'có thể qua Trưởng phòng, rồi Phòng Đào tạo duyệt')
+  assert.equal(pathOf({ steps: [step('Kiểm đếm', 'maybe'), step('Đóng gói', 'maybe')] }).people, 'bước “Kiểm đếm” hoặc “Đóng gói”, tùy nội dung')
+  assert.equal(pathOf({ steps: [step('Phòng CTSV duyệt', 'next')] }).people, 'Phòng CTSV duyệt')
 })

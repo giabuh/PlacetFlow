@@ -61,7 +61,7 @@ export function purchaseMock(params: URLSearchParams, user: { preferred_username
       if (route !== '/requests') throw apiError(404, { message: 'Không có trong bản thử' })
       const { values: v } = validateDraft(p.fields, values, false), id = 'mua-' + (sent.size + 1)
       const row = { id: 900 + sent.size, owner: user.preferred_username, process_instance_id: id, process_key: p.key, title: String(v.title), created_at: new Date().toISOString() }
-      sent.set(id, { p, values: v, looks: 0, row: { ...row, process: p.name, status: 'Đề nghị đang được xử lý', done: false, running: true, comment: undefined, taskId: null, escalation: null, revisions: [], guidance: requestGuidance({}, { initiator: row.owner }, null) } as unknown as RequestListItem })
+      sent.set(id, { p, values: v, looks: 0, row: { ...row, process: p.name, amount: Number(v.soTien) || null, status: 'Đề nghị đang được xử lý', done: false, running: true, comment: undefined, taskId: null, escalation: null, revisions: [], guidance: requestGuidance({}, { initiator: row.owner }, null) } as unknown as RequestListItem })
       return row
     },
   }
@@ -73,6 +73,7 @@ export function purchaseMock(params: URLSearchParams, user: { preferred_username
     const text = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== '').map(([id, v]) => [id, String(v)]))
     return { processInstanceId: row.process_instance_id, process: row.process ?? null, processKey: p.key, title: row.title ?? null, status: row.status, done: row.done, running: row.running, waitingSince: row.running ? null : row.created_at ?? null, overdue: false, taskId: null, documentId: null, paper: null,
       steps, progress: null, events: [{ at: row.created_at as string, text: 'Gửi đề nghị' }], seals: [], sent: describe(p.fields, Object.entries(text).map(([name, value]) => ({ name, value }))), guidance: row.guidance,
+      passedOver: steps.length && high(values) ? { steps: [head!.name], reason: 'Vượt ngưỡng Trưởng phòng được duyệt' } : null,
       resend: row.done ? { definition: p.id, fields: p.fields.map(({ id, name, type }) => ({ id, name: name!, type: type! })), values: text, again: [] } : null, canWithdraw: !row.done }
   }
 }

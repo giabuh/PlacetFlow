@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { parseXml } from '../bpmn.ts'
-import { flowGraph, endWarnings, endWord, outcomeOf, graphJson, requesterGraph, planSteps, progressOf } from '../progress.ts'
+import { flowGraph, endWarnings, endWord, outcomeOf, graphJson, requesterGraph, passedOver, planSteps, progressOf } from '../progress.ts'
 import type { FlowGraphJson, FlowNode, PlannedStep } from '../types.ts'
 import { build } from '../../builder/build.ts'
 import { normalizeSpec } from '../../builder/spec-normalize.ts'
@@ -270,4 +270,14 @@ test('a staff step is flagged, kept for the requester, listed ahead, and not cou
   const steps = planSteps(graph, { current: 'nhap' })
   assert.deepEqual(steps.map(({ id, state }) => [id, state]), [['nhap', 'current'], ['duyet', 'next']])
   assert.deepEqual(progressOf(steps, graph), { at: 1, of: 1 })
+})
+
+test('passedOver: the review a case went past, also after it was decided; not one that was done, is open or may still come', () => {
+  const over = (o: Parameters<typeof planSteps>[1]) => passedOver(tt, planSteps(tt, o))
+  const by = (step: string) => ({ step, by: 'x', at: '2026-10-30T02:00:00Z', decision: 'duyet', comment: '' })
+  assert.deepEqual(over({ current: 'bgdReview' }), ['Trưởng phòng duyệt'])
+  assert.deepEqual(over({ trail: [by('Ban Giám đốc duyệt')], ended: true, approved: true }), ['Trưởng phòng duyệt'])
+  assert.deepEqual(over({ current: 'tpReview' }), [], 'the next level may still come')
+  assert.deepEqual(over({ trail: [by('Trưởng phòng duyệt')], current: 'bgdReview' }), [])
+  assert.deepEqual(over({ current: null }), [], 'nobody has it yet')
 })

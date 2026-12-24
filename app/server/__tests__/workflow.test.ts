@@ -2253,3 +2253,17 @@ test('a previously opened staff task rechecks membership on read and write after
   assert.equal((await call('/api/tasks/t1', { values: { soLieu: 2 } })).statusCode, 403)
   assert.ok(!state.writes.some((w) => w.path === '/workflow/runtime/tasks/t1'))
 })
+
+test('the sender reads why a step was passed over, and what the request asks for', async (t) => {
+  const vars = { initiator: 'sv1', title: 'Máy tính', soTien: 96_000_000, ledgerAmount: 'soTien', ledgerUnit: 'cb_don_vi', capDuyet: 'ban-giam-doc', lyDoChuyenCap: 'Vượt ngưỡng Trưởng phòng được duyệt' }
+  const { state, call } = await fixture(t, { bpmnXml: readFileSync(new URL('../../processes/doanh-nghiep/mua-sam.bpmn20.xml', import.meta.url), 'utf8'), vars,
+    task: { id: 't1', taskDefinitionKey: 'bgdReview', processInstanceId: 'p1', assignee: null, name: 'Ban Giám đốc duyệt' },
+    requests: [{ id: 1, process_instance_id: 'p1', process_key: 'mua-sam', title: 'Máy tính' }],
+    histories: { p1: { processDefinitionId: 'mua-sam:1:1', processDefinitionName: 'Đề nghị mua sắm' } },
+    history: [{ id: 'p1', processDefinitionId: 'mua-sam:1:1', variables: Object.entries(vars).map(([name, value]) => ({ name, value })) }] })
+  const read = async () => (await call('/api/requests/p1/timeline', undefined, 'GET')).json()
+  assert.deepEqual((await read()).passedOver, { steps: ['Trưởng phòng duyệt'], reason: 'Vượt ngưỡng Trưởng phòng được duyệt' })
+  assert.equal((await call('/api/requests', undefined, 'GET')).json()[0].amount, 96_000_000)
+  state.vars = { ...vars, lyDoChuyenCap: '' }
+  assert.equal((await read()).passedOver, null)
+})

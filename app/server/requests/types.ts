@@ -220,6 +220,7 @@ export type SentResponse = { state: 'received'; process_instance_id: string } | 
 
 export type RequestListItem = RequestRow & {
   process: string | null
+  amount: number | null // when the process says which field is the amount
   status: string
   done: boolean
   running: boolean
@@ -259,6 +260,7 @@ export type RequestTimelineResponse = {
   sent: DescribedField[] | null // what the sender entered, as the case holds it now; null when the definition cannot be read
   guidance: RequestGuidance
   resend: ResendForm | null // only for a request that ended without an approval, or one whose paper was revoked
+  passedOver: { steps: string[]; reason: string } | null // reviews nobody was asked for, and why the process went past them
   canWithdraw: boolean // no person has completed a step yet (withdraw.ts checks it again)
 }
 // The start form of such a request as it was sent. again: the fields to be filled in anew, by name.
