@@ -780,7 +780,7 @@ test('mock black box routes have the BFF shape: list, a record (sound and not), 
   const [people, today] = await realAll('lead', ['/api/hop-den/nguoi', '/api/ban-sao/hom-nay'])
   sameShape([people], [F.hopDenNguoi('lead')])
   sameShape([today], [F.banSaoHomNay('lead'), F.banSaoHomNay('admin')])
-  assert.deepEqual(followed, { coGoiY: 1, theo: 1 })
+  assert.deepEqual(followed, { coGoiY: 0, theo: 0 }, 'asking for a second look is no advice to follow')
   sameShape([followed], [F.hopDenTheoGoiY('lead')])
   assert.equal(list.items.length, 30)
   sameShape([list, last], [F.hopDenList('lead'), F.hopDenList('lead', 116)])

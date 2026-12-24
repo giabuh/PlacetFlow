@@ -92,9 +92,9 @@ export function goiYOf(impact: ImpactData, nguonCu: StaleSource[] = []): GoiYRes
     gia: p ? { diem: p.amounts, trungVi: p.median, khoanNay: p.amount, chenh: p.diff } : null }
 }
 
-// Did the reviewer follow the suggestion? null when there was none to follow (grey, a case to read closely, or a decision sealed before suggestions).
+// Did the reviewer follow the suggestion? null when there was none to follow (grey, something to look at again, or a decision sealed before suggestions).
 export function theoGoiY(muc: string | undefined, quyetDinh: string): boolean | null {
-  if (muc === 'ok' || muc === 'luu-y') return quyetDinh === 'duyet'
+  if (muc === 'ok') return quyetDinh === 'duyet'
   if (muc === 'chan') return quyetDinh === 'bo-sung'
   return null
 }
