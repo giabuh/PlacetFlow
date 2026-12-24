@@ -145,3 +145,9 @@ test('results stand on the home page: five, then all; none leaves no trace, and 
   const only = await mount({ processes: list([]), told: list([result('c1')]) })
   assert.doesNotMatch(only.text, /Chưa có gì mở cho bạn/)
 })
+
+test('a row says the amount, and in the words of Việc cần làm that it is late', async () => {
+  const page = await mount({ tasks: list([task('t1', { amount: 18_500_000, overdue: true, createTime: new Date(Date.now() - 97 * 3600e3).toISOString() }), task('t2', { amount: 2_000_000 })]) })
+  assert.match(page.text, /Tờ trình t1[\s\S]*18\.500\.000\u00a0đ[\s\S]*quá hạn, chờ 4 ngày[\s\S]*Tờ trình t2[\s\S]*2\.000\.000/i)
+  assert.equal(page.text.match(/quá hạn/gi)?.length, 1)
+})
