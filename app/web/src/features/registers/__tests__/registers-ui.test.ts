@@ -164,6 +164,19 @@ test('a register is made out of a pasted table: the types are guessed, the code 
   assert.deepEqual(went, [['register', { id: made.id }]])
 })
 
+test('a wrong cell or a code written twice does not hide what a column is: the rows to put right are shown', async () => {
+  const { memory, mount } = serve()
+  const page = await mount('RegisterNew.vue')
+  await type(page, 'paste', 'Mã HĐ\tKhách hàng\tNgày hết hạn\tGiá trị\nHD-01\tAn Bình\t31/12/2026\t125.000.000\nHD-02\tBách Việt\t15/1/2027\t48,5 triệu\nHD-02\tCửu Long\t30/2/2027\t20000000')
+  await click(page, 'paste-next')
+  assert.match(page.text, /2 dòng cần sửa/)
+  await type(page, 'book-name', 'Hợp đồng')
+  await press(page, 'Tạo sổ với 1 dòng')
+  const made = memory.books[1]!
+  assert.deepEqual(made.fields.map((f) => [f.name, f.type]), [['Khách hàng', 'text'], ['Ngày hết hạn', 'date'], ['Giá trị', 'number']])
+  assert.deepEqual(memory.rows.get(made.id)!.map((r) => r.code), ['HD-01'])
+})
+
 test('a table without a code gets numbers', async () => {
   const { memory, mount } = serve()
   const page = await mount('RegisterNew.vue')

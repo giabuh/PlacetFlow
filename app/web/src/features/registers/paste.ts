@@ -11,12 +11,13 @@ export const MAX_COLUMNS = 20
 // Types a pasted column can have. A state starts the same for every new row, so its column is added later or in an empty register.
 export const PASTED_TYPES = ['text', 'number', 'date', 'team'] as const
 const valuesOf = (pasted: Pasted, at: number) => pasted.rows.map((r) => r.cells[at] ?? '').filter(Boolean)
+const most = (n: number, of: number) => n * 3 >= of * 2
 function guessType(values: string[], teams: Team[]): NewColumn['type'] {
   // A telephone number or a code that begins with 0 would lose it as a number.
   if (!values.length || values.some((v) => /^0\d/.test(v))) return 'text'
-  return (['date', 'number', 'team'] as const).find((type) => values.every((v) => {
-    try { return cell({ name: '', type, required: true }, v, teams) !== '' } catch { return false }
-  })) ?? 'text'
+  const fits = (type: NewColumn['type']) => values.filter((v) => { try { return cell({ name: '', type, required: true }, v, teams) !== '' } catch { return false } }).length
+  // A date or an amount written wrong here and there: the person is shown those cells instead of getting a column of text.
+  return (['date', 'number'] as const).find((type) => most(fits(type), values.length)) ?? (fits('team') === values.length ? 'team' : 'text')
 }
 export function guess(pasted: Pasted, teams: Team[]): NonNullable<Kept['create']> {
   const used = new Set(['mã', 'mã liên kết', ''])
@@ -31,7 +32,10 @@ export function guess(pasted: Pasted, teams: Team[]): NonNullable<Kept['create']
   })
   // The code names a row: filled everywhere and never twice. One that calls itself a code comes first.
   const single = columns.filter(({ at }) => { const values = valuesOf(pasted, at!); return values.length === pasted.rows.length && new Set(values.map(fold)).size === values.length && values.every((v) => v.length <= 80 && !/[\x00-\x1F]/.test(v)) })
-  const code = (single.find(({ at }) => /^(mã|ma|số hiệu|ký hiệu|code|id)(\s|$)/i.test(pasted.titles[at!]!)) ?? single[0])?.at ?? null
+  const calledCode = ({ at }: NewColumn) => /^(mã|ma|số hiệu|ký hiệu|code|id)(\s|$)/i.test(pasted.titles[at!]!)
+  // Written twice or left out in a few rows it is still the code, and those rows are shown to be put right.
+  const nearly = columns.find((c) => calledCode(c) && most(new Set(valuesOf(pasted, c.at!).map(fold)).size, pasted.rows.length))
+  const code = (single.find(calledCode) ?? nearly ?? single[0])?.at ?? null
   columns.filter((c) => c.at !== code).slice(MAX_COLUMNS).forEach((c) => { c.take = false })
   return { name: '', parent: null, code, columns }
 }
