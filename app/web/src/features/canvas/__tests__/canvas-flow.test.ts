@@ -355,7 +355,7 @@ test('a phone shows the steps of a process to read, and creating there asks for 
   const storage = memoryStorage({ [STORE_KEY]: draftOf(graphOf({ name: 'Của tôi' }), 3) })
   const phone = await open({ wide: false, storage })
   assert.ok(!phone.board)
-  assert.match(phone.text(), /Trên điện thoại chỉ xem được các bước/)
+  assert.match(phone.text(), /Trên điện thoại chỉ xem được các bước và các trang/)
   assert.doesNotMatch(phone.text(), /Có bản nháp/)
   assert.ok(kept(storage, STORE_KEY), 'a phone leaves the draft for the computer')
   assert.deepEqual(phone.posted(CHECK), [])
@@ -2865,6 +2865,19 @@ test('?xem=giao-dien opens a process or an application on its pages; a view-only
   await made.click('Lưu bản nháp')
   assert.equal(pressed(await open({ processKey: null, appId: APP, query, routes: { ...APP_ROUTES, ...server.routes } })), true)
   assert.equal(pressed(made), false)
+})
+
+test('a phone reads the steps of an application, and its pages one press away', async () => {
+  const server = appServer()
+  const made = await fromTemplate(server.routes)
+  await made.confirm()
+  await made.click('Lưu bản nháp')
+  const at = (query: Record<string, string>) => open({ processKey: null, appId: APP, wide: false, query, routes: { ...APP_ROUTES, ...server.routes } })
+  const phone = await at({})
+  assert.match(phone.text(), /Trên điện thoại chỉ xem được các bước và các trang/)
+  assert.match(phone.text(), /Kiểm đếm/)
+  assert.equal(phone.find('c-view-steps').props['aria-pressed'], true)
+  assert.equal((await at({ xem: 'giao-dien' })).find('c-view-app').props['aria-pressed'], true)
 })
 
 test('the server answer waits while a text box is being typed in, so nothing typed is redrawn away', async () => {

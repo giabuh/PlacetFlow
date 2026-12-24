@@ -143,6 +143,8 @@ try {
   await page.evaluate(() => { location.hash = '#/viec' })
   await by('c-more').waitFor({ state: 'detached' })
   await page.evaluate((at) => { location.hash = '#/khung-ve?ung-dung=' + at }, id)
+  await page.getByRole('article', { name: /^Bước 2\./ }).waitFor()
+  await by('c-view-app').click()
   await by('app-settings').waitFor()
   await page.waitForTimeout(500)
   await capture('09-dien-thoai')

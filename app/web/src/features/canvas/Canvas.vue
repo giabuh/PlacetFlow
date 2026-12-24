@@ -424,7 +424,6 @@ async function load() {
   if (props.appId) {
     const next = await app.load(props.appId)
     started.value = true
-    if (!wide) view.value = 'app'
     store.replace({ graph: next, viewOnly: next.viewOnly })
     layoutOnce(next)
     app.saved.value = graph.value
@@ -1142,8 +1141,8 @@ const openNewer = () => run('Đang mở…', async () => {
           <li v-for="(r, i) in viewOnly.reasons" :key="i">{{ r }}</li>
         </ul>
       </UiAlert>
-      <p v-else>{{ `Trên điện thoại chỉ xem được các bước. Hãy mở trên máy tính để sửa ${t('quyTrinh')}.` }}</p>
-      <ViewSwitch v-if="!appId" :view="viewOnly && view === 'steps' ? 'flow' : view" :views="viewOnly ? ['flow', 'app'] : ['steps', 'app']" @change="openView($event)" />
+      <p v-else>{{ `Trên điện thoại chỉ xem được các bước và các trang. Hãy mở trên máy tính để sửa ${t('quyTrinh')}.` }}</p>
+      <ViewSwitch :view="viewOnly && view === 'steps' ? 'flow' : view" :views="viewOnly ? ['flow', 'app'] : ['steps', 'app']" @change="openView($event)" />
       <UiPanel v-if="view !== 'app' && viewOnly" title="Sơ đồ các bước">
         <FlowDiagram v-if="state.diagram" :graph="state.diagram" direction="right" toggle />
       </UiPanel>
