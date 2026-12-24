@@ -207,7 +207,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
     return { id, taskDefinitionKey: step.id, processDefinitionId: a.item.id, processInstanceId: c.id, name: step.name, process: a.app.name, processKey: a.id, initiator: c.by, initiatorName: PEOPLE[c.by] ?? null, amount: null, ownRequest: false, ownRequestNote: whoDecides(undefined),
       form: [...a.inputs(step.id).map(formField), ...(review ? [{ id: 'decision', name: 'Quyết định', type: 'enum', required: true, writable: true, enumValues: [{ id: 'duyet', name: 'Duyệt' }, { id: 'tu-choi', name: 'Từ chối' }] },
         { id: 'comment', name: 'Ý kiến', type: 'string', required: false, writable: true }] : [])],
-      details: described(a.start), expense: false, staffData: a.flow.steps.slice(0, c.step).map((s) => ({ step: s.name, fields: described(a.inputs(s.id)) })).filter((s) => s.fields.length),
+      details: described(a.start), empty: a.start.filter((f) => f.type !== 'photo' && [null, undefined, ''].includes(shown[f.id] as string)).map((f) => ({ id: f.id, name: f.name, ...(f.required && { asked: true as const }) })), expense: false, staffData: a.flow.steps.slice(0, c.step).map((s) => ({ step: s.name, fields: described(a.inputs(s.id)) })).filter((s) => s.fields.length),
       ai: null, ruleReasons: null, issueError: null, escalation: null, lastComment: null, changes: [], revisions: [], linked: [], rule: null, mode: review ? 'review' : 'staff', ghi: [], needsPasskey: false } as TaskDetailResponse
   }
 
@@ -237,7 +237,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
       impactLevel: null, impactFailed: false, review: step.kind === 'review' } as TaskSummary })),
     handled: (): HandledRequestItem[] => apps.flatMap((a) => a.cases.filter((c) => c.past.some((p) => p.by === me)).map((c) => {
       const k = c.past.findLastIndex((p) => p.by === me)
-      return { processInstanceId: c.id, process: a.app.name, title: c.title, decision: a.flow.steps[k]?.kind === 'review' ? c.outcome === 'rejected' && k === c.past.length - 1 ? 'tu-choi' : 'duyet' : null, decidedAt: iso(c.past[k]!.at),
+      return { processInstanceId: c.id, process: a.app.name, title: c.title, initiatorName: PEOPLE[c.by] ?? null, amount: null, decision: a.flow.steps[k]?.kind === 'review' ? c.outcome === 'rejected' && k === c.past.length - 1 ? 'tu-choi' : 'duyet' : null, decidedAt: iso(c.past[k]!.at),
         waitingFor: c.outcome === 'open' ? a.flow.steps[c.step]!.name : null, holder: holderOf(a, c), ending: endingOf(a, c), endedAt: c.outcome === 'open' ? null : iso(c.since), escalation: null, issueError: null, href: `#/ung-dung/${a.id}/ho-so/${c.id}` }
     })),
     requests: (): RequestListItem[] => apps.flatMap((a) => a.cases.filter((c) => c.by === me).slice(0, 4).map((c) => ({ owner: me, process_instance_id: c.id, process_key: a.id, title: c.title, created_at: iso(c.at), process: a.app.name, status: statusOf(a, c),

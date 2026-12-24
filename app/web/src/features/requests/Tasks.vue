@@ -40,7 +40,7 @@ import UiSelect from '../../ui/UiSelect.vue'
 import UiTabs from '../../ui/UiTabs.vue'
 
 type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
-type HandledRow = Omit<HandledRequestItem, 'title' | 'issueError'> & { title?: string; issueError?: string | null }
+type HandledRow = Omit<HandledRequestItem, 'title' | 'issueError' | 'initiatorName' | 'amount'> & Partial<Pick<HandledRequestItem, 'initiatorName' | 'amount'>> & { title?: string; issueError?: string | null }
 type GoiYViecHint = { cau: string; nhan: string }
 
 const props = defineProps({ dues: Object as PropType<SharedList<Notice[]>>, // register rows that wait for a group of this person
@@ -68,6 +68,8 @@ const filter = computed(() => readFilter(route.value.query))
 const query = defineModel('query', { type: String, default: '' })
 const apps = useApplications(() => [], () => props.tasks)
 const workflows = computed(() => processCounts(props.tasks))
+// The numbers of the chips say what waits for this person, as the tab above them does; their own requests are in the list without a number.
+const waiting = computed(() => new Map(processCounts(forMe(props.tasks)).map((p) => [p.key, p.count])))
 const oneProcess = computed(() => workflows.value.length === 1 && workflows.value[0]!.count === props.tasks.length)
 // The application the list is about: the one filtered on, else the only one with work.
 const scope = computed(() => apps.value.get(filter.value.process || (oneProcess.value ? workflows.value[0]!.key : '')))
@@ -90,10 +92,10 @@ const many = computed(() => processes.value.length > CHIPS)
 const chips = computed(() => [
   { id: '', label: 'Tất cả' },
   ...(late.value || filter.value.han ? [{ id: LATE, label: 'Quá hạn', count: late.value }] : []),
-  ...(many.value || processes.value.length < 2 && !filter.value.process ? [] : processes.value.map((p) => ({ id: p.key, label: p.name, count: p.count }))),
+  ...(many.value || processes.value.length < 2 && !filter.value.process ? [] : processes.value.map((p) => ({ id: p.key, label: p.name, count: waiting.value.get(p.key) ?? 0 }))),
 ])
 const chip = computed({ get: () => (filter.value.han ? LATE : filter.value.process), set: (id) => { navigate('tasks', {}, filterQuery(id === LATE ? { han: 'qua' } : { process: id })) } })
-const options = computed(() => [{ value: '', label: `Mọi ${t('quyTrinh')}` }, ...processes.value.map((p) => ({ value: p.key, label: `${p.name} (${p.count})` }))])
+const options = computed(() => [{ value: '', label: `Mọi ${t('quyTrinh')}` }, ...processes.value.map((p) => ({ value: p.key, label: `${p.name} (${waiting.value.get(p.key) ?? 0})` }))])
 // What an old link or another page narrowed the list by, each with a way to let go of it.
 const extras = computed(() => {
   const { buoc, ai, muc, process } = filter.value, name = (list: [string, string][], id: string) => list.find(([x]) => x === id)?.[1]
@@ -229,7 +231,7 @@ watch([() => props.tasks.length, hasReview], docGoiY)
       <UiPanel v-if="handled.length || !handledFailed" id="da-xu-ly" flush>
         <ul v-if="handled.length" class="divide-y divide-ash">
           <UiRow v-for="h in handled" :key="h.processInstanceId" :title="h.title || h.process || ''" :href="h.href ? `${h.href}?ve=tasks` : undefined"
-            :meta="[h.decision && `Bạn đã chọn: ${decisionLabel(h.decision)}`, dateTime(h.decidedAt), h.process !== h.title && h.process].filter(Boolean).join(' · ')">
+            :meta="[h.initiatorName, h.amount && money(h.amount), h.decision && `Bạn đã chọn: ${decisionLabel(h.decision)}`, dateTime(h.decidedAt), h.process !== h.title && h.process].filter(Boolean).join(' · ')">
             <template #status><UiBadge :tone="toneOf('handled', h)">{{ handledNow(h) }}</UiBadge></template>
             <p v-if="h.escalation" class="mt-0.5 text-small text-steel">Tự động chuyển cấp: {{ h.escalation }}</p>
             <p v-if="h.issueError" class="mt-0.5 text-small text-red-deep">{{ h.issueError }}</p>

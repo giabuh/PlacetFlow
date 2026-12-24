@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: Apache-2.0
+// The review points as the approver meets them: three at once and the budget, the others behind their number.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mountSfc, type MountedElement } from '../../../../dev/mount-sfc.mts'
+import { impact } from '../../../../dev/fixtures.ts'
+import type { Point, Review } from '../review-points.ts'
+
+const point = (id: string, over: Partial<Point> = {}): Point => ({ id, tone: 'wait', grave: true, text: 'Điểm ' + id, source: 'Dữ liệu tổ chức', ...over })
+const review = (points: Point[]): Review => ({ points, lead: 'none', conclusion: { tone: 'wait', text: 'Cần xem kỹ' }, checked: [], rest: [] })
+const mount = (points: Point[]) => mountSfc('features/requests/ReviewPoints.vue', { review: review(points) } as Parameters<typeof mountSfc>[1])
+const inside = (el: MountedElement | null, id: string): boolean => { for (let p = el; p; p = p.parent as MountedElement | null) if (p.props.id === id) return true; return false }
+
+test('three points stand open, the budget with them, the rest is folded with its number', async () => {
+  const page = await mount([point('a'), point('b'), point('c'), point('d'), point('chuoi-budget.usage', { tone: 'neutral', grave: false }), point('e', { tone: 'neutral', grave: false })])
+  assert.match(page.text, /Xem thêm 2 điểm/)
+  for (const [id, folded] of [['a', false], ['c', false], ['chuoi-budget.usage', false], ['d', true], ['e', true]] as const) assert.equal(inside(page.need(id), 'diem-khac'), folded, id)
+  const few = await mount([point('a'), point('b')])
+  assert.equal(few.el('diem-khac'), null)
+})
+
+test('"nothing to see" waits for the figures, and is not said when they could not be read', async () => {
+  const good = { ...review([]), conclusion: { tone: 'good', text: 'Đủ điều kiện, không có điểm cần lưu ý' } }
+  const said = async (props: object) => (await mountSfc('features/requests/ReviewPoints.vue', { review: good, ...props } as Parameters<typeof mountSfc>[1])).text
+  assert.match(await said({}), /Đủ điều kiện/)
+  for (const props of [{ loading: true }, { error: 'Mất kết nối' }]) assert.doesNotMatch(await said(props), /Đủ điều kiện/)
+  assert.match((await mountSfc('features/requests/ReviewPoints.vue', { review: { ...good, conclusion: { tone: 'bad', text: 'Không đạt' } }, loading: true } as Parameters<typeof mountSfc>[1])).text, /Không đạt/)
+})
+
+test('the arrow of a closed part inside an open one points at closed', async () => {
+  const page = await mountSfc('features/requests/CaseEvidence.vue', { linked: [], similar: null, revisions: [], impact: impact('task-tp2'), rest: [], noun: 'hồ sơ' } as unknown as Parameters<typeof mountSfc>[1])
+  const turned = (id: string) => /rotate-90/.test(String(page.need(id).children[0]!.children[0]!.props.class))
+  assert.deepEqual([turned('mo-yeu-to-khac'), turned('mo-do-thi')], [false, false])
+  ;(page.need('mo-yeu-to-khac').props.onToggle as (e: object) => void)({ target: { open: true } })
+  await page.settle()
+  assert.deepEqual([turned('mo-yeu-to-khac'), turned('mo-do-thi')], [true, false])
+})

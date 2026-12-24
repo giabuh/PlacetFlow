@@ -91,7 +91,7 @@ import type { HandledRequestItem, ProcessCatalogItem, RequestsResponse } from '.
 import type { FormFieldView } from './features/requests/Fields.vue'
 
 type AppProcess = Omit<ProcessCatalogItem, 'name' | 'fields'> & { name?: string; fields: FormFieldView[] }
-type AppHandledRow = Omit<HandledRequestItem, 'title' | 'issueError'> & { title?: string; issueError?: string | null }
+type AppHandledRow = Omit<HandledRequestItem, 'title' | 'issueError' | 'initiatorName' | 'amount'> & Partial<Pick<HandledRequestItem, 'initiatorName' | 'amount'>> & { title?: string; issueError?: string | null }
 type AppHandled = { rows: AppHandledRow[]; total: number; next: number | null }
 type LienThongQuyen = Partial<Pick<LienThongQuyenResponse, 'banDo'>> & Pick<LienThongQuyenResponse, 'xem' | 'quanTri'>
 type HoiDapQuyen = Pick<HoiDapQuyenResponse, 'xem'>
@@ -315,13 +315,8 @@ const hrefOf = (row: WorkItem | undefined) => {
   const { tu } = route.value.query
   return row && routeOf('task', { id: row.id }, { tu: tu === 'home' ? tu : undefined })
 }
-// Once this one is done, the next is the one that stood after it, not the first of the list again.
-let following: string[] = []
-watch([taskId, queue], () => { if (place.value >= 0) following = queue.value.slice(place.value + 1).map((row) => row.id) }, { immediate: true, flush: 'sync' })
-const nextTask = computed(() => {
-  const left = queue.value.filter((row) => row.id !== taskId.value)
-  return left.find((row) => row.id === following.find((id) => left.some((x) => x.id === id))) ?? left[0]
-})
+// Once this one is done, the next is the one that waits longest: the first of the list, also when it was passed over before.
+const nextTask = computed(() => queue.value.find((row) => row.id !== taskId.value))
 
 // A page left open learns of new work by itself. Rows a person may be reading are not moved: the button above them does that.
 const quietly = () => {
@@ -495,7 +490,7 @@ onBeforeUnmount(() => {
     </template>
     <!-- Over the page, not in it: it comes while somebody reads. -->
     <div role="status" class="sticky top-below-topbar z-20 flex h-0 justify-end" :class="route.name === 'tasks' && '-mt-11 mb-11'"><UiButton v-if="newWork !== null" id="viec-moi" size="sm" icon="refresh-cw" class="shadow-overlay" @click="showNews">{{ newWork ? `${newWork} việc mới` : 'Danh sách vừa thay đổi' }}</UiButton></div>
-    <DoneNote v-if="route.name !== 'task'" :next="inApp ? nextCase : hrefOf(nextTask)" />
+    <DoneNote v-if="route.name !== 'task'" :next="inApp ? nextCase : hrefOf(nextTask)" :handled="handled.value.rows" />
     <Home v-if="route.name === 'home'" :context="navCtx" :tasks="tasks" :requests="requests" :processes="processes" :apps="apps" :dues="dues" :told="told" :notice="notice" :busy="busy" />
     <PageTabs v-if="(hubTabs?.tabs.length as number) > 1" :tabs="(hubTabs as HubTabs).tabs" :current="route.name" />
     <Overview v-if="route.name === 'overview'" :leader="roles.includes('ban-giam-doc')" :apps="apps.value" :tasks="tasks" :busy="busy" :hoi-dap="hoiDap.value.xem" />

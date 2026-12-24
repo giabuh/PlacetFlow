@@ -122,6 +122,9 @@ export type DescribedField = {
   device?: DeviceKind
 }
 
+// asked: the process speaks of it, so its being empty is told to whoever decides.
+export type EmptyField = { id: string; name: string | undefined; asked?: true }
+
 export type FlowableJob = {
   id: string
   processInstanceId: string

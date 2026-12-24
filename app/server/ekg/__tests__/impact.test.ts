@@ -4,6 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { impactOf } from '../impact.ts'
+import { goiYOf } from '../../tro-ly/goi-y.ts'
 import type { ImpactComputed, ImpactFactor, ImpactSlice, RequestFacts, SliceBudget, SliceConflict, SlicePeer } from '../types.ts'
 
 const V = 'Vendor:mst:9900100001'
@@ -115,7 +116,7 @@ test('an amount above 90% of the same kind approved in the unit (at least 5): tr
 test('split: requests to the same vendor in the 14 days before, each under the threshold, together over it', () => {
   const i = run({ peers: [peer({ vendor: V, amount: 20e6, submittedAt: '2026-10-25' }), peer({ vendor: V, amount: 15e6, submittedAt: '2026-10-18', status: 'pending' })] }, { amount: 20e6 })
   assert.equal(factor(i, 'anomaly.split')!.level, 'cao')
-  assert.match(factor(i, 'anomaly.split')!.text, /cộng lại 55\.000\.000 đ/)
+  assert.match(factor(i, 'anomaly.split')!.text, /cộng với 2 đề nghị khác trong 14 ngày là 55\.000\.000 đ, vượt mức trưởng đơn vị được tự duyệt \(50\.000\.000 đ\)/)
   assert.equal(factor(run({ peers: [peer({ vendor: V, amount: 20e6, submittedAt: '2026-10-25' }), peer({ vendor: V, amount: 15e6, submittedAt: '2026-10-17' })] }, { amount: 20e6 }), 'anomaly.split'),
     undefined, '15 days before is outside the window')
   assert.equal(factor(run({ peers: [peer({ vendor: V, amount: 20e6, submittedAt: '2026-10-25' }), peer({ vendor: V, amount: 15e6, submittedAt: '2026-10-18', status: 'rejected' })] }, { amount: 20e6 }), 'anomaly.split'),
@@ -151,7 +152,7 @@ test('recurring cost: past renewals predict the next one, measured against next 
   const f = factor(i, 'knockon.recurring')!
   assert.equal(f.level, 'trung-binh')
   assert.deepEqual([f.facts.past, f.facts.followed, f.facts.expected, f.facts.when], [3, 3, 54_000_000, '2027-08-20'])
-  assert.match(f.text, /3\/3 khoản chi .* bằng 120% khoản trước: dự kiến khoảng 54\.000\.000 đ vào khoảng 08\/2027, bằng 8% Ngân sách Phòng Marketing 2027\./)
+  assert.match(f.text, /^Khoảng 10 tháng sau thường có khoản tiếp theo, chừng 54\.000\.000 đ \(8% Ngân sách Phòng Marketing 2027\)\.$/)
   assert.equal(factor(i, 'anomaly.split'), undefined, 'the last renewal is 20 days before: not a split')
   assert.equal(factor(i, 'precedent.insufficient')!.facts.similar, 2)
   assert.equal(factor(run({ peers: RENEWALS.slice(1) }), 'knockon.recurring'), undefined, 'two past renewals are not a pattern')
@@ -161,6 +162,22 @@ test('requests left waiting: what remains after approval does not cover them', (
   const i = run({ peers: [peer({ amount: 500e6, submittedAt: '2026-03-01' }), peer({ amount: 80e6, status: 'pending', submittedAt: '2026-10-28' })] })
   assert.equal(factor(i, 'knockon.pendingShortfall')!.level, 'cao')
   assert.match(factor(i, 'knockon.pendingShortfall')!.text, /còn 55\.000\.000 đ, không đủ cho 1 đề nghị đang chờ \(80\.000\.000 đ\)/)
+})
+
+test('the requests that wait beside this one are named with their amounts; one whose figures may not be read is only counted', () => {
+  const waiting = (props: Partial<SlicePeer['props']>, label: string) => ({ ...peer({ status: 'pending', submittedAt: '2026-10-28', ...props }), label })
+  const i = run({ peers: [peer({ amount: 500e6, submittedAt: '2026-03-01' }), waiting({ amount: 30e6 }, 'Thuê gian hàng'), waiting({ amount: 40e6 }, 'In tờ rơi'), waiting({ amount: 20e6, hidden: true, category: null, vendor: null }, 'SECRET')] })
+  const { path } = factor(i, 'knockon.pendingShortfall')!
+  assert.deepEqual(path.at(-1), { fact: 'đang chờ: In tờ rơi (40.000.000 đ), Thuê gian hàng (30.000.000 đ), 1 đề nghị khác' })
+  assert.ok(!JSON.stringify(i).includes('SECRET'))
+})
+
+test('of factors as grave as each other, a split purchase and a supplier\'s two bank accounts come before the budget and the precedents', () => {
+  const refused = [1, 2, 3].map((m) => peer({ category: 'phan-mem', amount: 20e6, submittedAt: `2026-0${m}-10`, status: 'rejected' }))
+  const i = run({ peers: [peer({ amount: 540e6, submittedAt: '2026-03-01' }), peer({ vendor: V, amount: 40e6, submittedAt: '2026-10-25', status: 'pending' }), ...refused],
+    conflicts: [{ concept: 'bankAccount', master: 'Phòng Mua hàng', deviating: 'Phòng Kế toán', state: 'mo' }] }, { amount: 20e6 })
+  assert.deepEqual(i.factors.filter((f) => f.level === 'cao').slice(0, 4).map((f) => f.code), ['anomaly.split', 'anomaly.dataConflict', 'budget.usage', 'precedent.similar'])
+  assert.equal(goiYOf(i).ketLuan, 'Cần xem kỹ: có thể chia nhỏ, cộng lại 60 tr')
 })
 
 test('an earlier request is called approved only when a review step is known to have decided', () => {
@@ -209,14 +226,14 @@ test('spec 2: a key value the departments record differently — assigned, repor
   const c = (over?: Partial<SliceConflict>): SliceConflict => ({ concept: 'bankAccount', master: 'Phòng Mua hàng', deviating: 'Phòng Kế toán', state: 'mo', ...over })
   const open = factor(run({ conflicts: [c()] }), 'anomaly.dataConflict')!
   assert.equal(open.level, 'cao')
-  assert.equal(open.text, 'Số tài khoản của Vân Khê (mẫu) khác nhau giữa Phòng Mua hàng và Phòng Kế toán; Phòng Kế toán đang được giao xử lý.')
-  assert.match(factor(run({ conflicts: [c({ state: 'cho-kiem-tra' })] }), 'anomaly.dataConflict')!.text, /; Phòng Kế toán đã báo sửa, lần đồng bộ sau sẽ kiểm tra lại\.$/)
+  assert.equal(open.text, 'Phòng Mua hàng và Phòng Kế toán ghi hai số tài khoản khác nhau cho Vân Khê (mẫu). Phòng Kế toán đang được giao xử lý.')
+  assert.match(factor(run({ conflicts: [c({ state: 'cho-kiem-tra' })] }), 'anomaly.dataConflict')!.text, /\. Phòng Kế toán đã báo sửa, đang chờ kiểm tra lại\.$/)
   assert.equal(factor(run({ conflicts: [c({ concept: 'taxCode', master: null, deviating: null })] }), 'anomaly.dataConflict')!.text,
-    'Mã số thuế của Vân Khê (mẫu) khác nhau giữa các phòng ban và chưa có nguồn gốc để đối chiếu.')
+    'Các phòng ghi mã số thuế của Vân Khê (mẫu) khác nhau, chưa rõ bên nào đúng.')
   assert.equal(factor(run({ conflicts: [c({ master: 'Phòng Mua hàng', deviating: 'Phòng Mua hàng', masterSource: 'Nhà cung cấp', deviatingSource: 'Nhà cung cấp (phần mềm Mua hàng)' })] }), 'anomaly.dataConflict')!.text,
-    'Số tài khoản của Vân Khê (mẫu) khác nhau giữa hai nguồn của Phòng Mua hàng (“Nhà cung cấp” và “Nhà cung cấp (phần mềm Mua hàng)”); Phòng Mua hàng đang được giao xử lý.')
+    'Hai nguồn của Phòng Mua hàng (“Nhà cung cấp” và “Nhà cung cấp (phần mềm Mua hàng)”) ghi hai số tài khoản khác nhau cho Vân Khê (mẫu). Phòng Mua hàng đang được giao xử lý.')
   assert.equal(factor(run({ conflicts: [c({ master: 'Phòng Mua hàng', deviating: 'Phòng Mua hàng' })] }), 'anomaly.dataConflict')!.text,
-    'Số tài khoản của Vân Khê (mẫu) khác nhau giữa hai nguồn của Phòng Mua hàng; Phòng Mua hàng đang được giao xử lý.')
+    'Hai nguồn của Phòng Mua hàng ghi hai số tài khoản khác nhau cho Vân Khê (mẫu). Phòng Mua hàng đang được giao xử lý.')
   assert.equal(run({ conflicts: [c()] }).level, 'cao', 'it alone raises the level')
   assert.equal(run().factors.some((f) => f.code === 'anomaly.dataConflict' || f.code === 'anomaly.assetHeld'), false, 'a spec 1 slice has neither')
 })
@@ -229,7 +246,7 @@ test('a budget with a limit of 0 is no budget: no usage share, no recurring shar
   assert.equal(i.budget, null)
   assert.equal(factor(i, 'knockon.recurring')!.level, null)
   assert.equal(i.factors.some((f) => /Infinity/.test(f.text)), false)
-  assert.match(factor(run({ nextBudget: zero(NEXT), peers: RENEWALS }), 'knockon.recurring')!.text, /bằng \d+% Ngân sách Phòng Marketing 2026\./, 'a 0 limit next year falls back to this year')
+  assert.match(factor(run({ nextBudget: zero(NEXT), peers: RENEWALS }), 'knockon.recurring')!.text, /\(\d+% Ngân sách Phòng Marketing 2026\)\./, 'a 0 limit next year falls back to this year')
 })
 
 test('a contact record keyed by its phone number is named by its source: the number is in no text, label or node id', () => {

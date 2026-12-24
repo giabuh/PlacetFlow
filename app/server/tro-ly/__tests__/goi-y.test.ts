@@ -39,18 +39,39 @@ test('a warning: "Nên duyệt, nhưng xem lại <topic>", the worst chip first,
   assert.deepEqual(g.gia, { diem: [69e6, 70e6, 72e6], trungVi: 70e6, khoanNay: 80e6, chenh: 0.143 })
 })
 
-test('a blocking signal: "Nên trả lại: …", the send-back button first', () => {
+test('a blocking signal: "Nên yêu cầu bổ sung: …", the send-back button first', () => {
   const g = goiYOf({ budget: { ...BUDGET, remaining: -30e6 }, price: null, factors: [f('budget.usage', 'budget', 'nghiem-trong', { used: 105 }),
     f('anomaly.selfReview', 'anomaly', 'nghiem-trong')] })
   assert.equal(g.muc, 'chan')
-  assert.equal(g.ketLuan, 'Nên trả lại: ngân sách 105% sau khoản này')
+  assert.equal(g.ketLuan, 'Nên yêu cầu bổ sung: ngân sách 105% sau khoản này')
   assert.equal(g.nut, 'tra-lai')
+})
+
+// What the reviewer is told and which button leads, by what weighs on the case.
+test('a grave warning is never followed by the advice to approve, nor by a leading Duyệt', () => {
+  const split = f('anomaly.split', 'anomaly', 'cao', { total: 55e6 }), account = f('anomaly.dataConflict', 'anomaly', 'cao', { concept: 'bankAccount' })
+  const refused = f('precedent.similar', 'precedent', 'cao', { similar: 19, bad: 16 }), fresh = f('anomaly.newVendor', 'anomaly', 'trung-binh'), fine = f('budget.usage', 'budget', 'thap', { used: 40 })
+  const own = f('anomaly.selfReview', 'anomaly', 'nghiem-trong')
+  const table: Array<[string, ImpactFactor[], string, string]> = [
+    ['none', [fine], 'Có thể duyệt', 'duyet'],
+    ['light', [fresh, fine], 'Nên duyệt, nhưng xem lại nhà cung cấp', 'duyet'],
+    ['grave', [refused, fresh, fine], 'Cần xem kỹ: 16/19 khoản tương tự bị trả', 'xem'],
+    ['two grave ones', [split, account, refused], 'Cần xem kỹ: có thể chia nhỏ, cộng lại 55 tr', 'xem'],
+    ['two bank accounts', [account, fine], 'Cần xem kỹ: hai phòng ghi khác số tài khoản', 'xem'],
+    ['own request', [own, split], 'Đề nghị này do bạn gửi, người khác phải duyệt', 'xem'],
+  ]
+  for (const [name, factors, ketLuan, nut] of table) {
+    const g = goiYOf({ budget: null, price: null, factors })
+    assert.deepEqual([g.ketLuan, g.nut], [ketLuan, nut], name)
+  }
+  // Old sources add nothing to a grave warning.
+  assert.equal(goiYOf({ budget: null, price: null, factors: [refused] }, CU).nut, 'xem')
 })
 
 test('a price 30% above the median blocks', () => {
   const g = goiYOf({ budget: null, price: { amounts: [10e6, 10e6, 10e6], median: 10e6, amount: 13e6, diff: 0.3 }, factors: [] })
   assert.equal(g.muc, 'chan')
-  assert.equal(g.ketLuan, 'Nên trả lại: giá +30% so với thường lệ')
+  assert.equal(g.ketLuan, 'Nên yêu cầu bổ sung: giá +30% so với thường lệ')
 })
 
 test('nothing known: grey, "Chưa đủ dữ liệu để gợi ý"', () => {
@@ -62,7 +83,7 @@ test('nothing known: grey, "Chưa đủ dữ liệu để gợi ý"', () => {
   }
 })
 
-test('every verdict is at most 12 words and every chip names its proof', () => {
+test('every verdict is at most 15 words and every chip names its proof', () => {
   const codes: Array<[string, string, Record<string, unknown>?]> = [['budget.usage', 'budget', { used: 105 }], ['budget.runOut', 'budget'], ['budget.nearThreshold', 'budget', { headThreshold: 50e6 }],
     ['knockon.pendingShortfall', 'knockon', { count: 2 }], ['knockon.recurring', 'knockon'], ['precedent.similar', 'precedent', { similar: 5, bad: 3 }],
     ['precedent.highAmount', 'precedent'], ['anomaly.split', 'anomaly', { total: 120e6 }], ['anomaly.sharedContact', 'anomaly'],
@@ -70,7 +91,7 @@ test('every verdict is at most 12 words and every chip names its proof', () => {
   for (const level of ['trung-binh', 'cao', 'nghiem-trong'] as const) {
     for (const [code, dim, facts] of codes) {
       const g = goiYOf({ budget: null, price: null, factors: [f(code, dim, level, facts)] })
-      assert.ok(words(g.ketLuan) <= 12, `${code} ${level}: ${g.ketLuan}`)
+      assert.ok(words(g.ketLuan) <= 15, `${code} ${level}: ${g.ketLuan}`)
       assert.ok(g.chips[0].nhan.length <= 40, `${code}: ${g.chips[0].nhan}`)
       assert.ok(Array.isArray(g.chips[0].canCu) && g.chips[0].canCu.length, code)
     }
@@ -85,6 +106,7 @@ test('following the suggestion: ok and luu-y mean approve, chan means send back 
   assert.equal(theoGoiY('chan', 'tu-choi'), true)
   assert.equal(theoGoiY('chan', 'duyet'), false)
   assert.equal(theoGoiY('chua-kiem-tra', 'duyet'), null)
+  assert.equal(theoGoiY('xem-ky', 'duyet'), null, 'it advised neither')
   assert.equal(theoGoiY(undefined, 'duyet'), null)
 })
 

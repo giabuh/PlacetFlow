@@ -24,6 +24,7 @@ async function fixture(t: TestContext, { user = 'an', roles = [], definition = R
       if (opts.raw) return xmlOf(definitionOfPath(path), xml)
       if (path.startsWith('/workflow/repository/process-definitions?')) return { total: 1, data: [{ id: newest, key: KEY, name: 'Quy trình mẫu' }] }
       if (path === '/workflow/query/historic-process-instances') return { total: 1, data: [instance] }
+      if (path === '/workflow/query/historic-task-instances') return { total: 0, data: [] }
       if (path === '/workflow/query/tasks') {
         const body = opts.body as { candidateGroupIn?: string[]; assignee?: string; candidateUser?: string }
         return { total: 1, data: body.assignee || body.candidateUser || (body.candidateGroupIn && !body.candidateGroupIn.includes('nhom-' + step)) ? [] : [task] }

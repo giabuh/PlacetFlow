@@ -4,7 +4,7 @@ import { HttpError } from '../errors.ts'
 import { deviceValue } from '../requests/device.ts'
 import { BAD_DAY, PAST_DAY, daysCounted, isDay, showDay, today, wrongOrder } from './day.ts'
 import { readWhole } from './number.ts'
-import type { DescribedField, FlowableVariable, FormEnumValue, FormProperty, TypedFlowableVariable } from './types.ts'
+import type { DescribedField, EmptyField, FlowableVariable, FormEnumValue, FormProperty, TypedFlowableVariable } from './types.ts'
 
 const MAX_TEXT = 2000
 
@@ -56,6 +56,15 @@ export function shownValue(p: { id?: string; type: string; enumValues?: readonly
     return Number.isFinite(n) ? NUMBER.format(n) : value
   }
   return value
+}
+
+// What the sender left empty, in the order of the form. asked: the process speaks of it, so whoever decides is told before they decide: a
+// required field, a file the form explains with a hint, and the paper behind a request for money. Any other field may be empty.
+export function leftEmpty(props: readonly FormProperty[], values: Record<string, unknown>, { hints, money }: { hints: ReadonlyMap<string, unknown>; money: boolean }): EmptyField[] {
+  return props.filter((p) => p.writable && ['', '[]'].includes(String(values[p.id] ?? '').trim())).map((p) => {
+    const file = p.id === 'attachment' || !!p.device
+    return { id: p.id, name: p.name, ...((p.required || (file && hints.has(p.id)) || (p.id === 'attachment' && money)) && { asked: true as const }) }
+  })
 }
 
 // Label/value pairs of a process instance, in form order, for people and for the agent: the reviewer's case details

@@ -5,7 +5,8 @@ import type { TaskImpactResponse } from '../../../../server/ekg/types.ts'
 import type { TaskDetailResponse, VerdictBy } from '../../../../server/requests/types.ts'
 import type { FormFieldView } from './Fields.vue'
 
-export type TaskDetailView = Omit<TaskDetailResponse, 'form' | 'ai' | 'process' | 'initiator' | 'staffData' | 'initiatorName' | 'amount'> & {
+export type TaskDetailView = Omit<TaskDetailResponse, 'form' | 'ai' | 'process' | 'initiator' | 'staffData' | 'initiatorName' | 'amount' | 'empty'> & {
+  empty?: TaskDetailResponse['empty']
   form: FormFieldView[]
   ai: { verdict: string; review: string; by: VerdictBy; aiNgoai?: boolean } | null
   process?: string

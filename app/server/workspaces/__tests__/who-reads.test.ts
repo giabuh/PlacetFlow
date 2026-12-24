@@ -98,21 +98,46 @@ test('what I handled: the finished ones too, newest first, each with my decision
   for (const nobody of ['an', 'khach', 'dung', 'quan.ly'] as Person[]) assert.deepEqual((await ask<HandledResponse>(nobody, '/api/handled')).body, { rows: [], total: 0, next: null }, nobody)
 })
 
+test('what I handled is in the order of my decisions, whenever the cases were sent, also from one page to the next', async (t) => {
+  const at = (day: number) => `2026-12-${String(day).padStart(2, '0')}T04:00:00Z`
+  const mine = (step: string, day: number, name = 'Duyệt cấp') => ({ step, name, at: at(day), by: 'sep.cu' })
+  // sent: when the case came in; the last of its steps by sep.cu is not always the decision.
+  const decided = (id: string, sent: number, day: number, done: NonNullable<FakeCase['done']>): FakeCase => ({ ...refused({ approvalTrail: JSON.stringify([row('Duyệt cấp', 'sep.cu', 'duyet', at(day))]) }), id, at: at(sent), done })
+  const { ask } = await world(t, [
+    decided('new-early', 9, 10, [mine('approve', 10)]),
+    decided('old-late', 1, 14, [mine('approve', 12), mine('approve', 14)]), // asked again in between
+    decided('middle', 5, 11, [mine('approve', 11), mine('check', 15, 'Kiểm kho')]), // and a staff step after deciding
+  ])
+  const all = (await ask<HandledResponse>('sep.cu', '/api/handled')).body
+  // c3 was decided before the engine kept who completed a step.
+  assert.deepEqual(all.rows.map((r) => r.processInstanceId), ['old-late', 'middle', 'new-early', 'c3'])
+  assert.deepEqual([all.total, all.next], [4, null])
+  const seen: string[] = []
+  for (let next: number | null = 0; next !== null;) {
+    const { body }: { body: HandledResponse } = await ask<HandledResponse>('sep.cu', '/api/handled?limit=1&offset=' + next)
+    seen.push(...body.rows.map((r) => r.processInstanceId))
+    next = body.next
+  }
+  assert.deepEqual(seen, ['old-late', 'middle', 'new-early', 'c3'], 'each once, in the same order')
+})
+
 test('what I handled comes in pages, and can be asked for the running ones alone', async (t) => {
   const { ask, state } = await world(t, [refused()])
   const { body } = await ask<HandledResponse>('sep.cu', '/api/handled?limit=1')
   assert.deepEqual([body.rows.map((r) => r.processInstanceId), body.total, body.next], [['r1'], 2, 1])
   await ask('sep.cu', '/api/handled?limit=1&offset=1&dang-chay=1')
-  const asked = state.calls.filter((c) => c.path === '/workflow/query/historic-process-instances').at(-1)!.body!
-  assert.deepEqual([asked.start, asked.size, asked.finished, asked.sort, asked.order], [1, 1, false, 'startTime', 'desc'])
+  const asked = state.calls.filter((c) => c.path === '/workflow/query/historic-process-instances' && c.body!.variables).at(-1)!.body!
+  assert.deepEqual([asked.finished, asked.includeProcessVariables], [false, undefined])
+  const whole = state.calls.filter((c) => c.path === '/workflow/query/historic-process-instances' && c.body!.includeProcessVariables).at(-1)!.body!
+  assert.equal((whole.processInstanceIds as string[]).length, 1, 'only the cases of the page are read whole')
   for (const bad of ['limit=0', 'limit=101', 'limit=x', 'offset=-1', 'offset=1.5']) assert.equal((await ask('sep.cu', '/api/handled?' + bad)).status, 400, bad)
 })
 
 test('a page is filled although the search also finds people with a like name', async (t) => {
   const like = (i: number): FakeCase => ({ ...refused({ approvers: ',sepXcu,' }), id: 'x' + i, at: `2026-12-20T01:00:${String(i).padStart(2, '0')}Z` })
   const { ask, state } = await world(t, [refused(), { ...refused(), id: 'r0', at: '2026-12-05T01:00:00Z' }, ...Array.from({ length: 55 }, (_, i) => like(i))])
-  // The engine's "like" takes "_" for any character; here it lets everything through.
-  state.ignoreFilters = true
+  // The engine's "like" takes "_" for any character; here it lets everyone with an approver through.
+  state.looseLike = true
   const first = (await ask<HandledResponse>('sep.cu', '/api/handled?limit=2')).body
   assert.deepEqual(first.rows.map((r) => r.processInstanceId), ['r1', 'r0'])
   const second = (await ask<HandledResponse>('sep.cu', '/api/handled?limit=2&offset=' + first.next)).body
