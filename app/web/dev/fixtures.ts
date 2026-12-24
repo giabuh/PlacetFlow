@@ -636,7 +636,7 @@ export async function phieuGateway(_svc: string, path: string): Promise<unknown>
 // GET /api/lien-thong/quyen and the map's viewers as server/ekg/lien-thong-routes.ts canViewMap counts them.
 const viewerFor = (who: string) => viewerOf(USERS[who]?.realm_access.roles ?? [], BULLETIN_UNITS)
 const mapViewer = (who: string): boolean => { const v = viewerFor(who); return v.leader || v.admin || v.heads.length > 0 || (USERS[who]?.realm_access.roles ?? []).includes(ADMIN_ROLE) }
-export const lienThongQuyen = (who: string) => ({ xem: mapViewer(who), banDo: mapViewer(who), quanTri: viewerFor(who).admin })
+export const lienThongQuyen = (who: string) => ({ xem: mapViewer(who), banDo: mapViewer(who), quanTri: viewerFor(who).admin, taoSo: viewerFor(who).heads.length > 0 || (USERS[who]?.realm_access.roles ?? []).includes(ADMIN_ROLE) })
 export async function lienThongPhieu(who: string) {
   if (!mapViewer(who)) throw apiError(403, { message: 'Bạn không có quyền xem yêu cầu sửa dữ liệu' })
   return { nguon: (await createPhieu({ gw: phieuGateway, bffToken: async () => 'svc', shown: noRules }).list(viewerFor(who))).map((s) => ({ ...s, phieu: s.phieu.map(({ pid: _pid, ...p }) => p) })) }

@@ -10,7 +10,7 @@ function fixture(answer = 'ok', more: Partial<Book> = {}) {
   const book: Book = { id: 'so', owner: 'chu', name: 'Máy', parent: null, reader: 'xem', editor: 'sua', revision: 4, fields, ...more }
   const rows: Entry[] = [{ id: 'r1', code: 'M1', linked: null, fields: ['Máy in', '', 'Đang sử dụng', 900] }, { id: 'r2', code: 'M2', linked: null, fields: ['Quạt', 'kt', 'Đang sử dụng', 800] }]
   const done: Care[] = [], written: Change[] = []
-  const store: Store = { books: async () => [structuredClone(book)], sizes: async () => [{ book: 'so', size: 2 }], teams: async () => [{ id: 'kt', name: 'Tổ Kỹ thuật' }], rows: async () => structuredClone(rows), create: async () => book,
+  const store: Store = { books: async () => [structuredClone(book)], heads: async (roles) => roles.filter((r) => r === 'tp-kho'), sizes: async () => [{ book: 'so', size: 2 }], teams: async () => [{ id: 'kt', name: 'Tổ Kỹ thuật' }], rows: async () => structuredClone(rows), create: async () => book,
     care: async (_, __, care) => { done.push(care); return answer }, usedBy: async () => 'hồ sơ “Sửa máy in”', apply: async (_, __, change) => { written.push(change); return true } }
   const ask = (roles: string[], body?: Record<string, unknown>, id = 'so') => registers(store, { id: roles.includes('quan-tri-quy-trinh') ? 'chu' : 'ai', roles }, id, body && { revision: 4, ...body })
   return { ask, done, written, owner: (body?: Record<string, unknown>) => ask(['quan-tri-quy-trinh'], body) }
@@ -81,4 +81,31 @@ test('the good rows of a sheet go in without the wrong ones, when the person say
 test('the list says how many rows each register holds', async () => {
   const { ask } = fixture()
   assert.deepEqual((await ask(['xem'], undefined, '') as Summary[]).map((b) => [b.name, b.size, b.edit, b.manage]), [['Máy', 2, false, false]])
+})
+test('the head of a unit makes registers and shares them inside the groups they head; nobody else does', async () => {
+  const made: string[] = [], written: Change[] = []
+  const book: Book = { id: 'so', owner: 'truong', name: 'Bình chữa cháy', parent: null, reader: null, editor: null, revision: 1, fields }
+  let asked = 0
+  const store: Store = { books: async () => [structuredClone(book)], sizes: async () => [], teams: async () => [{ id: 'tp-kho', name: 'Trưởng Kho' }, { id: 'kt', name: 'Tổ Kỹ thuật' }], rows: async () => [],
+    heads: async (roles) => { asked++; return roles.filter((r) => r === 'tp-kho') },
+    create: async (def) => { made.push(def.owner); return { ...book, ...def, id: 'moi', revision: 1 } as Book }, care: async () => 'ok', usedBy: async () => '', apply: async (_, __, change) => { written.push(change); return true } }
+  const head = { id: 'truong', roles: ['nhan-vien', 'tp-kho'] }, moi = { name: 'Bình chữa cháy', parent: null, fields }
+  await registers(store, head, undefined, moi)
+  await assert.rejects(registers(store, { id: 'ai', roles: ['nhan-vien'] }, undefined, moi), { status: 403, message: /trưởng đơn vị/i })
+  await assert.rejects(registers(store, { id: 'gd', roles: ['ban-giam-doc'] }, undefined, moi), { status: 403 })
+  assert.deepEqual(made, ['truong'])
+  const sheet = await registers(store, head, 'so') as Sheet
+  assert.deepEqual([sheet.manage, sheet.shareWith], [true, ['tp-kho']])
+  await registers(store, head, 'so', { revision: 1, action: 'share', reader: 'tp-kho', editor: null })
+  await assert.rejects(registers(store, head, 'so', { revision: 1, action: 'share', reader: 'kt', editor: null }), /nhóm bạn phụ trách/)
+  assert.equal(written.length, 1)
+  // Whoever no longer heads the unit, or whose register was opened to others while they administered processes, does not manage it.
+  await assert.rejects(registers(store, { id: 'truong', roles: ['nhan-vien'] }, 'so'), { status: 404 })
+  book.reader = 'kt'
+  await assert.rejects(registers(store, head, 'so'), { status: 404 })
+  // Nobody else costs the extra read.
+  asked = 0
+  await registers(store, { id: 'ai', roles: ['kt'] }, 'so')
+  await registers(store, { id: 'truong', roles: ['quan-tri-quy-trinh'] }, 'so')
+  assert.equal(asked, 0)
 })

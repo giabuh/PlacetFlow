@@ -106,9 +106,9 @@ async function fixture(t: TestContext, over: Partial<FixtureState> = {}) {
 
 test('the map is for administrators, the board and unit heads; registration is for the system administrator only', async (t) => {
   const { state, call } = await fixture(t)
-  assert.deepEqual((await call('/api/lien-thong/quyen', undefined, 'GET')).json(), { xem: true, banDo: true, quanTri: true })
+  assert.deepEqual((await call('/api/lien-thong/quyen', undefined, 'GET')).json(), { xem: true, banDo: true, quanTri: true, taoSo: false })
   state.user = { username: 'tp.kho', roles: ['nhan-vien', 'tp-kho'] }
-  assert.deepEqual((await call('/api/lien-thong/quyen', undefined, 'GET')).json(), { xem: true, banDo: true, quanTri: false })
+  assert.deepEqual((await call('/api/lien-thong/quyen', undefined, 'GET')).json(), { xem: true, banDo: true, quanTri: false, taoSo: true })
   const map = await call('/api/lien-thong/ban-do', undefined, 'GET')
   assert.equal(map.statusCode, 200, map.body)
   assert.equal(map.json().open[0].unitName, 'Kho vận')
@@ -119,10 +119,10 @@ test('the map is for administrators, the board and unit heads; registration is f
     assert.equal((await call('/api/lien-thong/ban-do', undefined, 'GET')).statusCode, 200, roles[0])
   }
   state.user = { username: 'nv.kho', roles: ['nhan-vien'] }
-  assert.deepEqual((await call('/api/lien-thong/quyen', undefined, 'GET')).json(), { xem: false, banDo: false, quanTri: false })
+  assert.deepEqual((await call('/api/lien-thong/quyen', undefined, 'GET')).json(), { xem: false, banDo: false, quanTri: false, taoSo: false })
   assert.equal((await call('/api/lien-thong/ban-do', undefined, 'GET')).statusCode, 403)
   state.extra = (path) => (path.includes('&phu_trach=eq.nv.kho') ? [{ slug: 'qua' }] : undefined)
-  assert.deepEqual((await call('/api/lien-thong/quyen', undefined, 'GET')).json(), { xem: true, banDo: false, quanTri: false }, 'the person named for a file opens the page')
+  assert.deepEqual((await call('/api/lien-thong/quyen', undefined, 'GET')).json(), { xem: true, banDo: false, quanTri: false, taoSo: false }, 'the person named for a file opens the page')
   assert.equal((await call('/api/lien-thong/ban-do', undefined, 'GET')).statusCode, 403, 'but not the map')
   state.extra = undefined
   state.user = { username: 'tp.kho', roles: ['nhan-vien', 'tp-kho'] }

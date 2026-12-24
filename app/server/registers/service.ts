@@ -4,7 +4,13 @@ import { registerTemplate } from '../studio/resource.ts'
 import { HttpError } from '../errors.ts'
 import { access, controlled, lifecycle, cell, definition, fail, fold, newCode, preview, statusOptions, usesTeams, type Book, type Entry, type Field, type Sheet, type Team } from './model.ts'
 
-type Actor = { id: string; roles: string[] }
+type Actor = { id: string; roles: string[]; heads?: string[] }
+const ADMIN = 'quan-tri-quy-trinh'
+export const headedGroups = async (gw: (svc: string, path: string) => Promise<unknown>, svc: string, roles: string[]): Promise<string[]> =>
+  [...new Set((await gw(svc, '/data/ns_don_vi?select=nhom_truong') as { nhom_truong?: string | null }[]).flatMap(u => u.nhom_truong && roles.includes(u.nhom_truong) ? [u.nhom_truong] : []))]
+// The person with the groups they head, read only for somebody who owns the register (or makes one) without administering processes.
+export const asKeeper = async <U extends Actor>(user: U, owns: boolean, heads: (roles: string[]) => Promise<string[]>): Promise<U & { heads?: string[] }> =>
+  owns && !user.roles.includes(ADMIN) ? { ...user, heads: await heads(user.roles) } : user
 export type Change = { action:'upgrade'|'detach'|'restore-template'; data:TemplateSnapshot }
   | { action: 'insert'; data: Omit<Entry, 'id'>[] }
   | { action: 'edit'; data: { id: string; column: number; fields: Entry['fields']; reason?: string } }
@@ -19,6 +25,7 @@ export type Store = {
   books(): Promise<Book[]>
   sizes(ids: string[]): Promise<{ book: string; size: number }[]>
   teams(): Promise<Team[]>
+  heads(roles: string[]): Promise<string[]>
   care(book: Book, actor: string, care: Care): Promise<string>
   // The cases that use a row, in words, for the refusal to delete it.
   usedBy(book: string, row: string): Promise<string>
@@ -36,9 +43,10 @@ const REFUSED: Record<string, string> = {
   'parent-retired': 'Sổ mà sổ này liên kết tới đang ngừng dùng. Dùng lại sổ đó trước.',
 }
 const stale = () => new HttpError(409, 'Sổ đã thay đổi. Tải lại sổ và kiểm tra dữ liệu trước khi lưu.')
-export async function registers(store: Store, actor: Actor, id?: string, body?: unknown) {
-  if (!actor.id) throw denied()
+export async function registers(store: Store, person: Actor, id?: string, body?: unknown) {
+  if (!person.id) throw denied()
   const books = await store.books()
+  const actor = await asKeeper(person, (!id && body !== undefined) || books.some(b => b.owner === person.id), store.heads)
   const visible = books.flatMap(b => {
     const a = access(b, actor)
     return a ? [a] : []
@@ -49,7 +57,7 @@ export async function registers(store: Store, actor: Actor, id?: string, body?: 
       const sizes = new Map((visible.length ? await store.sizes(visible.map(b => b.id)) : []).map(s => [s.book, s.size]))
       return visible.map(b => ({ ...b, size: sizes.get(b.id) ?? 0 }))
     }
-    if (!actor.roles.includes('quan-tri-quy-trinh')) throw denied()
+    if (!actor.roles.includes(ADMIN) && !actor.heads?.length) throw new HttpError(403, 'Chỉ trưởng đơn vị và Quản trị quy trình tạo được sổ.')
     let template
     if (Object.hasOwn(input,'template')) {
       try { template = registerTemplate(input.template) }
@@ -75,7 +83,7 @@ export async function registers(store: Store, actor: Actor, id?: string, body?: 
     ...(usesTeams(a) && { teams: await store.teams() }),
     ...(a.manage && book.previous_template && {canRestore:true}),
     ...(a.manage && book.template && {template:book.template}),
-    ...(a.manage && { reader: book.reader, editor: book.editor }) }
+    ...(a.manage && { reader: book.reader, editor: book.editor, ...(actor.heads && { shareWith: actor.heads }) }) }
   if (body === undefined) return sheet
   if (!a.edit && !(a.retired && input.action === 'reopen')) throw denied()
   if (input.revision !== a.revision) throw stale()
@@ -108,7 +116,7 @@ export async function registers(store: Store, actor: Actor, id?: string, body?: 
     if (!a.manage) throw denied()
     const teams = await store.teams()
     const group = (key: unknown) => key === null ? null : typeof key === 'string' && teams.some(t => t.id === key)
-      ? key : fail('Chọn nhóm đang có trong tổ chức.')
+      ? !actor.heads || actor.heads.includes(key) ? key : fail('Sổ của đơn vị chỉ chia sẻ được trong nhóm bạn phụ trách.') : fail('Chọn nhóm đang có trong tổ chức.')
     return save({ action: 'share', data: { reader: group(input.reader), editor: group(input.editor) } })
   }
   if (input.action === 'preview' || input.action === 'insert') {

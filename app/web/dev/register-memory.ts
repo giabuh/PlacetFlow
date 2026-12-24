@@ -10,9 +10,9 @@ import { today } from '../../server/workflow/day.ts'
 import { HttpError } from '../../server/errors.ts'
 import { apiError } from '../src/core/api-error.ts'
 
-type Actor = { id: string; roles: string[] }
+type Actor = { id: string; roles: string[]; heads?: string[] }
 type Run = { origin: string; finished_at: string; result: { due: number; created: number; unmatched: number } }
-export function registerMemory(teams: () => Team[]) {
+export function registerMemory(teams: () => Team[], units: () => { nhom_truong: string }[] = () => []) {
   const books: Book[] = []
   const rows = new Map<string, Entry[]>()
   const used = new Set<string>() // rows a case uses
@@ -40,8 +40,10 @@ export function registerMemory(teams: () => Team[]) {
   }
   const note = (b: Book, actor: string, action: string, details: Record<string, unknown>, ids: string[] = []) => { b.revision++; changes.unshift({ book: b.id, actor, at: new Date().toISOString(), action, details, ids }) }
 
+  const heads = async (roles: string[]) => units().flatMap((u) => (roles.includes(u.nhom_truong) ? [u.nhom_truong] : []))
   const store: Store = {
     teams: async () => teams(),
+    heads,
     books: async () => structuredClone(books),
     rows: async (id) => structuredClone(rows.get(id) ?? []),
     sizes: async (ids) => ids.map((book) => ({ book, size: rows.get(book)?.length ?? 0 })),

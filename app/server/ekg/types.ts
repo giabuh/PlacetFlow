@@ -941,6 +941,7 @@ export type LienThongQuyenResponse = {
   xem: boolean
   banDo: boolean
   quanTri: boolean
+  taoSo: boolean // may make a register: heads a unit, or administers processes (registers/service.ts)
 }
 
 export type LienThongBanDoResponse = {

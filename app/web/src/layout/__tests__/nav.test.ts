@@ -47,9 +47,11 @@ test('a hub of which one page is visible is that page, by its name, icon and add
   assert.equal(navGroups({ roles: ['tp-kho'], reviewer: true, lienThong: true })[1].items.at(-1)!.title, 'Dữ liệu của phòng')
 })
 
-test('the quick search finds a page by its older name, and what is only in the account menu', () => {
+test('the quick search shows what a page is for, finds it by its older names too, and what is only in the account menu', () => {
   const found = searchItems({ roles: ['quan-tri-quy-trinh'], hasInsights: true, processes: PROCESSES, mcp: true })
-  const sub = (id: string) => found.find((i) => i.id === id)?.sub
+  const sub = (id: string) => found.find((i) => i.id === id)?.words
+  assert.equal(found.find((i) => i.id === 'catalog')!.sub, 'Bạn muốn gửi gì?')
+  assert.ok(found.every((i) => !i.sub?.includes('Tên cũ')))
   assert.match(sub('tasks')!, /Hộp việc/)
   assert.match(sub('operations')!, /Vận hành/)
   assert.match(sub('insights')!, /Vướng mắc/)
@@ -128,7 +130,7 @@ test('quick search lists pages and every shown tab by its own name, with no id t
   assert.deepEqual(list.filter((i) => ['quyChe', 'theoNgay', 'thayDoi'].includes(i.id)).map((i) => [i.id, i.title]), [
     ['quyChe', 'Quy chế']])
   assert.ok(list.every((i) => i.icon))
-  assert.ok(list.some((i) => i.id === 'banSao' && /Bản sao số/.test(i.sub!)))
+  assert.ok(list.some((i) => i.id === 'banSao' && /Bản sao số/.test(i.words!)))
   assert.ok(ids.includes('overview') && ids.includes('settings') && ids.includes('hopDen'))
   assert.ok(!ids.includes('lienThong') && !ids.includes('baiHoc'))
 })

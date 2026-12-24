@@ -8,6 +8,7 @@ import { isNoAnswer, type ApiError } from '../../core/api-error.ts'
 import { NAVIGATE } from '../../core/run.ts'
 import type { RoleCatalogItem } from '../../layout/nav.ts'
 import { routeOf } from '../../core/router.ts'
+import { t } from '../../core/terms.ts'
 import { toast } from '../../ui/toast.ts'
 import { input } from '../../ui/classes.ts'
 import UiActionBar from '../../ui/UiActionBar.vue'
@@ -144,7 +145,7 @@ const cancel = () => { kept.delete(NEW); navigate('registers') }
   <div class="flex flex-col gap-5">
     <UiPageHeader ref="top" :title="create ? 'Kiểm tra cột và đặt tên' : 'Tạo sổ từ bảng Excel'" :back="{ label: 'Sổ dữ liệu', href: routeOf('registers') }"
       :description="!create ? 'Dán bảng bạn đang dùng. Hệ thống nhận ra từng cột, bạn kiểm tra lại rồi đặt tên.' : ''" />
-    <UiPanel v-if="!admin"><UiEmpty icon="lock" title="Tài khoản của bạn chưa tạo được sổ" text="Nhờ người quản trị tạo sổ rồi chia sẻ cho nhóm của bạn." /></UiPanel>
+    <UiPanel v-if="!admin"><UiEmpty icon="lock" title="Tài khoản của bạn chưa tạo được sổ" :text="`Trưởng ${t('donVi')} của bạn, hoặc Quản trị ${t('quyTrinh')}, tạo được sổ và chia sẻ cho bạn.`" /></UiPanel>
 
     <template v-else-if="!create">
       <UiPanel><PasteBox v-model="text" :error="error" /></UiPanel>

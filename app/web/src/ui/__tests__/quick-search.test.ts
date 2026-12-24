@@ -88,3 +88,14 @@ test('an empty query offers the pages only, as shortcuts', () => {
   assert.deepEqual(groups.map((g) => g.group), [GROUPS()[0]])
   assert.deepEqual(labels(groups), ['Tổng quan', 'Văn bản'])
 })
+
+test('a page is found by other words people use, which are not shown; the words of a query may come in any order', () => {
+  const items = quickItems({ pages: [{ id: 'registers', title: 'Sổ dữ liệu', sub: 'Những bảng dùng chung', words: 'Nhắc ngày kiểm tra, Tồn kho' }],
+    data: [{ name: 'Tồn kho văn phòng phẩm', sub: 'Dữ liệu của Kho vận', to: { name: 'xemDuLieu', params: { slug: 'ton_kho' }, query: {} } }], requests: [{ title: 'Mua máy ảnh cho sự kiện', process_instance_id: 'r' }] })
+  assert.deepEqual(labels(quickSearch(items, 'nhắc kiểm tra')), ['Sổ dữ liệu'])
+  assert.deepEqual(labels(quickSearch(items, 'tồn kho')), ['Sổ dữ liệu', 'Tồn kho văn phòng phẩm'])
+  assert.ok(!items.some((i) => i.sub.includes('Nhắc')))
+  assert.deepEqual(items.find((i) => i.label.startsWith('Tồn'))!.to, { name: 'xemDuLieu', params: { slug: 'ton_kho' }, query: {} })
+  assert.deepEqual(labels(quickSearch(items, 'máy ảnh mua')), ['Mua máy ảnh cho sự kiện'])
+  assert.deepEqual(labels(quickSearch(items, 'an may')), [], 'a short word is not taken as the start of another')
+})

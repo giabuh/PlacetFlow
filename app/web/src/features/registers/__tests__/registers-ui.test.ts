@@ -44,7 +44,7 @@ function serve(fields = FIELDS, rows: Entry[] = [], who = OWNER) {
     return structuredClone(await memory.ask(who, id, body && JSON.parse(JSON.stringify(body))))
   }
   const provide = { [NAVIGATE]: (name: string, params?: Record<string, unknown>) => { went.push([name, params]) }, [ROUTE]: ref({ name: 'register', params: { id: ID }, query: {} }), [REFRESH]: async () => {} }
-  const mount = async (file: string, props: object = {}) => { const page = await mountSfc('features/registers/' + file, { provide, id: ID, roles: ROLES, admin: true, dues: memory.notices(who), ...props }); await settle(page); return page }
+  const mount = async (file: string, props: object = {}) => { const page = await mountSfc('features/registers/' + file, { provide, id: ID, roles: ROLES, admin: true, create: true, dues: memory.notices(who), ...props }); await settle(page); return page }
   return { memory, went, hold, mount, now: () => memory.rows.get(ID)! }
 }
 const settle = async (page: MountedPage) => { for (let i = 0; i < 14; i++) await page.settle() }
@@ -81,7 +81,7 @@ test('an empty list leads the administrator to Excel and tells others how a regi
   const { memory, mount } = serve()
   memory.books.length = 0
   assert.match((await mount('Registers.vue')).text, /Tạo sổ từ bảng Excel/)
-  const other = await mount('Registers.vue', { admin: false })
+  const other = await mount('Registers.vue', { admin: false, create: false })
   assert.match(other.text, /chưa có sổ nào được chia sẻ với bạn/i)
   assert.doesNotMatch(other.text, /Tạo sổ/)
 })

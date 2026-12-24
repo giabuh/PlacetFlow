@@ -25,18 +25,18 @@ export type NavContext = {
   thietBi?: boolean // a device sends readings (GET /api/thiet-bi)
   mcp?: boolean // an outside assistant may be connected (GET /api/apps lists the page)
 }
-export type NavItem = { id: string; title: string; icon: string; href: string; letters?: string; count?: number; sub?: string }
+export type NavItem = { id: string; title: string; icon: string; href: string; letters?: string; count?: number; sub?: string; words?: string }
 export type NavGroup = { id: 'work' | 'apps' | 'manage' | 'system'; label: string; items: NavItem[] }
 export type AccountLink = { id: string; label: string; href: string; external?: boolean } // the account menu, above Đăng xuất
 export type ShellUser = { name: string; username?: string }
 
 // A function, not a constant: the words are known only after main.ts has read /api/config.
-// alias: older names of the page, still found by the quick search.
+// alias: older names of the page and other words people look for it with. The quick search finds it by them and never shows them.
 export const pages = (): Record<PageKey, PageMeta> => ({
   overview: { title: 'Tổng quan', desc: 'Việc cần bạn hôm nay, rồi đến số liệu.' },
   catalog: { title: `Tạo ${t('deNghi')}`, desc: 'Bạn muốn gửi gì?', alias: `Danh mục ${t('quyTrinh')}, Gửi ${t('deNghi')}` },
   new: { title: `Tạo ${t('deNghi')}`, desc: '' },
-  registers: { title: 'Sổ dữ liệu', desc: 'Những bảng dùng chung, như thiết bị, khách hàng, hợp đồng.' },
+  registers: { title: 'Sổ dữ liệu', desc: 'Bảng thiết bị, tồn kho, hợp đồng: sửa từng dòng, nhắc khi đến ngày.', alias: 'Nhắc ngày kiểm tra, Nhắc đến hạn, Lịch bảo trì, Bảo hành, Tồn kho, Danh sách tài sản' },
   mine: { title: `${T('deNghi')} của tôi`, desc: `Theo dõi trạng thái và bổ sung ${t('hoSo')} khi được yêu cầu.`, alias: `Theo dõi ${t('hoSo')}` },
   track: { title: T('deNghi'), desc: '' },
   workbench: { title: T('hopViec'), desc: '' },
@@ -208,14 +208,14 @@ export function foldItems(items: NavItem[], current: string | undefined, open: b
 }
 
 // What the quick search finds by name: every item of the sidebar (a hub by its pages, so it never opens one the user lacks), creating,
-// and the pages of the account menu. An older name of a page finds it too, and is written beside it.
+// and the pages of the account menu, each with what it is for.
 export function searchItems(ctx: NavContext): NavItem[] {
   const map = pages()
   const found = navGroups(ctx).flatMap((g) => g.items).flatMap((i) => ((hubs() as Partial<Record<string, HubConfig>>)[i.id] ? shownTabs(i.id as HubId, ctx).map((x) => item(x.id, { icon: ICON[x.id] ?? i.icon })) : [i]))
   // Pages that stand below another in the sidebar.
   const below = (['roles', 'setup'] as PageKey[]).filter((id) => shown(id, ctx)).map((id) => item(id))
   return [...canCreate(ctx) ? [item('catalog')] : [], ...found, ...below, item('account'), ...ctx.mcp ? [item('ketNoiAI')] : []]
-    .map(({ count: _, ...i }) => { const old = map[i.id as PageKey]?.alias; return old ? { ...i, sub: `Tên cũ: ${old}` } : i })
+    .map(({ count: _, ...i }) => { const { desc, alias } = map[i.id as PageKey] ?? {}; return { ...i, ...desc && { sub: desc }, ...alias && { words: alias } } })
 }
 
 const REGISTERS = { registerNew: 'registers', register: 'registers', registerImport: 'registers', registerRow: 'registers' }

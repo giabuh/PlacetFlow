@@ -154,9 +154,11 @@ const FILE_BODY = { bodyLimit: 3 * 1024 * 1024 }
 // The person a head named to upload a unit's file opens the page for that file only, not the map.
 app.get('/api/lien-thong/quyen', async (req): Promise<LienThongQuyenResponse> => {
   const svc = await bffToken()
-  const banDo = canViewMap(req.user.roles, await unitsOf(svc))
+  const units = await unitsOf(svc)
+  const banDo = canViewMap(req.user.roles, units)
   const phuTrach = !banDo && (await gw<unknown[]>(svc, `/data/nguon_ngoai?kieu=eq.tep&phu_trach=eq.${encodeURIComponent(req.user.username)}&select=slug&limit=1`)).length > 0
-  return { xem: banDo || phuTrach, banDo, quanTri: isSystemAdmin(req.user.roles) }
+  return { xem: banDo || phuTrach, banDo, quanTri: isSystemAdmin(req.user.roles),
+    taoSo: req.user.roles.includes(ADMIN_ROLE) || units.some((u) => u.nhom_truong && req.user.roles.includes(u.nhom_truong)) }
 })
 
 // The steps of the liên thông process that open from a map item and from a ticket, as the task page's allowedTask rule sees them.

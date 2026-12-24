@@ -61,6 +61,14 @@ test('the name of a data set opens its rows for whoever may read them, and stays
   assert.equal(link((await mount()).page), null)
 })
 
+test('what a file cannot do leads to a register: made here by whoever may, and otherwise the page says who', async () => {
+  const words = (await mount()).page.text
+  assert.match(words, /nhắc ngày kiểm tra.*Trưởng đơn vị của bạn, hoặc Quản trị quy trình/i)
+  const { page } = await mount(undefined, { taoSo: true })
+  assert.ok(page.find((p) => p.href === '#/so-du-lieu/tao'))
+  assert.doesNotMatch(page.text, /Trưởng đơn vị của bạn/)
+})
+
 test('two values that differ stand in the row, and following the other department is one confirmed press', async () => {
   const { page, sent } = await mount({ '/lien-thong/ban-do': MAP([conflict()]), '/tasks/tk-3/lien-thong': PROPOSAL })
   assert.match(page.text, /Cần bạn xử lý \(1\)/)

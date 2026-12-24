@@ -29,7 +29,7 @@ import { age, changeText, readAgo } from './tep.ts'
 import { actorOf, differing, foundLine, HISTORY, tail, viecOf, type OpenItem, type Proposal, type Viec } from './viec.ts'
 
 type Mine = LienThongCuaToiResponse['nguon'][number]
-const props = withDefaults(defineProps<{ quanTri?: boolean; banDo?: boolean }>(), { banDo: true })
+const props = withDefaults(defineProps<{ quanTri?: boolean; banDo?: boolean; taoSo?: boolean }>(), { banDo: true })
 const emit = defineEmits<{ uploads: [can: boolean] }>()
 const navigate = inject(NAVIGATE)!
 const route = inject(ROUTE, null)
@@ -96,7 +96,8 @@ async function act(fn: () => Promise<unknown>, done?: string) {
   sending.value = true
   try { await fn(); if (done) toast({ title: done }) } catch (e) { toast({ title: (e as Error).message, tone: 'bad' }) } finally { sending.value = false }
 }
-function choose(s: Source, what: string) {  if (what === 'nguoi' || what === 'lich-su') { person.value = s.file!.phuTrach ?? ''; sheet.value = { what, file: s.file! }; return }
+function choose(s: Source, what: string) {
+  if (what === 'nguoi' || what === 'lich-su') { person.value = s.file!.phuTrach ?? ''; sheet.value = { what, file: s.file! }; return }
   if (what === 'mau') return act(async () => {
     const url = URL.createObjectURL(await api<Blob>(`/lien-thong/tep/${encodeURIComponent(s.file!.slug)}/mau`, { raw: true }))
     Object.assign(document.createElement('a'), { href: url, download: `${s.name}.csv` }).click()
@@ -175,6 +176,12 @@ if (reload) watch(reload, load)
           </template>
         </UiRow>
       </ul>
+    </UiPanel>
+
+    <!-- A file is only a list to look at; what is corrected row by row, or reminds, is a register. -->
+    <UiPanel v-if="mine" id="can-nhac" tone="sunken" title="Cần nhắc ngày kiểm tra, sửa từng dòng hay theo dõi số lượng?">
+      <p class="wrap-anywhere">Dùng Sổ dữ liệu: mỗi dòng một thứ, đến ngày thì sổ nhắc. {{ taoSo ? 'Bạn dán bảng Excel vào là có sổ.' : `Trưởng ${t('donVi')} của bạn, hoặc Quản trị ${t('quyTrinh')}, tạo sổ rồi chia sẻ cho bạn.` }}</p>
+      <div v-if="taoSo" class="mt-3 flex flex-wrap gap-2"><UiButton id="tao-so" :href="routeOf('registerNew')">Tạo sổ có nhắc</UiButton><UiButton variant="quiet" :href="routeOf('registers')">Mở Sổ dữ liệu</UiButton></div>
     </UiPanel>
 
     <UiPanel v-if="count('cho') + count('xong')" id="yeu-cau-sua" flush title="Các yêu cầu sửa dữ liệu">
