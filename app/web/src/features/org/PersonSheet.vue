@@ -212,10 +212,8 @@ const setEnabled = (on: boolean) => run(on ? 'Đang mở khóa…' : 'Đang khó
       <input id="person-username" v-bind="attrs" v-model="form.username" :class="input" maxlength="60" autocomplete="off" autocapitalize="none" spellcheck="false" @input="ownLogin = !!form.username" />
     </UiField>
     <UiField id="person-email" v-slot="{ attrs }" label="Email" required :error="errors.email"><input id="person-email" v-bind="attrs" v-model="form.email" inputmode="email" :class="input" maxlength="200" autocomplete="off" /></UiField>
-    <div class="grid gap-4" :class="form.unit && 'sm:grid-cols-2'">
-      <UiField id="person-unit" :label="T('donVi')"><UiSelect id="person-unit" v-model="form.unit" :options="unitOptions" /></UiField>
-      <UiField v-if="form.unit" id="person-title" v-slot="{ attrs }" label="Chức vụ" required :error="errors.title"><input id="person-title" v-bind="attrs" v-model="form.title" :class="input" maxlength="100" autocomplete="off" /></UiField>
-    </div>
+    <UiField id="person-unit" :label="T('donVi')"><UiSelect id="person-unit" v-model="form.unit" :options="unitOptions" /></UiField>
+    <UiField v-if="form.unit" id="person-title" v-slot="{ attrs }" label="Chức vụ" required :error="errors.title"><input id="person-title" v-bind="attrs" v-model="form.title" :class="input" maxlength="100" autocomplete="off" /></UiField>
 
     <section class="flex flex-col gap-2" aria-labelledby="person-roles">
       <h3 id="person-roles" class="text-small font-semibold">Vai trò</h3>

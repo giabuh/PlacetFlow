@@ -83,8 +83,11 @@ test('a new account shows the three lines to pass on, once, to copy together', a
   Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { clipboard: { writeText: async (t: string) => { copied = t } } } })
   await page.click('handover-copy')
   assert.equal(copied, 'Địa chỉ: https://pf.congty.vn/\nTên đăng nhập: le.van.dat\nMật khẩu tạm: ab2c-de3f-gh4k')
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { clipboard: { writeText: async () => { throw new Error('denied') } } } })
+  await page.click('handover-copy')
+  assert.match(page.text, /đã được chọn sẵn.*Ctrl\+C/, 'said where the lines are')
   await page.click('handover-done')
-  assert.doesNotMatch(page.text, /ab2c/)
+  assert.doesNotMatch(page.text, /ab2c|Ctrl/)
 })
 
 test('an account made without a password says so and makes one with one press', async () => {
