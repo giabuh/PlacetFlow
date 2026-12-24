@@ -61,7 +61,7 @@ export function shownValue(p: { id?: string; type: string; enumValues?: readonly
 // What the sender left empty, in the order of the form. asked: the process speaks of it, so whoever decides is told before they decide: a
 // required field, a file the form explains with a hint, and the paper behind a request for money. Any other field may be empty.
 export function leftEmpty(props: readonly FormProperty[], values: Record<string, unknown>, { hints, money }: { hints: ReadonlyMap<string, unknown>; money: boolean }): EmptyField[] {
-  return props.filter((p) => p.writable && ['', '[]'].includes(String(values[p.id] ?? '').trim())).map((p) => {
+  return props.filter((p) => p.writable && !p.count && ['', '[]'].includes(String(values[p.id] ?? '').trim())).map((p) => {
     const file = p.id === 'attachment' || !!p.device
     return { id: p.id, name: p.name, ...((p.required || (file && hints.has(p.id)) || (p.id === 'attachment' && money)) && { asked: true as const }) }
   })

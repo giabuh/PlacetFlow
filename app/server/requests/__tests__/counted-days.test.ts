@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { buildApp, type AppDeps } from '../../index.ts'
 import type { AuthUser, GwOptions } from '../../infra/platform.ts'
 import { daysCounted } from '../../workflow/day.ts'
-import { toVariables } from '../../workflow/forms.ts'
+import { leftEmpty, toVariables } from '../../workflow/forms.ts'
 import { validateDraft, revisionVariables } from '../assistance.ts'
 import type { FormProperty } from '../types.ts'
 
@@ -29,8 +29,9 @@ test('what is missing is the date, and dates the wrong way round are named', () 
   assert.deepEqual(validateDraft(form, { tuNgay: '2026-12-25', soNgay: '3' }).missing, [{ id: 'denNgay', name: 'Đến ngày' }])
   assert.throws(() => validateDraft(form, { soNgay: '3' }, false), /Thiếu "Từ ngày"/)
   assert.throws(() => validateDraft(form, { tuNgay: '2026-12-28', denNgay: '2026-12-25' }), (e: Error & { status?: number }) => e.status === 400 && e.message === '"Đến ngày" phải từ "Từ ngày" trở đi')
-  // Two dates that may be left out leave the number out.
+  // Two dates that may be left out leave the number out, and whoever decides is told of the dates alone.
   const loose = form.map((p) => ({ ...p, required: false }))
+  assert.deepEqual(leftEmpty(loose, {}, { hints: new Map(), money: false }).map((p) => p.id), ['tuNgay', 'denNgay'])
   assert.deepEqual(toVariables(loose, { soNgay: 5 }), [])
 })
 
