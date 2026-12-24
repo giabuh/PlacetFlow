@@ -28,5 +28,5 @@ export function standing(r: Pick<ProgressRow, 'step' | 'waitsFor' | 'holder'>): 
   return standsAt(r.step!, r.holder) + (r.holder ? ` · bước “${r.step}”` : '')
 }
 
-// Following is not reading (D65): said on every line that does not open.
-export const WHO_OPENS = (): string => `${T('nguoiGui')}, ${t('nguoiDuyet')}, quản trị mở được`
+// Following is not reading (D65): said once above a list in which some lines carry the lock.
+export const WHO_OPENS = (): string => `${T('hoSo')} có ổ khóa: chỉ ${t('nguoiGui')}, ${t('nguoiDuyet')} và quản trị mở được.`
