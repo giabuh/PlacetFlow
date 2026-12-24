@@ -5,6 +5,7 @@ import { ref } from 'vue'
 export type Done = {
   text: string
   detail?: string
+  approved?: string // the case it was about, when it goes on after an approval: where to is read from the list of what was handled
   left?: { title: string; why: string; href?: string }[] // of several, those that were not done
   applyNow?: { view: string; ticket: number } // a data source whose approved changes could go through without asking
   seen?: boolean

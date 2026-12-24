@@ -64,6 +64,15 @@ test('a few processes are chips, many are a list to choose from', async () => {
   many.unmount()
 })
 
+test('the number of a chip and of the tab count what waits for this person, not what they sent', async () => {
+  const page = await open([row(1), row(2, { ownRequest: true }), row(3, { processKey: 'nghi', process: 'Nghỉ phép', ownRequest: true })])
+  const said = (id: string) => { const all = (n: MountedElement): string => n.text + n.children.map(all).join(''); return all(page.need(id)) }
+  assert.match(page.text, /Đang chờ bạn1/)
+  assert.match(said('loc-mua-sam'), /^Mua sắm1/)
+  assert.match(said('loc-nghi'), /^Nghỉ phép0?$/)
+  page.unmount()
+})
+
 test('a long list is read page by page, and the page is part of the address', async () => {
   const tasks = Array.from({ length: 45 }, (_, i) => row(i + 1))
   const page = await open(tasks)

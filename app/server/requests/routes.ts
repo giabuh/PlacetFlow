@@ -12,7 +12,7 @@ import { requireActive, startableNow, stopped } from '../studio/generic-active.t
 import { isCheck } from '../studio/enrollment/parallel.ts'
 import { newestDefinitions } from '../workflow/newest.ts'
 import { isStudioKey, isSystemProcess, keyOf } from '../workflow/system.ts'
-import { toVariables, describe, processName } from '../workflow/forms.ts'
+import { toVariables, describe, leftEmpty, processName } from '../workflow/forms.ts'
 import { intakeOrThrow } from '../workflow/intake.ts'
 import { hangChoOf, congKhaiOf, personalOf, UU_TIEN_THUONG, HANG_CHO } from '../workflow/cong-khai.ts'
 import { definitionConfig, screeningConfig, parseXml, byTag, NS, dataObjects, processMeta, fieldHints, parseWrites, deviceFieldsOf, formRights } from '../workflow/bpmn.ts'
@@ -36,7 +36,7 @@ import { resendForm, submittedFields } from './submitted.ts'
 import { caseAddress } from '../workspaces/access.ts'
 import { readDefinition } from '../workspaces/definition.ts'
 import { startOnce } from './once.ts'
-import { isClosed } from './access.ts'
+import { COMPLETER_VAR, isClosed } from './access.ts'
 import { whatBecame } from './sent.ts'
 import { canStart } from './catalog.ts'
 import { validateDraft, requestGuidance, parseRevisions } from './assistance.ts'
@@ -495,11 +495,8 @@ app.get('/api/tasks/:id', async (req): Promise<TaskDetailResponse> => {
       req.log.warn({ err: e, task: task.id }, 'linked data unavailable')
     }
   }
-  // A reviewer's own form is the decision and its comment: hints are for staff steps and the requester's supplement step.
   let hints = new Map<string, string>()
-  if (!review) {
-    try { hints = fieldHints(dataObjects(await docOf())) } catch (e) { req.log.warn({ err: e, task: task.id }, 'field hints unavailable') }
-  }
+  try { hints = fieldHints(dataObjects(await docOf())) } catch (e) { req.log.warn({ err: e, task: task.id }, 'field hints unavailable') }
   // In an application the case page shows the same person the same values (workspaces/), so its steps see them too.
   if (review || (staff && isStudioKey(pi.processDefinitionId))) {
     try {
@@ -543,13 +540,15 @@ app.get('/api/tasks/:id', async (req): Promise<TaskDetailResponse> => {
     // The web shows a notice instead of the decision buttons (completeTask is the real guard).
     ownRequestNote: whoDecides(levelUpOf(v, task)),
     ownRequest: (review || (page && isCheck(task.taskDefinitionKey)) || false) && v.initiator === req.user.username,
+    // A reviewer's own form is the decision and its comment: hints are for staff steps and the requester's supplement step.
     // A reviewer decides afresh each round: Flowable fills a property from the variable of the same name, which after a
     // supplement round is the earlier decision ('bo-sung') and question (kept apart in lastComment). The requester's
     // supplement step keeps their earlier answers to edit.
     form: withHints(access.editable(form).map((p) => ({ ...p,
       ...(captions.get(p.id) && { name: captions.get(p.id) }),
-      value: review && p.writable ? '' : p.value ?? v[p.id] ?? '' })), hints),
+      value: review && p.writable ? '' : p.value ?? v[p.id] ?? '' })), review ? new Map() : hints),
     details: describe(start.filter((p) => access.canRead(p.id)), vars),
+    empty: review || staff ? leftEmpty(start.filter((p) => access.canRead(p.id)), v, { hints, money: !!spent }) : [],
     // The AI label helps whoever decides; the sender never sees it, at their supplement step or at one of their own group.
     ai: !access.restricted && (review || staff) && v.initiator !== req.user.username && v.aiVerdict ? { verdict: v.aiVerdict, review: v.aiReview, by: verdictBy(v), ...(v.aiNgoai as boolean && { aiNgoai: true as const }) } : null,
     ruleReasons: access.restricted ? null : v.ruleReasons || null,
@@ -757,9 +756,9 @@ app.post('/api/tasks/batch', async (req): Promise<TaskBatchResponse> => {
   return { done, skipped, ...(unconfirmed.length && { unconfirmed }) }
 })
 
-// The cases this person decided on, the finished ones too, newest first: what they decided and where each stands now, read as the steps
+// The cases this person decided on, the finished ones too, the latest decision first: what they decided and where each stands now, read as the steps
 // they completed may read them. The address opens for them because the case page follows the same approvers (workspaces/access.ts rolesOn).
-const HANDLED_PAGE = 50, HANDLED_MAX = 100
+const HANDLED_PAGE = 50, HANDLED_MAX = 100, HANDLED_KNOWN = 2000
 app.get('/api/handled', async (req): Promise<HandledResponse> => {
   const query = req.query as Record<string, unknown>
   const count = (name: string, fallback: number, min: number, max: number): number => {
@@ -770,39 +769,59 @@ app.get('/api/handled', async (req): Promise<HandledResponse> => {
   const size = count('limit', HANDLED_PAGE, 1, HANDLED_MAX), start = count('offset', 0, 0, 999_999)
   const { username } = req.user
   const svc = await bffToken()
+  // The engine sorts cases by when they were sent and cannot sort by a variable, so the order comes from the steps this person completed, by
+  // when they completed them. That costs one more search; both answer without variables, and only the cases of the page are read whole.
+  const [cases, steps] = await Promise.all([
+    gw<{ data: FlowableHistoricInstance[]; total?: number }>(svc, '/workflow/query/historic-process-instances', { method: 'POST', body: {
+      ...(query['dang-chay'] === '1' && { finished: false }), start: 0, size: HANDLED_KNOWN, sort: 'startTime', order: 'desc',
+      variables: [{ name: 'approvers', value: `%,${username},%`, operation: 'like', type: 'string' }],
+    } }),
+    gw<{ data: { name: string; processInstanceId: string; deleteReason?: string | null }[] }>(svc, '/workflow/query/historic-task-instances', { method: 'POST', body: {
+      finished: true, taskVariables: [{ name: COMPLETER_VAR, value: username, operation: 'equals', type: 'string' }], start: 0, size: HANDLED_KNOWN, sort: 'endTime', order: 'desc',
+    } }),
+  ])
+  const known = new Set(cases.data.map((h) => h.id!))
+  const done = steps.data.filter((x) => known.has(x.processInstanceId) && !x.deleteReason)
+  const dated = new Set(done.map((x) => x.processInstanceId))
+  // A step finished before its person was written into it answers no search by person: those cases are the oldest and follow by when they were sent.
+  const order = [...done, ...[...known].filter((id) => !dated.has(id)).map((id) => ({ name: '', processInstanceId: id }))]
+  // Someone who did several steps of a case has it once, where they decided last.
+  const placeOf = (id: string, step?: string) => { const own = order.findIndex((x) => x.processInstanceId === id && x.name === step); return own < 0 ? order.findIndex((x) => x.processInstanceId === id) : own }
   // "_" in a user name matches any character in the search, so each case is checked again and reading goes on until the page is full.
   const found: { h: FlowableHistoricInstance; v: ReturnType<typeof varsOf> }[] = []
-  let at = start, total = 0, others = 0, more = true
-  while (more) {
-    const list = await gw<{ data: FlowableHistoricInstance[]; total?: number }>(svc, '/workflow/query/historic-process-instances', { method: 'POST', body: {
-      ...(query['dang-chay'] === '1' && { finished: false }), includeProcessVariables: true, start: at, size: at === start ? size : HANDLED_MAX, sort: 'startTime', order: 'desc',
-      variables: [{ name: 'approvers', value: `%,${username},%`, operation: 'like', type: 'string' }],
-    } })
-    total = list.total ?? at + list.data.length
-    for (const h of list.data) {
+  const others = new Set<string>()
+  let at = start
+  while (at < order.length && found.length < size) {
+    const some = order.slice(at, at + size), ids = [...new Set(some.map((x) => x.processInstanceId))]
+    const { data } = await gw<{ data: FlowableHistoricInstance[] }>(svc, '/workflow/query/historic-process-instances', { method: 'POST', body: { processInstanceIds: ids, includeProcessVariables: true, size: ids.length } })
+    const read = new Map(data.map((h) => [h.id!, { h, v: varsOf(h.variables) }]))
+    for (const x of some) {
       if (found.length === size) break
+      const c = read.get(x.processInstanceId)
+      if (!c || !hasApprover(c.v.approvers, username)) others.add(x.processInstanceId)
+      else if (placeOf(x.processInstanceId, parseTrail(c.v.approvalTrail).findLast((r) => r.by === username)?.step) === at) found.push(c)
       at++
-      const v = varsOf(h.variables)
-      if (hasApprover(v.approvers, username)) found.push({ h, v })
-      else others++
     }
-    more = list.data.length > 0 && at < total
-    if (found.length === size) break
   }
+  // What is left may only be earlier steps of cases already here.
+  while (at < order.length && found.some(({ h }) => h.id === order[at]!.processInstanceId)) at++
+  const total = (cases.total ?? cases.data.length) - others.size
+  const names = await staffNames(gw, svc, found.map(({ v }) => v.initiator))
   const open = await Promise.all(found.map(async ({ h }) => (h.endTime ? null : (await gw<{ data: FlowableTask[] }>(svc, `/workflow/runtime/tasks?processInstanceId=${enc(h.id!)}`)).data[0] ?? null)))
   const holderOf = await readHolders(gw, svc, open.filter((x) => x !== null), req.log)
   const rows = await Promise.all(found.map(async ({ h, v }, i) => {
-    const done = Boolean(h.endTime), current = open[i]!
+    const ended = Boolean(h.endTime), current = open[i]!
     const seen = await shown.forPerson(h.processDefinitionId, { username, vars: v })
     const own = parseTrail(v.approvalTrail).findLast((r) => r.by === username)
     const key = h.processDefinitionKey ?? keyOf(h.processDefinitionId)
-    return { processInstanceId: h.id!, process: instanceProcess(h), title: seen.title(v.title ?? null, h.id!), decision: own?.decision ?? null, decidedAt: own?.at ?? null,
-      waitingFor: done ? null : current?.name ?? 'Đang xử lý tự động',
-      holder: current && await definitionXml(svc, h.processDefinitionId).then((doc) => holderOf({ task: current, vars: v, named: false, canRead: seen.canRead, ...stepIn(doc, current.taskDefinitionKey) }), () => null), ending: done ? endWord(h.endActivityId, v, h.deleteReason) : null, endedAt: h.endTime ?? null,
+    const spent = expenseConfig(v)?.amount, amount = spent && seen.canRead(spent) ? Number(v[spent]) : NaN
+    return { processInstanceId: h.id!, process: instanceProcess(h), title: seen.title(v.title ?? null, h.id!), initiatorName: names.get(v.initiator as string) ?? null, amount: amount > 0 ? amount : null, decision: own?.decision ?? null, decidedAt: own?.at ?? null,
+      waitingFor: ended ? null : current?.name ?? 'Đang xử lý tự động',
+      holder: current && await definitionXml(svc, h.processDefinitionId).then((doc) => holderOf({ task: current, vars: v, named: false, canRead: seen.canRead, ...stepIn(doc, current.taskDefinitionKey) }), () => null), ending: ended ? endWord(h.endActivityId, v, h.deleteReason) : null, endedAt: h.endTime ?? null,
       escalation: seen.restricted ? null : escalationOf(v, current), issueError: seen.restricted ? null : v.issueError || null,
       href: key && !isSystemProcess(key) ? caseAddress(key, h.id!) : null }
   }))
-  return { rows, total: Math.max(0, total - others), next: more ? at : null }
+  return { rows, total, next: at < order.length ? at : null }
 })
 
 app.post('/api/files', async (req): Promise<UploadFileResponse> => {

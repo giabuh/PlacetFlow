@@ -34,7 +34,7 @@ import Fields from './Fields.vue'
 import { useFormSubmit } from './form-submit.ts'
 import { senderName } from './inbox.ts'
 import ReviewPoints from './ReviewPoints.vue'
-import { reviewOf, sendBack } from './review-points.ts'
+import { reviewOf } from './review-points.ts'
 import SendNotice from './SendNotice.vue'
 import { givenValues } from './step-answers.ts'
 import StepNotes from './StepNotes.vue'
@@ -77,7 +77,7 @@ const inline = computed(() => !!props.presentation)
 
 const { proposal, proposalError, proposalLoading, impact, impactError, impactLoading, similar, daXem } = useCaseData({ task: () => props.task, mode: () => mode.value, given: () => props.impact, callApi: props.callApi })
 const rule = computed(() => ruleVerdict(props.task.rule))
-const review = computed(() => reviewOf({ rule: rule.value, impact: impact.value, ai: props.task.ai, changes: props.task.changes, reply: props.task.revisions?.at(-1)?.reply, escalation: props.task.escalation, issueError: props.task.issueError }))
+const review = computed(() => reviewOf({ rule: rule.value, impact: impact.value, ai: props.task.ai, changes: props.task.changes, reply: props.task.revisions?.at(-1)?.reply, escalation: props.task.escalation, issueError: props.task.issueError, empty: props.task.empty }))
 
 const caseTitle = computed(() => caseTitleOf(props.task, props.record ?? (props.listed ? { title: props.listed } : undefined)))
 const facts = computed(() => [caseTitle.value, props.task.amount ? money(props.task.amount) : '', props.task.initiator ? senderName(props.task) : ''].filter(Boolean).join(' · '))
@@ -106,7 +106,7 @@ const { problem, unsure, passkeyDialog, registerPasskey, work, checkSent, submit
   sent: async () => {
     const choice = choicesOf(props.task.form).find((c) => c.id === chosen.value), p = proposal.value as { buoc?: string; laChu?: boolean; apNgay?: boolean; phieu?: { id: number; view: string; lyDo?: { loai?: string } } } | null
     const said: Done = isReview.value && choice
-      ? { ...saidDone(choice, caseTitle.value), ...(choice.id === 'ap-dung' && p?.phieu?.lyDo?.loai === 'ho-so' && p.laChu && !p.apNgay && { applyNow: { view: p.phieu.view, ticket: p.phieu.id } }) }
+      ? { ...saidDone(choice, caseTitle.value), ...(choice.id === 'duyet' && { approved: props.task.processInstanceId }), ...(choice.id === 'ap-dung' && p?.phieu?.lyDo?.loai === 'ho-so' && p.laChu && !p.apNgay && { applyNow: { view: p.phieu.view, ticket: p.phieu.id } }) }
       : { text: isSupplement.value ? `Đã gửi bổ sung “${caseTitle.value}”` : `Đã hoàn thành “${props.task.name}”`, detail: isSupplement.value || caseTitle.value === props.task.name ? '' : caseTitle.value }
     // A successful write can unmount the step during the refresh: the page it leads to is opened while it still stands.
     const destination = props.task.page?.afterSubmit
@@ -208,7 +208,7 @@ const upload = (event: Event, id: string) => work('Đang tải tệp…', async 
 
 // The bar with the buttons stands outside the form (UiActionBar), so its submit button names the form.
 const formId = useId()
-const hasFacts = computed(() => !isSupplement.value && !confirmation.value && !!(props.task.details?.length || props.task.staffData?.length || props.task.page?.layout))
+const hasFacts = computed(() => !isSupplement.value && !confirmation.value && !!(props.task.details?.length || props.task.empty?.length || props.task.staffData?.length || props.task.page?.layout))
 // In an application its page says what comes first; elsewhere whoever fills something in starts with that.
 const formFirst = computed(() => props.factsLast || (isStaff.value && !props.record))
 // Beside an open case stand its steps, so what to check against follows in the same column there.
@@ -229,7 +229,7 @@ const question = computed(() => (isSupplement.value && !props.inRequest && props
         <LienThongPanel v-if="confirmation" v-model:choice="values.ungVien" v-model:pick="values.giaTriDung" :proposal="proposal" :error="proposalError" :loading="proposalLoading" :missing="pickError" />
         <ReviewPoints v-else-if="!isSupplement" :class="isStaff && 'order-last'" :review="review" :loading="impactLoading" :error="impactError" />
 
-        <CaseFacts v-if="hasFacts" :class="formFirst && 'order-last'" :task="task.id" :title="task.page?.context || (isStaff ? `Nội dung ${noun}` : `Nội dung ${t('deNghi')}`)" :details="task.details ?? []" :changes="task.changes" :staff-data="task.staffData" :layout="task.page?.layout" :call-api="props.callApi" />
+        <CaseFacts v-if="hasFacts" :class="formFirst && 'order-last'" :task="task.id" :title="task.page?.context || (isStaff ? `Nội dung ${noun}` : `Nội dung ${t('deNghi')}`)" :details="task.details ?? []" :empty="task.empty" :changes="task.changes" :staff-data="task.staffData" :layout="task.page?.layout" :call-api="props.callApi" />
 
         <UiPanel v-if="pageForm.length" :data-palette="task.page?.layout?.palette" :title="isSupplement ? 'Nội dung cần bổ sung' : task.page?.heading || 'Bạn cần điền'">
           <div class="flex flex-col gap-4">
@@ -258,7 +258,7 @@ const question = computed(() => (isSupplement.value && !props.inRequest && props
     <CaseEvidence v-if="isSupplement && !inRequest && task.revisions?.length" :linked="[]" :similar="null" :revisions="task.revisions" :impact="null" :rest="[]" :noun="noun" />
 
     <DecisionBar v-if="isReview" ref="bar" v-model:texts="texts" v-model:chosen="chosen" :form="task.form" :facts="facts" :noun="noun" :failed="rule?.tone === 'bad'" :confirmation="confirmation"
-      :send-back="sendBack(rule, impact)" :own="task.ownRequest ? `Bạn là ${t('nguoiGui')} ${noun} này nên không tự duyệt được. ${task.ownRequestNote ?? ''}` : undefined" :passkey="task.needsPasskey" :writes="confirmation ? [] : task.ghi"
+      :lead="impactLoading || impactError ? 'none' : review.lead" :own="task.ownRequest ? `Bạn là ${t('nguoiGui')} ${noun} này nên không tự duyệt được. ${task.ownRequestNote ?? ''}` : undefined" :passkey="task.needsPasskey" :writes="confirmation ? [] : task.ghi"
       :draftable="config.ai && !confirmation" :filled="filled" :inline="inline" :busy="!!busy" :blocked="blocked" :problem="problem" :unsure="unsure" :ready="ready" @send="decide" @check="checkSent" @draft="draft" />
     <component :is="inline ? 'div' : UiActionBar" v-else v-bind="inline ? { class: 'flex justify-end border-t border-ash pt-4' } : {}">
       <template v-if="!inline && task.needsPasskey" #info>Bước này cần xác nhận bằng vân tay hoặc khuôn mặt.</template>

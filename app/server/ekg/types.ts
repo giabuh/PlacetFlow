@@ -714,6 +714,7 @@ export type ImpactFactor = {
 export type ImpactBudget = {
   limit: number
   approved: number
+  justApproved?: { count: number; amount: number } // what this person approved a moment ago and `approved` does not hold yet
   pending: number
   amount: number
   remaining: number
