@@ -1928,7 +1928,7 @@ export const lienThongNguon = () => {
   const units = [{ ma_dv: 'TC', ten: 'Phòng Tài chính' }, { ma_dv: 'DT', ten: 'Phòng Đào tạo' }]
   return {
     sources,
-    candidates: [{ view: 'tai_san', nhan: 'Tài sản', phong_ban: 'Phòng Hành chính', ca_nhan: false, columns: [{ name: 'ten', type: 'text' }] }],
+    candidates: [{ view: 'tai_san', nhan: 'Tài sản', phong_ban: 'Phòng Hành chính', ca_nhan: false, columns: [{ name: 'ma', label: 'Mã tài sản', kieu: 'text' }, { name: 'ten', label: 'Tên tài sản', kieu: 'text' }] }],
     units: units.map((u) => ({ code: u.ma_dv, name: u.ten, coTruong: true })),
     links,
     concepts: { Vendor: { label: 'Nhà cung cấp', concepts: [{ value: 'Vendor.taxCode', label: 'Mã số thuế' }, { value: 'Vendor.bankAccount', label: 'Số tài khoản' }] } },
