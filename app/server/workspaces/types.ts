@@ -3,6 +3,7 @@
 // here is one they may not see.
 import type { FlowStep, ResolvedPage } from '../studio/app.ts'
 import type { Workspace } from '../studio/workspace.ts'
+import type { PlannedStep } from '../workflow/types.ts'
 
 // GET /api/workspaces
 export type WorkspaceSummary = {
@@ -41,8 +42,11 @@ export type RecordRow = {
   values: Record<string, RecordValue>
 }
 // GET /api/workspaces/:key/records?scope=&stage=&q=&limit=&offset=
-// counts: every visible case by step id, plus 'approved', 'rejected', 'cancelled' and 'withdrawn', before stage and q are applied.
-export type RecordPage = { rows: RecordRow[]; total: number; counts: Record<string, number>; truncated: boolean }
+// Newest first; with scope=waiting the longest wait first. counts: every case of the scope by step id, plus 'approved', 'rejected',
+// 'cancelled' and 'withdrawn', before stage and q are applied. tally: the same over every case the viewer may see, whatever the scope,
+// so one answer carries a list and the figures above it.
+export type RecordPage = { rows: RecordRow[]; total: number; counts: Record<string, number>; tally: RecordTally; truncated: boolean }
+export type RecordTally = { all: number; waiting: number; open: number; approved: number; rejected: number; cancelled: number; withdrawn: number }
 // GET /api/workspaces/:key/measure?by=stage|month|field&field=&sum=&scope=&stage=
 // Computed on the server over every case the viewer can see, with the same rules as records. sum is null unless asked for.
 export type MeasureGroup = { key: string; name: string; count: number; sum: number | null }
@@ -51,4 +55,7 @@ export type MeasurePage = { groups: MeasureGroup[]; count: number; sum: number |
 export type CaseLinks = { cases: Map<string, string>; tasks: Set<string> }
 // GET /api/workspaces/:key/records/:id
 // done: the tasks this viewer completed themselves, by id: whether a send whose answer was lost is what closed a step.
-export type RecordDetail = { row: RecordRow; events: { at: string; text: string }[]; done: string[] }
+// steps: what is done, where it stands and what is ahead (steps.ts), as far as this viewer may know.
+// holders: the groups the open step waits for, by role code; empty when it is the system's, the sender's or a group taken from data.
+export type RecordDetail = { row: RecordRow; events: { at: string; text: string }[]; done: string[]; steps: CaseStep[]; holders: string[] }
+export type CaseStep = Omit<PlannedStep, 'by'>

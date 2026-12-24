@@ -212,6 +212,11 @@
 }
 body:has([data-action-bar]) .bottom-nav { display: none; }
 
+/* A short first row, and the next one takes what a tall column beside them needs (the steps next to a case). */
+@utility grid-rows-content-last {
+  grid-template-rows: auto 1fr;
+}
+
 /* Two columns, a label then its value (a list of details). */
 @utility grid-cols-label-value {
   grid-template-columns: auto 1fr;

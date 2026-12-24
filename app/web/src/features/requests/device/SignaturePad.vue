@@ -92,8 +92,12 @@ function clear() {
 
 <template>
   <div class="flex flex-col gap-2">
-    <canvas v-show="!value" :id="props.id" ref="canvas" width="600" height="240" aria-label="Khung ký tay: dùng ngón tay hoặc bút để ký"
-      class="aspect-5/2 w-full touch-none rounded-md border border-ash bg-canvas" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up"></canvas>
+    <!-- The line to sign on lies over the paper, so it is not part of the picture that is kept. -->
+    <div v-show="!value" class="relative max-w-sheet">
+      <canvas :id="props.id" ref="canvas" width="600" height="240" aria-label="Khung ký tay: dùng ngón tay hoặc bút để ký"
+        class="block aspect-5/2 w-full touch-none rounded-md border border-field bg-canvas" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up"></canvas>
+      <div class="pointer-events-none absolute inset-x-6 bottom-6 border-t border-dashed border-field pt-1 text-center text-small text-fog" aria-hidden="true"><span :class="drawn && 'invisible'">Ký vào đây</span></div>
+    </div>
     <FileImage v-if="value" :file-key="value" :task="task" alt="Chữ ký tay đã lưu" />
     <p v-if="busy" class="text-small text-fog" role="status">Đang lưu chữ ký…</p>
     <p v-else-if="!value" class="text-small text-fog">Đây là bằng chứng xác nhận bằng nét ký tay, không phải chữ ký số.</p>

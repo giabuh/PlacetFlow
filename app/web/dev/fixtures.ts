@@ -384,7 +384,7 @@ export function timeline(pid: string) {
   const sent = details(r.process_key, vars)
   const again = r.done && (!p.approved || news?.revoked)
   return {
-    processInstanceId: pid, process: r.process, title: r.title, status: r.status, done: r.done, running: r.running, taskId: r.taskId ?? null,
+    processInstanceId: pid, process: r.process, processKey: r.process_key, title: r.title, status: r.status, done: r.done, running: r.running, taskId: r.taskId ?? null,
     documentId, paper: news ? { revoked: news.revoked, note: paperNote(news, {}) } : null, steps, progress: progressOf(steps), events, seals,
     // The open step has waited since the last thing that happened (the BFF reads the task's createTime).
     waitingSince: waiting, overdue: waiting !== null && Date.now() - Date.parse(waiting) >= 72 * 3600e3,
@@ -1169,8 +1169,8 @@ export function lineage(who: string, days: OverviewDays, so: string | null, { qu
 
 // GET /api/config. long: the longest name and words the settings screen accepts, with no spaces (shots.mts long).
 export const config = (long = false): ConfigResponse => ({ ai: model.on, ...(long
-  ? { orgName: 'M'.repeat(100), terms: Object.fromEntries(Object.keys(DEFAULT_TERMS).map((k) => [k, 'm'.repeat(40)])) as Terms, printNationalHeader: true }
-  : { orgName: 'Trường Đại học Mẫu', terms: { ...DEFAULT_TERMS }, printNationalHeader: true }) })
+  ? { orgName: 'M'.repeat(100), phone: '0236 3.841.000', terms: Object.fromEntries(Object.keys(DEFAULT_TERMS).map((k) => [k, 'm'.repeat(40)])) as Terms, printNationalHeader: true }
+  : { orgName: 'Trường Đại học Mẫu', phone: '0236 3.841.000', terms: { ...DEFAULT_TERMS }, printNationalHeader: true }) })
 
 // As the BFF's CONFIG_ROLE: a process administrator may not change the whole organization.
 export const canConfigure = (who: string): boolean => rolesOf(who).includes('ban-giam-doc')

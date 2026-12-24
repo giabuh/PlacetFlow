@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Development-only host of the page builder (not part of the build): it owns the workspace and an undo list, as the Canvas does.
-// ?app=<template id>  ?state=no-step|broken|readonly
+// ?app=<template id>  ?state=no-step|broken|readonly|arranged (the last two with a home page of three blocks)
 import { createApp, defineComponent, h, ref } from 'vue'
 import '../src/fonts.ts'
 import '../src/theme.css'
@@ -15,7 +15,8 @@ const state = query.get('state')
 const template = templates.find((m) => m.id === (query.get('app') ?? 'nhap-kho'))!
 const graph = instantiate(template, 'quan-ly', 'nhan-vien', template.steps.map(() => 'nhan-vien'))
 if (state === 'no-step') graph.nodes = graph.nodes.filter((n) => n.kind !== 'staff')
-const start: Workspace = state !== 'broken' ? template.workspace : { ...template.workspace, pages: [
+const start: Workspace = state === 'arranged' || state === 'readonly' ? { ...template.workspace, pages: [{ id: 'home', kind: 'home', title: template.name, audience: [], nav: true,
+  blocks: [{ id: 'stats', type: 'stats' }, { id: 'tasks', type: 'tasks' }, { id: 'records', type: 'records', view: 'list', scope: 'all' }] }] } : state !== 'broken' ? template.workspace : { ...template.workspace, pages: [
   { id: 'home', kind: 'home', title: template.name, audience: [], nav: true, blocks: [{ id: 'records', type: 'records', view: 'table', stages: ['stage-gone'], fields: { hide: ['gone'] } }, { id: 'button', type: 'button', title: 'Mở' }] },
   { id: 'step-gone', kind: 'step', step: 'gone', title: 'Bước đã bỏ', audience: [], nav: false, blocks: [{ id: 'form', type: 'form' }] }] }
 

@@ -38,8 +38,10 @@ defineProps({
   error: String,
   // A full-bleed page (the canvas) fills the area under the top bar: no heading row, no page padding.
   bleed: Boolean,
-  // A page with its own top row (Tổng quan, an open case) drops the visual heading row while keeping padding and an sr-only h1.
+  // A page with its own top row (Tổng quan) drops the visual heading row while keeping padding and an sr-only h1.
   noHeader: Boolean,
+  // A page that draws its own UiPageHeader (an application): the shell adds no name of its own.
+  ownHeader: Boolean,
 })
 const emit = defineEmits(['navigate', 'search', 'refresh', 'logout', 'assistant'])
 
@@ -49,7 +51,7 @@ const main = ref<HTMLElement>()
 const header = ref<{ focus: () => void } | null>(null)
 const plain = ref<HTMLElement | null>(null)
 // A page opened: the reader starts at its name.
-defineExpose({ focusHeading: () => (header.value ?? { focus: () => plain.value?.focus({ preventScroll: true }) }).focus() })
+defineExpose({ focusHeading: () => (header.value ?? { focus: () => (plain.value ?? main.value?.querySelector('h1'))?.focus({ preventScroll: true }) }).focus() })
 const drawer = ref(false)
 const desktop = ref(true)
 const collapsed = ref(readCollapsed())
@@ -115,7 +117,7 @@ onBeforeUnmount(() => {
       <!-- The page name is the one h1, here, with the way back above it. -->
       <main ref="main" tabindex="-1" class="scroll-mt-16 flex-1 focus:outline-none" :class="bleed ? 'flex min-h-0 flex-col' : 'mx-auto w-full max-w-wide px-4 py-5 sm:px-6 lg:px-8 lg:py-6'">
         <h1 v-if="bleed || noHeader" ref="plain" tabindex="-1" class="sr-only">{{ heading || title }}</h1>
-        <UiPageHeader v-else ref="header" :title="heading || title || ''" :description="desc" :back="back" class="mb-5">
+        <UiPageHeader v-else-if="!ownHeader" ref="header" :title="heading || title || ''" :description="desc" :back="back" class="mb-5">
           <template v-if="$slots['page-actions']" #actions><slot name="page-actions" /></template>
         </UiPageHeader>
         <UiAlert v-if="error" tone="error" :class="bleed ? 'm-4' : 'mb-5'">{{ error }}</UiAlert>

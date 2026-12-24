@@ -2,7 +2,7 @@
 // How the blocks arrange and write records. Pure: no component, no request.
 import type { Measure } from '../../../../server/studio/workspace.ts'
 import type { FlowField } from '../../../../server/studio/app.ts'
-import type { MeasurePage, RecordPage, RecordRow, RecordValue, WorkspaceView } from '../../../../server/workspaces/types.ts'
+import type { MeasurePage, RecordPage, RecordRow, RecordTally, RecordValue, WorkspaceView } from '../../../../server/workspaces/types.ts'
 import { isDay } from '../../../../server/workflow/day.ts'
 import { date, dateTime, number } from '../../core/format.ts'
 import { parseLocation } from '../requests/device/capture.ts'
@@ -12,6 +12,25 @@ type Steps = Pick<WorkspaceView['steps'][number], 'id' | 'name'>[]
 export const AUTO = 'auto'
 export const OUTCOME: Record<Exclude<RecordRow['outcome'], 'open'>, string> = { approved: 'Hoàn thành', rejected: 'Từ chối', cancelled: 'Đã hủy', withdrawn: 'Đã rút lại' }
 const ENDED = ['approved', 'rejected', 'cancelled', 'withdrawn'] as const
+// A step that waited three days is late, as the server counts it (server/insights/operations.ts OVERDUE_HOURS).
+export const isLate = (since: string | null, now = Date.now()): boolean => !!since && now - Date.parse(since) >= 72 * 3600_000
+
+// Which cases a list shows: one chip, and under "Đang xử lý" one step of them (?buoc= in the address of an application).
+export type Chip = keyof RecordTally
+export type ListPlace = { chip: Chip; stages: string[] }
+const CHIP: Record<Chip, string> = { waiting: 'Chờ bạn', open: 'Đang xử lý', ...OUTCOME, all: 'Tất cả' }
+const CODE: Partial<Record<Chip, string>> = { waiting: 'cho-toi', open: 'dang-mo', all: 'tat-ca' }
+export const placeCode = ({ chip, stages }: ListPlace): string => chip === 'open' && stages.length ? stages[0]! : [CODE[chip] ?? chip, ...(chip === 'waiting' ? stages : [])].join(',')
+// An address that names nothing known gives undefined: the list opens as it does without one.
+export function readPlace(code: string | undefined, steps: Steps): ListPlace | undefined {
+  const [first = '', ...rest] = (code ?? '').split(',')
+  if (first === AUTO || steps.some((s) => s.id === first)) return { chip: 'open', stages: [first] }
+  const chip = (Object.keys(CHIP) as Chip[]).find((c) => (CODE[c] ?? c) === first)
+  return chip && { chip, stages: chip === 'waiting' ? rest : [] }
+}
+// An ending no case had is left out, and so is what waits when nothing does.
+export const chipsOf = (tally: RecordTally, chosen: Chip): { id: Chip; label: string; count: number }[] =>
+  (Object.keys(CHIP) as Chip[]).filter((id) => tally[id] || id === chosen || ['open', 'approved', 'all'].includes(id)).map((id) => ({ id, label: CHIP[id], count: tally[id] }))
 
 // An administrator's word inside a sentence: "Lô hàng" reads "lô hàng", "KPI" stays.
 export const inline = (word: string): string => /^\p{Lu}\p{Ll}/u.test(word) || /^\p{Lu}(\s|$)/u.test(word) ? word.charAt(0).toLocaleLowerCase('vi') + word.slice(1) : word
@@ -27,7 +46,7 @@ export function boardColumns(steps: Steps, page: RecordPage, { stages, searching
     const rows = page.rows.filter((r) => placeOf(r) === id)
     return { id, name, rows, total: searching ? rows.length : Math.max(page.counts[id] ?? 0, rows.length) }
   }
-  return [...[...names].map(([id, name]) => column(id, name)), ...(only ? [] : ENDED.map((id) => column(id, OUTCOME[id])).filter((c) => c.total))]
+  return [...[...names].map(([id, name]) => column(id, name)), ...ENDED.filter((id) => !only || only.has(id)).map((id) => column(id, OUTCOME[id])).filter((c) => c.total)]
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/

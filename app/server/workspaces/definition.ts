@@ -15,6 +15,7 @@ const REVIEW_FIELDS = new Set(['decision', 'comment', 'exceptionNote'])
 
 export type Definition = {
   flow: AppFlow
+  graph: FlowGraph
   workspace: Workspace | undefined
   managers: string[]
   policy: TaskFields | undefined
@@ -79,6 +80,7 @@ export function readDefinition(doc: Document): Definition {
   })
   const written = new Set(steps.map((s) => s.id + '_by'))
   return {
+    graph,
     flow: { key: process.getAttribute('id') ?? '', name: process.getAttribute('name') ?? '',
       start: { name: graph.start === null ? '' : graph.nodes.get(graph.start)!.name, fields: fieldsOf(graph.start) }, steps },
     workspace: workspaceOf(objects), managers: processMeta(objects).managers, policy, personal: new Set(Object.keys(personal)), choices, groups,

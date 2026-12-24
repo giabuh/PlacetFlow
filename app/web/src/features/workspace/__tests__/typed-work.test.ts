@@ -142,7 +142,7 @@ test('figures limited to steps or to a part of the cases count what waits in the
     const { m, calls } = await open('#/ung-dung/nhap-kho', { '/workspaces/nhap-kho': () => home, '/workspaces/nhap-kho/records': () => ({ rows, total: 2, counts: { [step]: 5 }, truncated: false }) })
     const text = m.text
     m.unmount()
-    return { waiting: Number(/Cần bạn xử lý(\d+)/.exec(text)?.[1]), asked: calls.filter((c) => c.includes('scope=waiting')) }
+    return { waiting: Number(/Chờ bạn(\d+)/.exec(text)?.[1]), asked: calls.filter((c) => c.includes('scope=waiting')) }
   }
   assert.deepEqual(await figure({}), { waiting: 7, asked: [] })
   const steps = await figure({ stages: [step] })

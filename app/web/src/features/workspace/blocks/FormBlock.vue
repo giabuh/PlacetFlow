@@ -18,6 +18,6 @@ const page = usePage()
       <UiField v-for="f in block.fields" :id="`mau-${block.id}-${f.id}`" :key="f.id" :label="f.name" :required="f.required"><input :id="`mau-${block.id}-${f.id}`" disabled :class="input"></UiField>
     </div>
     <p v-if="!block.fields?.length" class="text-body text-steel">Bước này không có mục cần điền.</p>
-    <UiButton variant="primary" class="mt-4" disabled>{{ page.page.kind === 'create' ? page.app.create : 'Hoàn thành' }}</UiButton>
+    <UiButton variant="primary" class="mt-4" disabled>{{ page.page.kind === 'create' ? 'Gửi' : 'Hoàn thành' }}</UiButton>
   </BlockCard>
 </template>

@@ -303,6 +303,7 @@
                 "all",
                 "mine",
                 "waiting",
+                "open",
                 "done"
               ]
             },
@@ -537,6 +538,7 @@
                 "all",
                 "mine",
                 "waiting",
+                "open",
                 "done"
               ]
             },

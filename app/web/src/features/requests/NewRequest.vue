@@ -43,7 +43,7 @@ type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
 // `loaded`: the process list has arrived, so a key missing from it means the user may not start that process.
 // record: the register row a new case belongs to, when it has one. send and subject: inside an application, its own words for
 // sending a new case and for what a case is.
-const props = defineProps({ send: String, subject: String, record: Object as PropType<WorkspaceView['record']>, origin: String, fromWorkflow: Boolean, processKey: { type: String, required: true }, processes: { type: Array as PropType<ProcessOption[]>, required: true }, loaded: Boolean, failed: { type: String, default: '' }, busy: String, callApi: { type: Function as PropType<CallApi>, default: api } })
+const props = defineProps({ subject: String, record: Object as PropType<WorkspaceView['record']>, origin: String, fromWorkflow: Boolean, processKey: { type: String, required: true }, processes: { type: Array as PropType<ProcessOption[]>, required: true }, loaded: Boolean, failed: { type: String, default: '' }, busy: String, callApi: { type: Function as PropType<CallApi>, default: api } })
 const emit = defineEmits<{ values: [values: Record<string, string>] }>()
 // A missing field's link: the app routes on the hash, so a plain #f-<id> would read as an unknown page and leave the form.
 function toField(id: string) {
@@ -262,7 +262,7 @@ async function sendAsNew() {
   earlier.value = null
   return submit()
 }
-// The send became a case: its form is done, and the person goes on to its page, or to the list of the application.
+// The send became a case: its form is done, and the person goes on to its page.
 async function accepted(sent: ProcessOption, requestId: string, title: string, id?: string) {
   const { subject, fromWorkflow, origin } = props
   const open = () => here.value && selected.value?.key === sent.key
@@ -273,9 +273,10 @@ async function accepted(sent: ProcessOption, requestId: string, title: string, i
     agreed = false
     aiSaid.value = ''
     loadLessons(sent.id, sent.key)
-    if (id && !subject) {
+    if (id) {
       justSent.value = id
-      navigate('track', { id }, fromWorkflow ? { mot: sent.key, tu: origin } : {})
+      if (!subject && apps.value.get(sent.key)?.open) navigate('appCase', { key: sent.key, id })
+      else navigate('track', { id }, fromWorkflow ? { mot: sent.key, tu: origin } : {})
       return refresh()
     }
   }
@@ -345,7 +346,7 @@ function leave() {
 </script>
 
 <template>
-  <section :aria-label="send || `Tạo ${t('deNghi')}`" class="max-w-chat-wide">
+  <section :aria-label="`Tạo ${noun}`" class="max-w-chat-wide">
     <ListProblem v-if="!selected && !loaded && failed" what="biểu mẫu" :failed="failed" :busy="busy" />
     <UiPanel v-else-if="!selected && loaded">
       <UiEmpty icon="file-text" :title="`Bạn không gửi được ${t('deNghi')} này`" :text="`${T('quyTrinh')} đã ngừng nhận, hoặc không dành cho nhóm của bạn.`">
@@ -422,13 +423,13 @@ function leave() {
         </UiAlert>
       </div>
 
-      <UiActionBar :label="send || `Gửi ${t('deNghi')}`">
+      <UiActionBar :label="`Gửi ${noun}`">
         <template #info>
           <span v-if="fields?.left" class="font-semibold text-red-deep" role="status">Còn {{ fields.left }} mục cần điền hoặc sửa.</span>
           <span v-else-if="typing">Phần đang điền được giữ trong thẻ này.</span>
         </template>
         <UiButton @click="leave">Quay lại</UiButton>
-        <UiButton type="submit" :form="formId" variant="primary" :disabled="!!busy" wrap>{{ send || `Gửi ${t('deNghi')}` }}</UiButton>
+        <UiButton type="submit" :form="formId" variant="primary" :disabled="!!busy" wrap>{{ subject ? 'Gửi' : `Gửi ${t('deNghi')}` }}</UiButton>
       </UiActionBar>
     </form>
   </section>

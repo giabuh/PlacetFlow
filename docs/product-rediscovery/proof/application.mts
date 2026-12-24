@@ -30,33 +30,42 @@ const capture = async (name: string) => {
 }
 const noOverflow = async (where: string) => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'overflow: ' + where)
 const has = async (words: string | RegExp) => { await text(words).waitFor() }
+// A state of the list, with how many cases it holds.
+const chip = (name: string) => page.getByRole('button', { name: new RegExp('^' + name + '\\s*\\d') })
+const how = async (name: string) => Number(/\d+/.exec(await chip(name).innerText())![0])
+const listed = page.locator('[data-block="records"] [data-case]')
+// Every case, the newest first, whatever screen is open.
+const everyCase = () => page.evaluate(() => { location.hash = '#/ung-dung/nhap-kho?buoc=tat-ca' })
+const counting = () => listed.filter({ hasText: 'Kiểm đếm' }).first()
+const back = () => page.locator('main header a').first()
 try {
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
 
     // Home, the case, and back to the row it was opened from.
     await open('nv&mo=page', 'ung-dung/nhap-kho')
-    await has('Cần bạn xử lý')
-    await page.locator('[data-block="records"] [data-case]').first().waitFor()
+    await listed.first().waitFor()
+    assert.equal(await chip('Chờ bạn').getAttribute('aria-pressed'), 'true', 'it opens on what waits')
+    assert.equal(await listed.count(), await how('Chờ bạn'))
     await noOverflow('home')
     await capture('01-trang-chinh-' + width)
     const row = page.locator('[data-block="records"] [data-case]').first()
     const id = await row.getAttribute('data-case')
     await row.focus()
     await page.keyboard.press('Enter')
-    await has('Quá trình xử lý')
+    await has(/^Lịch sử xử lý/)
     assert.ok(page.url().includes('/ho-so/' + id))
     await noOverflow('case')
     await capture('02-ho-so-' + width)
     await page.reload()
-    await has('Quá trình xử lý')
+    await has(/^Lịch sử xử lý/)
     await page.goBack()
     await page.locator('[data-block="records"]').waitFor()
     await page.goForward()
-    await button('Về danh sách').click()
+    await back().click()
     await page.locator('[data-block="records"]').waitFor()
 
-    // Create: the first press shows what is missing, the second sends, and the new case is in the list.
+    // Create: the first press shows what is missing, the second sends, and the new case opens; from there it is found in the list.
     await button('Tạo phiếu nhập').first().click()
     await page.locator('#f-title').waitFor()
     await noOverflow('create')
@@ -67,22 +76,30 @@ try {
     await page.locator('#f-sku').fill('V-01')
     await page.locator('#f-quantity').fill('40')
     await submit().click()
-    await page.locator('[data-block="records"]').getByText('Lô vải thử nghiệm').waitFor()
+    await page.getByRole('heading', { level: 1, name: 'Lô vải thử nghiệm' }).waitFor()
+    assert.match(page.url(), /nhap-kho\/ho-so\/[^?]+$/)
+    await has(/^Đã gửi\./)
+    await capture('03b-da-gui-' + width)
+    await back().click()
     assert.match(page.url(), /ung-dung\/nhap-kho$/)
 
     // Work on it from the list of what waits, and finish.
-    const waiting = page.locator('[data-block="tasks"] li').filter({ hasText: 'Lô vải thử nghiệm' })
-    const count = () => page.locator('[data-block="stats"] dd').first().innerText()
-    const before = Number(await count())
+    const waiting = page.locator('[data-block="records"] li').filter({ hasText: 'Lô vải thử nghiệm' })
+    await waiting.waitFor()
+    const before = await how('Chờ bạn')
     await waiting.getByRole('button').click()
     await page.locator('#f-counted').waitFor()
     await noOverflow('step')
     await capture('04-xu-ly-' + width)
     await page.locator('#f-counted').fill('39')
     await button('Hoàn thành').dblclick()
-    await page.locator('[data-block="records"]').getByText('Lô vải thử nghiệm').waitFor()
-    assert.equal(await waiting.count(), 0)
-    assert.equal(Number(await count()), before - 1)
+    await waiting.waitFor({ state: 'detached' })
+    await listed.first().waitFor()
+    assert.equal(await how('Chờ bạn'), before - 1)
+    // What it says it did, and the case that waits longest next.
+    await page.getByRole('link', { name: 'Mở việc tiếp theo' }).waitFor()
+    await chip('Tất cả').click()
+    await waiting.waitFor()
 
     // A page the administrator added: charts, sums, tabs with a table, a calendar and cards.
     await page.getByRole('link', { name: 'Báo cáo' }).click()
@@ -100,22 +117,25 @@ try {
 
     // A figure on another screen opens the cases of one step, or every open one, and closing a case comes back to them.
     await open('nv&mo=page', 'ung-dung/nhap-kho?buoc=stage1')
-    await page.getByRole('heading', { name: 'Kiểm đếm' }).waitFor()
-    await page.locator('[data-case]').first().click()
-    await has('Quá trình xử lý')
-    await button('Về danh sách').click()
+    await listed.first().waitFor()
+    assert.equal(await chip('Đang xử lý').getAttribute('aria-pressed'), 'true')
+    await has('Kiểm đếm')
+    await listed.first().click()
+    await has(/^Lịch sử xử lý/)
+    await back().click()
     assert.match(page.url(), /nhap-kho\?buoc=stage1$/)
     await noOverflow('one step')
     await capture('36-mot-buoc-' + width)
     await open('nv&mo=panel', 'ung-dung/nhap-kho?buoc=dang-mo')
-    await page.getByRole('heading', { name: 'Đang xử lý' }).waitFor()
-    await page.locator('[data-case]').first().click()
-    await has('Quá trình xử lý')
+    await listed.first().click()
+    await has(/^Lịch sử xử lý/)
     assert.match(page.url(), /buoc=dang-mo/)
-    await button('Về danh sách').click()
+    if (width === 1440) await page.keyboard.press('Escape')
+    else await back().click()
+    await page.waitForURL(/nhap-kho\?buoc=dang-mo$/)
     await capture('37-dang-mo-' + width)
-    await button('Xem tất cả lô hàng').click()
-    await has('Cần bạn xử lý')
+    await chip('Tất cả').click()
+    assert.equal(await chip('Tất cả').getAttribute('aria-pressed'), 'true')
 
     // Sent with a code the register has under another name: it keeps its own, and says so.
     await open('nv', 'ung-dung/thiet-bi/create')
@@ -142,8 +162,8 @@ try {
     await has('chưa rõ lần đó có được nhận không')
     assert.equal(await page.locator('#f-title').inputValue(), 'Gửi hai lần')
     await submit().click()
-    await page.waitForURL(/#\/de-nghi\/./)
-    await page.evaluate(() => { location.hash = '#/ung-dung/nhap-kho' })
+    await page.waitForURL(/nhap-kho\/ho-so\/./)
+    await everyCase()
     await page.locator('[data-block="records"]').getByRole('searchbox').fill('Gửi hai lần')
     await page.waitForFunction(() => document.querySelectorAll('[data-block="records"] [data-case]').length === 1)
 
@@ -166,6 +186,8 @@ try {
     assert.equal(await page.locator('#f-title').inputValue(), 'Bản đã sửa')
     await submit().click()
     await button('Gửi thành lô hàng mới').click()
+    await page.getByRole('heading', { level: 1, name: 'Bản đã sửa' }).waitFor()
+    await everyCase()
     for (const title of ['Bản đầu', 'Bản đã sửa']) await page.locator('[data-block="records"]').getByText(title, { exact: true }).waitFor()
 
     // Corrected while nobody knows yet what became of the first try: asking sends nothing, and sending as a new one asks first.
@@ -188,8 +210,8 @@ try {
       if (arrives) {
         await button('Mở ' + noun + ' đã gửi').waitFor()
         assert.equal(await page.locator('#f-title').inputValue(), 'Phiếu 90', 'nothing was sent')
-      } else await page.waitForURL(noun === 'lô hàng' ? /nhap-kho$/ : /#\/de-nghi\/./)
-      await page.evaluate(() => { location.hash = '#/ung-dung/nhap-kho' })
+      } else await page.waitForURL(/nhap-kho\/ho-so\/./)
+      await everyCase()
       const records = page.locator('[data-block="records"]')
       await records.getByText(arrives ? 'Phiếu 10' : 'Phiếu 90', { exact: true }).waitFor()
       assert.equal(await records.getByText(arrives ? 'Phiếu 90' : 'Phiếu 10', { exact: true }).count(), 0)
@@ -220,7 +242,7 @@ try {
     await page.goBack()
     await submit().click()
     await button('Gửi thành lô hàng mới').click()
-    await page.locator('[data-block="records"]').getByText('Phiếu cũ', { exact: true }).waitFor()
+    await page.getByRole('heading', { level: 1, name: 'Phiếu cũ' }).waitFor()
 
     // The connection breaks while a form is sent: said in Vietnamese beside the button that was pressed, and once it is known that
     // the case arrived the form is done. On the way there instead: asking says so, and the same form goes.
@@ -246,8 +268,8 @@ try {
         await inView('Lần gửi trước không được nhận.')
         await submit().click()
       }
-      await page.waitForURL(inApp ? /nhap-kho$/ : /#\/de-nghi\/./)
-      if (!inApp) await page.evaluate(() => { location.hash = '#/ung-dung/nhap-kho' })
+      await page.waitForURL(/nhap-kho\/ho-so\/./)
+      await everyCase()
       await page.locator('[data-block="records"]').getByText('Phiếu mất mạng', { exact: true }).waitFor()
       assert.equal(await page.locator('[data-block="records"]').getByText('Phiếu mất mạng', { exact: true }).count(), 1)
     }
@@ -262,7 +284,7 @@ try {
     // The same for a step: nobody presses again before asking.
     for (const lost of ['1', 'truoc']) {
       await open('nv&mo=page&matMang=' + lost, 'ung-dung/nhap-kho')
-      await page.locator('[data-block="tasks"] [data-case]').first().click()
+      await counting().click()
       await page.locator('#f-counted').fill('7')
       await button('Hoàn thành').click()
       await inView('Chưa rõ lần gửi vừa rồi đã được nhận chưa')
@@ -284,13 +306,13 @@ try {
     // so the first one is left scrolled to its end.
     for (const how of ['page', 'panel', 'dialog']) {
       await open('nv&moiBuoc&matMang=1&mo=' + how, 'ung-dung/nhap-kho')
-      await page.locator('[data-block="tasks"] [data-case]').first().click()
+      await counting().click()
       await page.locator('#f-counted').fill('7')
       await button('Hoàn thành').click()
       await page.evaluate(() => scrollTo(0, document.body.scrollHeight))
       await button('Kiểm tra lại').click()
       await clear(/Bước “Kiểm đếm” đã hoàn thành: lần gửi trước của bạn đã được nhận\. Bước đang mở bây giờ là “/, true)
-      if (how === 'page') await clear('the head of the case', false, page.locator('#case-heading'))
+      if (how === 'page') await clear('the head of the case', false, page.locator('main h1'))
       assert.equal(await button('Bỏ nội dung này').count(), 0)
       await noOverflow('closed step')
       await capture('44-buoc-da-dong-' + how + '-' + width)
@@ -298,13 +320,13 @@ try {
     // Completed as usual, the list opens at its top; and a step opened from far down a list starts at its top too.
     await open('nv&mo=page&moiBuoc', 'ung-dung/nhap-kho')
     await page.locator('[data-block="records"] [data-case]').last().click()
-    await clear('the head of the case', false, page.locator('#case-heading'))
+    await clear('the head of the case', false, page.locator('main h1'))
     await open('nv&mo=page&moiBuoc', 'ung-dung/nhap-kho')
-    await page.locator('[data-block="tasks"] [data-case]').first().click()
+    await counting().click()
     await page.locator('#f-counted').fill('7')
     await page.evaluate(() => scrollTo(0, document.body.scrollHeight))
     await button('Hoàn thành').click()
-    await clear('Cần bạn xử lý')
+    await clear(/đã hoàn thành|Đã hoàn thành/)
     // From the inbox: the way back leads to the list, which says it.
     await open('nv&moiBuoc&matMang=1', 'viec/wt-nhap-kho-1-0')
     await page.locator('#f-counted').fill('7')
@@ -326,21 +348,21 @@ try {
     // A dialog keeps the focus inside and gives it back; a panel stands beside the list on a wide screen.
     const card = page.locator('[data-block="records"] [data-case]').first()
     await card.click()
-    await page.getByRole('dialog').getByText('Quá trình xử lý').waitFor()
+    await page.getByRole('dialog').getByText(/^Lịch sử xử lý/).waitFor()
     assert.equal(await page.locator('#app').evaluate((a: HTMLElement) => a.inert), true)
     await capture('09-hop-thoai-' + width)
     await page.keyboard.press('Escape')
     await page.getByRole('dialog').waitFor({ state: 'detached' })
     assert.ok(await page.evaluate(() => document.activeElement?.hasAttribute('data-case')))
-    await page.locator('[data-block="tasks"] button').first().click()
+    await listed.filter({ hasText: 'Xử lý' }).first().click()
     await page.getByRole('dialog').locator('#f-profileNote').fill('Phù hợp')
     await capture('10-hop-thoai-xu-ly-' + width)
     await page.getByRole('dialog').getByRole('button', { name: 'Hoàn thành' }).click()
     await page.getByRole('dialog').waitFor({ state: 'detached' })
     await open('nv&mo=panel', 'ung-dung/ban-hang')
-    await page.locator('[data-block="tasks"] [data-case]').first().click()
+    await listed.first().click()
     await page.locator('#f-needs').waitFor()
-    assert.equal(await page.locator('[data-block="tasks"]').isVisible(), width === 1440)
+    assert.equal(await page.locator('[data-block="records"]').isVisible(), width === 1440)
     await noOverflow('panel')
     await capture('11-ngan-canh-' + width)
     await page.reload()
@@ -364,13 +386,13 @@ try {
 
     // Approval: the decisions of the platform stay under the page's own fields.
     await open('nv&mo=page', 'ung-dung/nghi-phep')
-    await page.locator('[data-block="tasks"] [data-case]').first().click()
+    await listed.first().click()
     await page.locator('#quyet-dinh-duyet').waitFor()
     await capture('12-duyet-' + width)
 
     // Someone else was faster.
     await open('nv&mo=page&muon', 'ung-dung/nhap-kho')
-    await page.locator('[data-block="tasks"] [data-case]').first().click()
+    await listed.first().click()
     await page.locator('#f-counted').fill('1')
     await button('Hoàn thành').click()
     await clear(/nên nội dung bạn điền không được nhận/, true)
@@ -395,9 +417,9 @@ try {
     await open('nv&fail=/workspaces/nhap-kho', 'ung-dung/nhap-kho')
     await has('Chưa tải được ứng dụng')
     await open('nv&fail=/workspaces', 'ung-dung/nhap-kho')
-    await has('Cần bạn xử lý')
+    await chip('Chờ bạn').waitFor()
     await open('nv&many=1&xem=board', 'ung-dung/nhap-kho')
-    await has('Danh sách này chỉ gồm những')
+    await has('chỉ gồm những')
     await capture('17-rat-nhieu-' + width)
 
     // The page around a form follows what is typed, and an unfinished form is there again after a look elsewhere.
@@ -408,7 +430,7 @@ try {
     await has('hai người cùng kiểm đếm')
     await noOverflow('create with a condition')
     await capture('23-tao-moi-dieu-kien-' + width)
-    await page.locator('main').getByRole('link', { name: 'Trang đầu' }).click()
+    await back().click()
     await page.locator('[data-block="records"] [data-case]').first().waitFor()
     await page.goBack()
     assert.equal(await page.locator('#f-quantity').inputValue(), '150')
@@ -418,7 +440,7 @@ try {
 
     // Another workflow starts from the open case: filled, editable, said where from, nothing in the address, and a way back.
     await open('nv&mo=page', 'ung-dung/nhap-kho/ho-so/nhap-kho-4')
-    await has('Quá trình xử lý')
+    await has(/^Lịch sử xử lý/)
     assert.equal(await button('Gửi kế toán').count(), 0, 'a workflow this person may not start')
     await button('Tạo đơn bán cho lô này').click()
     await has('Đã điền sẵn: Khách hàng, Sản phẩm')
@@ -460,6 +482,8 @@ try {
     await has('chưa rõ lần đó có được nhận không')
     assert.equal(await page.locator('#f-title').inputValue(), 'Lô gửi hai lần')
     await submit().click()
+    await page.waitForURL(/nhap-kho\/ho-so\/./)
+    await everyCase()
     await page.locator('[data-block="records"] [data-case]').first().waitFor()
     assert.equal(await page.locator('[data-block="records"] [data-case]', { hasText: 'Lô gửi hai lần' }).count(), 1)
 
@@ -483,7 +507,7 @@ try {
   await open('nv', 'viec')
   const nav = page.getByRole('navigation', { name: 'Chức năng' })
   await nav.getByRole('link', { name: /Nhập kho/ }).click()
-  await has('Cần bạn xử lý')
+  await chip('Chờ bạn').waitFor()
   assert.match(page.url(), /ung-dung\/nhap-kho/)
   assert.equal(await nav.locator('[aria-current="page"]').innerText().then((s: string) => s.includes('Nhập kho')), true)
   await nav.getByRole('link', { name: 'Tạo đề nghị' }).click()

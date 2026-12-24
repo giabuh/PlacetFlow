@@ -31,8 +31,11 @@ test('UiStepCards labels each state clearly, and shows nobody by their login', a
 
 test('UiStepCards says when the open step waits for the reader', async () => {
   const steps = [{ id: 'sua', name: 'Sửa phiếu', state: 'current' }, { id: 'issue', name: 'Cấp giấy', state: 'next', issue: true }]
-  assert.match(await renderSfc('ui/UiStepCards.vue', { steps, mine: true }), /Đang chờ bạn bổ sung/)
+  const corrects = [{ id: 'sua', name: 'Bổ sung', state: 'current', supplement: true }]
+  assert.match(await renderSfc('ui/UiStepCards.vue', { steps, mine: true }), /Đang chờ bạn</)
   assert.doesNotMatch(await renderSfc('ui/UiStepCards.vue', { steps }), /Đang chờ bạn/)
+  assert.match(await renderSfc('ui/UiStepCards.vue', { steps: corrects, mine: true }), /Đang chờ bạn bổ sung/)
+  assert.match(await renderSfc('ui/UiStepCards.vue', { steps: corrects }), /Đang chờ bổ sung/)
 })
 
 test('UiStepCards renders a red cross on a rejected step', async () => {

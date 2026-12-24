@@ -175,6 +175,51 @@ test('the history of a case tells every finished step once, in order', async (t)
   assert.equal((await get('an', at + '/records/c3')).status, 502, 'an outage is not an empty history')
 })
 
+test('steps: done, where it stands and what is ahead; who did them and what was decided under the rules of the history', async (t) => {
+  const { get, state } = await engine(t)
+  const steps = async (person: Person, id: string) => (await get<RecordDetail>(person, at + '/records/' + id)).body.steps.map((s) => [s.name, s.state, s.byName ?? '', s.decision ?? ''].filter(Boolean).join(' · '))
+  const c3 = state.cases[2]
+  c3.vars.check_by = 'kho.cu'
+  c3.done = [{ step: 'check', name: 'Kiểm kho', at: '2026-12-02T01:10:00Z', by: 'kho.cu' }, { step: 'approve', name: 'Duyệt cấp', at: '2026-12-02T02:00:01Z' }, { step: 'handover', name: 'Bàn giao', at: '2026-12-02T03:00:00Z' }]
+  const whole = ['Kiểm kho · done', 'Duyệt cấp · done · Sếp Cũ · duyet', 'Bàn giao · done']
+  for (const person of ['an', 'quan.ly'] as Person[]) assert.deepEqual(await steps(person, 'c3'), whole, person)
+  assert.deepEqual(await steps('sep.cu', 'c3'), ['Kiểm kho · done', 'Duyệt cấp · done · Bạn · duyet', 'Bàn giao · done'])
+  assert.deepEqual(await steps('kho.cu', 'c3'), ['Kiểm kho · done · Bạn', 'Duyệt cấp · done', 'Bàn giao · done'], 'their step has read rules')
+  // A step filled in by staff leaves no line in the trail and is still behind the open one.
+  state.cases[1].done = [{ step: 'check', name: 'Kiểm kho', at: '2026-12-03T02:00:00Z', by: 'kho.cu' }]
+  assert.deepEqual(await steps('sep', 'c2'), ['Kiểm kho · done', 'Duyệt cấp · current', 'Bàn giao · next'])
+  assert.deepEqual(await steps('an', 'c1'), ['Kiểm kho · current', 'Duyệt cấp · next', 'Bàn giao · next'])
+  // While the system works no step is open; one already done does not come again.
+  state.cases[1].task = undefined
+  assert.deepEqual(await steps('binh', 'c2'), ['Kiểm kho · done', 'Duyệt cấp · next', 'Bàn giao · next'])
+  assert.ok(!(await get('an', at + '/records/c3')).text.includes('ý kiến riêng'))
+})
+
+test('the groups an open step waits for are named; not once it went to one person, and not for a closed case', async (t) => {
+  const { get, state } = await engine(t)
+  const holders = async (person: Person, id: string) => (await get<RecordDetail>(person, at + '/records/' + id)).body.holders
+  assert.deepEqual([await holders('an', 'c1'), await holders('an', 'c3')], [['kho'], []])
+  state.cases[1].vars.lastLevelUp = JSON.stringify([{ task: 't-c2', step: 'Duyệt cấp', at: '2026-12-03T02:00:00Z', to: 'giam.doc', name: 'Giám đốc' }])
+  assert.deepEqual(await holders('binh', 'c2'), [])
+})
+
+test('one answer carries the list and the figures over every case the viewer may see', async (t) => {
+  const { get, state } = await engine(t)
+  const page = async (person: Person, query = '') => (await get<RecordPage>(person, at + '/records' + query)).body
+  const none = { rejected: 0, cancelled: 0, withdrawn: 0 }
+  assert.deepEqual((await page('quan.ly', '?scope=done&q=khong-co')).tally, { all: 4, waiting: 0, open: 3, approved: 1, ...none })
+  assert.deepEqual((await page('an')).tally, { all: 2, waiting: 0, open: 1, approved: 1, ...none }, 'only their own')
+  assert.deepEqual((await page('quan.ly', '?scope=open')).rows.map((r) => r.id), ['c4', 'c2', 'c1'])
+  const own = await page('kho.moi', '?scope=waiting')
+  assert.deepEqual([own.total, own.tally.waiting], [2, 2])
+  // What waits is listed by how long it has waited, not by when it was sent.
+  const order = async () => (await page('kho.moi', '?scope=waiting')).rows.map((r) => r.id)
+  state.cases[3].task = { ...state.cases[3].task!, since: '2026-12-09T00:00:00Z' }
+  assert.deepEqual(await order(), ['c4', 'c1'])
+  state.cases[3].task = { ...state.cases[3].task!, since: '2026-12-11T00:00:00Z' }
+  assert.deepEqual(await order(), ['c1', 'c4'])
+})
+
 test('whoever completed a step keeps the case when someone else does the step again', async (t) => {
   const { get, state } = await engine(t)
   const c2 = state.cases[1]

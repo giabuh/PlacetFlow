@@ -13,13 +13,13 @@ export const DEFAULT_TERMS = Object.freeze({
 export type TermKey = keyof typeof DEFAULT_TERMS
 export type Terms = Record<TermKey, string>
 // ai: whether a model can help now with drafts and suggestions (GET /api/config). The assistant is offered either way: it answers from the data.
-export type OrgConfig = { orgName: string; terms: Terms; printNationalHeader: boolean; ai: boolean }
-export type PartialOrgConfig = { orgName?: string; terms?: Partial<Terms>; printNationalHeader?: boolean; ai?: boolean } | null | undefined
+export type OrgConfig = { orgName: string; phone: string; terms: Terms; printNationalHeader: boolean; ai: boolean }
+export type PartialOrgConfig = { orgName?: string; phone?: string; terms?: Partial<Terms>; printNationalHeader?: boolean; ai?: boolean } | null | undefined
 
-export const config = shallowRef<OrgConfig>({ orgName: '', terms: { ...DEFAULT_TERMS }, printNationalHeader: true, ai: true })
+export const config = shallowRef<OrgConfig>({ orgName: '', phone: '', terms: { ...DEFAULT_TERMS }, printNationalHeader: true, ai: true })
 
 export function applyConfig(answer: PartialOrgConfig): void {
-  config.value = { orgName: answer?.orgName ?? '', terms: { ...DEFAULT_TERMS, ...answer?.terms }, printNationalHeader: answer?.printNationalHeader !== false, ai: answer?.ai ?? config.value.ai }
+  config.value = { orgName: answer?.orgName ?? '', phone: answer?.phone ?? '', terms: { ...DEFAULT_TERMS, ...answer?.terms }, printNationalHeader: answer?.printNationalHeader !== false, ai: answer?.ai ?? config.value.ai }
 }
 
 const firstRest = ([first = '', ...rest]: string): [string, string] => [first, rest.join('')]

@@ -236,6 +236,7 @@ export type TimelineEvent = {
 export type RequestTimelineResponse = {
   processInstanceId: string
   process: string | null
+  processKey: string | null
   title: unknown
   status: string
   done: boolean

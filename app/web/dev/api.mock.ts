@@ -13,7 +13,7 @@ import { defaultPage } from '../../server/studio/enrollment/manifest.ts'
 import { isDestination } from '../../server/studio/presentation.ts'
 import { studioMock, receptionMock } from './studio.mock.ts'
 import { registerMock } from './registers.mock.ts'
-import { ACCOUNTS, needReason, withdrawnTooLate, workspacesMock } from './workspaces.mock.ts'
+import { ACCOUNTS, GROUPS, needReason, withdrawnTooLate, workspacesMock } from './workspaces.mock.ts'
 import { figuresMock } from './figures.mock.ts'
 import { noteAction } from '../src/core/account-action.ts'
 import { apiError, noAnswer } from '../src/core/api-error.ts'
@@ -172,7 +172,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     const rows = list([...F.startable(who), ...workspaces.processes(), ...(dv ? [F.dichVuRow] : [])])
     return state.staleForm ? rows.map((p) => ({ ...p, id: `${p.id}-moi`, fields: p.fields.slice(0, -1) })) : rows
   }
-  if (get && route === '/roles') return state.roleAdmin.rows.map(({ ma, ten, phong_ban }) => ({ ma, ten, phong_ban }))
+  if (get && route === '/roles') return [...state.roleAdmin.rows.map(({ ma, ten, phong_ban }) => ({ ma, ten, phong_ban })), ...(['nv', 'ql'].includes(who) ? GROUPS : [])]
   if (get && route === '/apps') return { apps: list(F.apps(who).apps) }
   if (get && route === '/config') return state.config
   if (method === 'PUT' && route === '/admin/config') {
@@ -217,7 +217,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     const timeline = F.timeline(id)
     if (current?.guidance.label === 'Đã rút lại') {
       const { sent, resend } = sentNow.get(id)!
-      return { processInstanceId: id, process: current.process, title: current.title, status: current.status, done: true, running: false, taskId: null, documentId: null, paper: null, waitingSince: null, overdue: false, progress: null,
+      return { processInstanceId: id, process: current.process, processKey: current.process_key, title: current.title, status: current.status, done: true, running: false, taskId: null, documentId: null, paper: null, waitingSince: null, overdue: false, progress: null,
         steps: [], events: [{ at: current.created_at, text: 'Gửi đề nghị' }, receipt], seals: [], sent, resend, guidance: current.guidance, canWithdraw: false }
     }
     if (current && receipt && current.owner === user.preferred_username) {
@@ -225,12 +225,12 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
       if (params.has('tiep') && looked.has(id)) {
         const step = F.processes.find((p) => p.key === current.process_key)!.steps[0]!
         Object.assign(current, { status: step.name, running: false, guidance: requestGuidance({}, { initiator: current.owner }, { name: step.name }) })
-        return { processInstanceId: id, process: current.process, title: current.title, status: step.name, done: false, running: false, taskId: null, documentId: null, waitingSince: receipt.at, overdue: false, progress: null,
+        return { processInstanceId: id, process: current.process, processKey: current.process_key, title: current.title, status: step.name, done: false, running: false, taskId: null, documentId: null, waitingSince: receipt.at, overdue: false, progress: null,
           steps: F.processes.find((p) => p.key === current.process_key)!.steps.map((s, i) => i ? s : { ...s, state: 'current' as const }), events: [receipt], seals: [], sent: sentNow.get(id)?.sent ?? [], guidance: current.guidance, resend: null, canWithdraw: true }
       }
       looked.add(id)
       return {
-        processInstanceId: id, process: current.process, title: current.title, status: current.status, done: false,
+        processInstanceId: id, process: current.process, processKey: current.process_key, title: current.title, status: current.status, done: false,
         running: true, taskId: null, documentId: null, paper: null, waitingSince: null, overdue: false, progress: null,
         steps: timeline?.steps.filter(step => step.state === 'done') ?? F.processes.find((p) => p.key === current.process_key)?.steps ?? [],
         events: [...(timeline?.events ?? []), receipt], seals: timeline?.seals ?? [], sent: timeline?.sent ?? sentNow.get(id)?.sent ?? [], guidance: current.guidance, resend: null, canWithdraw: !timeline,

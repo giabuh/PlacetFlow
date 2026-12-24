@@ -206,9 +206,9 @@ const onHash = () => {
   here = location.hash
   // An application keeps the reader's place among its own pages (AppWorkspace.vue).
   const moved = !samePage(next, before) && !(APP_ROUTES.includes(next.name) && APP_ROUTES.includes(before.name) && next.params.key === before.params.key)
+  if (!samePage(next, before)) passDone()
   if (moved) {
     places.leave(from)
-    passDone()
     tasks.showNews()
   }
   route.value = next
@@ -354,11 +354,12 @@ watch(() => route.value.name, (name) => { if (MOVED[name]) location.replace(MOVE
 // The words of an open application come from the application itself.
 const inApp = computed(() => APP_ROUTES.includes(route.value.name))
 const appTitle = ref({ app: '', page: '' })
+const nextCase = ref<string>() // after a finished step
 const appName = computed(() => inApp.value ? apps.value.find((a) => a.key === route.value.params.key)?.name || appTitle.value.app : '')
 watch(() => route.value.params.key, () => { appTitle.value = { app: '', page: '' } })
 const page = computed(() => pages()[pageOf(route.value)])
 // A request is headed by its own name: from the list at once, then as its page read it.
-const tracked = ref<{ id: string; title: string; about: string } | null>(null)
+const tracked = ref<{ id: string; title: string; about: string; processKey?: string | null } | null>(null)
 const request = computed(() => {
   const { name, params: { id } } = route.value
   if (name !== 'track') return undefined
@@ -366,6 +367,15 @@ const request = computed(() => {
   const row = requests.value.find((r) => r.process_instance_id === id)
   return { title: row?.title || row?.process || page.value.title, about: '' }
 })
+// A request of an application has its page there, for its sender as for everybody else; replace() keeps Back working.
+watch([route, applications, requests, tracked], () => {
+  const { name, params: { id }, query: { tu, mot } } = route.value
+  if (name !== 'track') return
+  const key = requests.value.find((r) => r.process_instance_id === id)?.process_key ?? (tracked.value?.id === id ? tracked.value!.processKey : undefined)
+  if (!key || !applications.value.get(key)?.open) return
+  location.replace(routeOf('appCase', { key, id }, { ve: mot ? 'tasks' : tu ?? 'mine' }))
+  onHash()
+}, { immediate: true })
 const simplePages = new Set<RouteName>(['tasks', 'start', 'mine', 'track', 'docs', 'registers', 'hangCho', 'operations', 'account'])
 const pageDesc = computed(() => route.value.name === 'task' ? taskDesc.value : request.value ? request.value.about : simplePages.has(route.value.name) || route.value.name === 'hopDenChiTiet' ? '' : page.value.desc)
 const started = computed(() => (route.value.name === 'start' ? processes.value.find((p) => p.key === route.value.params.key) : undefined))
@@ -388,13 +398,15 @@ const groups = computed(() => navGroups(navCtx.value))
 const links = computed(() => accountLinks(portal.value))
 // The way back of a page below the first level: where it was opened from, by its name.
 const back = computed(() => {
-  const { name, params: { key }, query: { tu, mot } } = route.value
+  const { name, params: { key }, query: { tu, mot, ve } } = route.value
   const to = (id: 'home' | 'mine' | 'tasks' | 'catalog' | 'hopDen' | 'operations', query: RouteQuery = {}) => ({ label: pages()[id].title, href: routeOf(id, {}, query) })
   if (name === 'task') return tu === 'home' ? to('home') : tu === 'operations' ? to('operations', { 'quy-trinh': route.value.query['quy-trinh'] ?? '' }) : to('tasks', inboxQuery.value)
   if ((name === 'start' && mot === key) || (name === 'track' && mot)) return { label: T('hopViec'), href: routeOf('tasks', {}, { 'quy-trinh': mot }) }
   if (name === 'start') return to(tu === 'home' ? 'home' : 'catalog')
   if (name === 'track') return tu === 'tasks' ? to('tasks', inboxQuery.value) : tu === 'home' ? to('home') : to('mine', mineQuery.value)
   if (name === 'hopDenChiTiet') return to('hopDen')
+  // ?ve=: the page outside its application that a case was opened from.
+  if (name === 'appCase') return ve === 'home' ? to('home') : ve === 'mine' ? to('mine', mineQuery.value) : ve === 'tasks' ? to('tasks', inboxQuery.value) : undefined
   return undefined
 })
 // shortcut: chỉ tìm trên dữ liệu BFF đã trả cho chính người đang xem (các trang trên thanh bên, quy trình được gửi,
@@ -441,7 +453,7 @@ onBeforeUnmount(() => {
 <template>
   <TrinhDien v-if="route.name === 'trinhDien' && allowed" />
   <Kiosk v-else-if="route.name === 'laySo'" :key="route.params.ma" :ma="route.params.ma" />
-  <AppShell v-else ref="shell" :bleed="['canvas', 'canvasOpen'].includes(route.name)" :no-header="route.name === 'appCase'" :groups="groups" :current="current" :title="title" :heading="heading" :desc="pageDesc" :back="back"
+  <AppShell v-else ref="shell" :bleed="['canvas', 'canvasOpen'].includes(route.name)" :own-header="inApp" :groups="groups" :current="current" :title="title" :heading="heading" :desc="pageDesc" :back="back"
     :busy="busy" :user="user" :unit="unit" :can-create="canCreate(navCtx)" :links="links" :daily="dailyBar(navCtx)" :ready="apps.loaded || !!apps.failed" :assistant="hasAssistant ? assistantOpen : undefined" :unread="assistantUnread" :error="error"
     @navigate="openItem" @search="openSearch" @refresh="reloadAll" @assistant="assistantOpen = !assistantOpen" @logout="logout">
     <template v-if="['home', 'mine'].includes(route.name) && canCreate(navCtx)" #page-actions><UiButton id="create" variant="primary" icon="plus" :href="routeOf('catalog')">Tạo {{ t('deNghi') }}</UiButton></template>
@@ -455,7 +467,7 @@ onBeforeUnmount(() => {
     </template>
     <!-- Over the page, not in it: it comes while somebody reads. -->
     <div role="status" class="sticky top-below-topbar z-20 flex h-0 justify-end" :class="route.name === 'tasks' && '-mt-11 mb-11'"><UiButton v-if="newWork !== null" id="viec-moi" size="sm" icon="refresh-cw" class="shadow-overlay" @click="showNews">{{ newWork ? `${newWork} việc mới` : 'Danh sách vừa thay đổi' }}</UiButton></div>
-    <DoneNote v-if="route.name !== 'task'" :next="inApp ? undefined : hrefOf(nextTask)" />
+    <DoneNote v-if="route.name !== 'task'" :next="inApp ? nextCase : hrefOf(nextTask)" />
     <Home v-if="route.name === 'home'" :context="navCtx" :tasks="tasks" :requests="requests" :processes="processes" :apps="apps" :notice="notice" :busy="busy" />
     <PageTabs v-if="(hubTabs?.tabs.length as number) > 1" :tabs="(hubTabs as HubTabs).tabs" :current="route.name" />
     <Overview v-if="route.name === 'overview'" :leader="roles.includes('ban-giam-doc')" :apps="apps.value" :tasks="tasks" :busy="busy" :hoi-dap="hoiDap.value.xem" />
@@ -469,7 +481,7 @@ onBeforeUnmount(() => {
     <CustomerHistory v-if="route.name === 'mine'" />
     <RequestTrack :processes="processes.value" :process-key="requests.value.find((r) => r.process_instance_id === route.params.id)?.process_key" :workflow="route.query.mot" :origin="route.query.tu" v-if="route.name === 'track'" :key="route.params.id" @title="tracked = $event" :id="route.params.id" :busy="busy" :leader="roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')" />
     <HangCho v-if="route.name === 'hangCho' && allowed" :roles="roleCatalog" :busy="busy" />
-    <AppWorkspace v-if="inApp" :processes="processes.value" :apps="apps.value" :loaded="processes.loaded" :processes-failed="processes.failed" :busy="busy" :error="error" @title="appTitle = $event" />
+    <AppWorkspace v-if="inApp" :processes="processes.value" :apps="apps.value" :loaded="processes.loaded" :processes-failed="processes.failed" :busy="busy" :error="error" :groups="roleCatalog ?? []" :origin="back" @title="appTitle = $event" @next="nextCase = $event" />
     <Tasks v-if="route.name === 'tasks'" v-model:query="inboxSearch" :tasks="tasks.value" :handled="handled.value.rows" :handled-total="handled.value.total" :handled-more="handled.value.next !== null" :handled-failed="handled.failed" :loaded="tasks.loaded" :failed="tasks.failed" :busy="busy" @more-handled="moreHandled" />
     <Enrollment v-if="reception && route.name === 'tasks' && !route.query.xem" :key="route.name" @available="studioCount = $event" />
     <TaskPage v-if="route.name === 'task'" :id="taskId" v-model:task="task" :title="taskRow?.title" :next="hrefOf(nextTask)" :busy="busy" @back="toInbox" @done="onCompleted" @request="toRequest" />

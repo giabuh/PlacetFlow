@@ -36,7 +36,7 @@ const TEXT: Partial<Record<Tone, string>> = { good: 'text-green', wait: 'text-am
 const rows = computed(() => props.steps.map((step, i) => {
   const tone = step.state === 'maybe' ? 'neutral' : stepTone(step)
   const said = step.state === 'done' ? DECISION[step.decision!] ?? 'Đã xong'
-    : step.state === 'current' ? (step.supplement || props.mine ? 'Đang chờ bạn bổ sung' : step.issue ? 'Hệ thống đang làm' : 'Đang ở bước này')
+    : step.state === 'current' ? (step.supplement ? (props.mine ? 'Đang chờ bạn bổ sung' : 'Đang chờ bổ sung') : props.mine ? 'Đang chờ bạn' : step.issue ? 'Hệ thống đang làm' : 'Đang ở bước này')
       : step.state === 'maybe' ? 'Chỉ khi cần' : step.issue ? 'Hệ thống tự cấp khi được duyệt' : 'Chưa tới'
   return { key: `${step.id}-${i}`, step, tone, said, who: step.state === 'done' ? [step.byName, shortDateTime(step.at)].filter(Boolean).join(' · ') : '', ahead: step.state === 'next' || step.state === 'maybe' }
 }))

@@ -13,6 +13,7 @@ import type { WorkspaceView } from '../../../../../server/workspaces/types.ts'
 import type { ResolvedBlock } from '../../../../../server/studio/app.ts'
 import { studioKey } from '../../../../../server/studio/workspace.ts'
 import { draftOf } from '../../requests/start.ts'
+import { tallyOf } from '../../../../../server/workspaces/tally.ts'
 import { sampleData } from '../data.ts'
 import { findBlock, findPage } from '../shape.ts'
 
@@ -44,28 +45,69 @@ async function open(hash: string, over: Record<string, () => unknown> = {}, extr
   return { m, route, calls }
 }
 
-test('an application shows its numbers, the work and the cases', async () => {
-  const { m } = await open('#/ung-dung/nhap-kho')
-  for (const words of ['Cần bạn xử lý', 'Lô hàng 1', 'Tạo phiếu nhập']) assert.ok(m.text.includes(words), words)
-  m.unmount()
-})
-
-test('the home page shows five of the cases that wait and opens the whole list of them', async () => {
-  const rows = Array.from({ length: 7 }, (_, i) => ({ ...sample.record!.row, id: 'cho-' + i, title: 'Lô chờ ' + i, taskId: 'v' + i }))
-  const { m, route, calls } = await open('#/ung-dung/nhap-kho', { '/workspaces/nhap-kho/records': () => ({ rows: rows.slice(0, 5), total: 7, counts: {}, truncated: false }) })
-  assert.ok(calls.some((c) => c.includes('scope=waiting') && c.includes('limit=5')))
-  await m.press('Xem cả 7 việc')
-  await settle(m)
-  assert.deepEqual(route.value, { name: 'app', params: { key: 'nhap-kho' }, query: { buoc: 'cho-toi' } })
+test('an application opens on what waits for the person, with the figures of its cases as filters', async () => {
+  const { m, route, calls } = await open('#/ung-dung/nhap-kho')
+  for (const words of ['Chờ bạn', 'Đang xử lý', 'Tất cả', 'Lô hàng 1', 'Tạo phiếu nhập']) assert.ok(m.text.includes(words), words)
   assert.match(calls.at(-1)!, /records\?scope=waiting&limit=20$/)
-  assert.ok(m.text.includes('Cần bạn xử lý') && m.find((p) => p.type === 'search'))
-  ;(m.find((p) => p['data-case'] === 'cho-1')!.props.onClick as () => void)()
+  await m.press('Tất cả' + (await sample.records({})).tally.all)
   await settle(m)
-  assert.equal(route.value.query.buoc, 'cho-toi')
+  assert.deepEqual(route.value, { name: 'app', params: { key: 'nhap-kho' }, query: { buoc: 'tat-ca' } })
+  assert.match(calls.at(-1)!, /records\?limit=20$/)
+  ;(m.find((p) => p['data-case'] === 'mau-1')!.props.onClick as () => void)()
+  await settle(m)
+  assert.deepEqual(route.value, { name: 'appCase', params: { key: 'nhap-kho', id: 'mau-1' }, query: { buoc: 'tat-ca', lam: '1' } })
   m.unmount()
   const some = await open('#/ung-dung/nhap-kho?buoc=' + encodeURIComponent('cho-toi,' + view.steps[0]!.id))
   assert.ok(some.calls.some((c) => c.includes('scope=waiting&stage=' + view.steps[0]!.id + '&')))
   some.m.unmount()
+})
+
+test('a finished step names the case that waits longest next', async () => {
+  const told: unknown[] = []
+  const { m } = await open('#/ung-dung/nhap-kho/ho-so/mau-1?lam=1', {}, { onNext: (href: unknown) => { told.push(href) } })
+  await type(m, 'f-counted', '5')
+  await m.press('Hoàn thành')
+  await settle(m)
+  assert.deepEqual(told, [undefined, '#/ung-dung/nhap-kho/ho-so/mau-1?lam=1'])
+  m.unmount()
+})
+
+const timeline = (over: object) => ({ processInstanceId: 'mau-1', processKey: 'nhap-kho', process: 'Nhập kho', title: 'Lô 1', status: 'Từ chối', done: true, running: false, waitingSince: null, overdue: false, taskId: null, documentId: null, paper: null, steps: [], progress: null, events: [], seals: [], sent: [], resend: null, guidance: { label: 'Từ chối' }, canWithdraw: false, ...over })
+test('the sender finds their own answer on the case page; everybody else reads where it stands', async () => {
+  const mine = (over: object, own: object) => ({ '/workspaces/nhap-kho/records/mau-1': () => ({ ...sample.record!, holders: ['kho'], row: { ...sample.record!.row, taskId: null, mine: true, ...over } }), '/requests/mau-1/timeline': () => timeline(own) })
+  const refused = await open('#/ung-dung/nhap-kho/ho-so/mau-1', mine({ outcome: 'rejected', step: null, ending: 'Từ chối' }, { steps: [{ id: 's', name: 'Duyệt', state: 'done', decision: 'tu-choi', comment: 'Thiếu số lượng', byName: 'Bình', at: '2026-12-01T00:00:00Z' }] }))
+  assert.match(refused.m.text, /Thiếu số lượng/)
+  assert.match(refused.m.text, /Bạn gửi lúc/)
+  refused.m.unmount()
+  const back = await open('#/ung-dung/nhap-kho/ho-so/mau-1', mine({}, { done: false, status: 'Kiểm đếm', canWithdraw: true }), { groups: [{ ma: 'kho', ten: 'Tổ Kho' }] })
+  assert.match(back.m.text, /Nơi xử lý: Tổ Kho/)
+  assert.match(back.m.text, /Rút lại/)
+  back.m.unmount()
+  const lost = await open('#/ung-dung/nhap-kho/ho-so/mau-1', { ...mine({}, {}), '/requests/mau-1/timeline': () => { throw apiError(503, { message: 'Hệ thống bận' }) } })
+  assert.match(lost.m.text, /Chưa tải được phần dành cho bạn/)
+  assert.match(lost.m.text, /Đang ở bước/)
+  lost.m.unmount()
+  const other = await open('#/ung-dung/nhap-kho/ho-so/mau-1', { '/workspaces/nhap-kho/records/mau-1': () => ({ ...sample.record!, row: { ...sample.record!.row, mine: false } }) })
+  assert.match(other.m.text, /Đang chờ bạn: Kiểm đếm/)
+  assert.ok(!other.calls.some((c) => c.includes('timeline')), 'nobody else asks for the sender’s own part')
+  other.m.unmount()
+})
+
+test('a supplement stays on the case and says it was sent; it is not told as a step closed by somebody else', async () => {
+  let sent = false
+  const row = () => ({ ...sample.record!.row, mine: true, taskId: sent ? null : 'mau-viec-1' })
+  const { m, route } = await open('#/ung-dung/nhap-kho/ho-so/mau-1', { '/workspaces/nhap-kho/records/mau-1': () => ({ ...sample.record!, row: row() }),
+    '/requests/mau-1/timeline': () => timeline({ done: false, status: 'Bổ sung', taskId: sent ? null : 'mau-viec-1', steps: [{ id: 's', name: 'Duyệt', state: 'done', decision: 'bo-sung', comment: 'Ghi lại số', byName: 'Bình', at: '2026-12-01T00:00:00Z' }] }),
+    '/tasks/mau-viec-1': () => ({ ...(answers['/tasks/mau-viec-1']!() as object), mode: 'supplement', changes: [] }) })
+  assert.match(m.text, /Bình cần bạn bổ sung/)
+  await type(m, 'f-counted', '5')
+  sent = true
+  await m.press('Gửi bổ sung')
+  await settle(m)
+  assert.equal(route.value.name, 'appCase')
+  assert.match(m.text, /Đã gửi bổ sung\. .* sẽ được xem lại\./)
+  assert.ok(!m.text.includes('không còn chờ bạn xử lý') && !m.el('f-counted'))
+  m.unmount()
 })
 
 // The fake page has no focus of its own: this one records where it went. Only names are compared, never the elements.
@@ -100,9 +142,8 @@ test('closing a case goes back to its row, also when the list reads a moment lat
     let ready = false
     const row = (id: string) => ({ dataset: { case: id }, focus: () => { at.seen.push(id) } })
     const at = keyboard(m, () => (ready ? [row('mau-2'), row('mau-1')] : []))
-    await m.press('Về danh sách')
+    route.value = parseRoute('#/ung-dung/nhap-kho')
     await settle(m)
-    assert.equal(route.value.name, 'app')
     assert.deepEqual(at.seen, ['page'])
     if (movedOn) at.now = {}
     ready = true
@@ -126,10 +167,9 @@ test('a finished step goes back to the top of the page, not to the row of the ca
   m.unmount()
 })
 
-test('a case offers its waiting step as "Xử lý", with the step named beside it', async () => {
+test('a case that waits for the viewer shows its form, however it was opened', async () => {
   const { m } = await open('#/ung-dung/nhap-kho/ho-so/mau-1')
-  await m.press('Xử lý')
-  assert.ok(m.text.includes(view.steps[0]!.name) && !m.text.includes('Xử lý bước'))
+  assert.ok(m.el('f-counted') && m.text.includes('Đang chờ bạn: ' + view.steps[0]!.name))
   m.unmount()
 })
 
@@ -169,7 +209,7 @@ test('a step opens its form with the labels of its page, inside the case', async
 
 test('a step someone else finished is explained, and the case stays readable', async () => {
   const { m } = await open('#/ung-dung/nhap-kho/ho-so/mau-1?lam=1', { '/tasks/mau-viec-1': () => { throw apiError(404, null) } })
-  assert.ok(m.text.includes('không còn chờ bạn xử lý') && m.text.includes('Quá trình xử lý'))
+  assert.ok(m.text.includes('không còn chờ bạn xử lý') && m.text.includes('Lịch sử xử lý'))
   m.unmount()
 })
 
@@ -196,14 +236,14 @@ test('sending again after an uncertain answer repeats the same request; the next
     if (fail) throw apiError(502, { code: 'start-uncertain', message: 'Chưa rõ đã tạo hay chưa' })
     return { process_instance_id: 'pi-9', record: { code: 'KH-1', created: false, differences: [{ field: 'title', name: 'Tên khách' }] } }
   } }, { processes }, sent)
-  const send = async () => { await m.press('Tạo phiếu nhập'); for (let i = 0; i < 5; i++) await m.settle() }
+  const send = async () => { await m.press('Gửi'); for (let i = 0; i < 5; i++) await m.settle() }
   await send()
   assert.equal(route.value.name, 'appPage', 'the form stays')
   fail = false
   await send()
   assert.match(String(sent[0]!.requestId), /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/)
   assert.equal(sent[1]!.requestId, sent[0]!.requestId)
-  assert.equal(route.value.name, 'app')
+  assert.deepEqual(route.value, { name: 'appCase', params: { key: 'nhap-kho', id: 'pi-9' }, query: {} }, 'its own page')
   assert.ok(m.text.includes('giữ nội dung cũ') && m.text.includes('Tên khách'))
   route.value = parseRoute('#/ung-dung/nhap-kho/create')
   for (let i = 0; i < 3; i++) await m.settle()
@@ -245,7 +285,7 @@ test('a button starts the linked workflow with the values of the open record, in
 
 test('a workflow the viewer may not start has no button', async () => {
   const { m } = await open('#/ung-dung/nhap-kho/ho-so/mau-1', { '/workspaces/nhap-kho': () => withPage('record', (b) => [...b, goOut]) })
-  assert.ok(m.text.includes('Quá trình xử lý') && !m.text.includes('Xuất kho lô này'))
+  assert.ok(m.text.includes('Lịch sử xử lý') && !m.text.includes('Xuất kho lô này'))
   m.unmount()
 })
 
@@ -318,24 +358,22 @@ test('the facts of a step page stand after the form when the administrator put t
 test('a figure elsewhere opens the cases of one step, or every open one; opening a case and closing it comes back there', async () => {
   const step = view.steps[0]!
   const one = await open('#/ung-dung/nhap-kho?buoc=' + step.id)
-  assert.ok(one.m.text.includes(step.name) && !one.m.text.includes('Cần bạn xử lý'))
-  assert.ok(one.calls.some((c) => c.includes('/records?stage=' + step.id + '&')))
+  assert.ok(one.calls.some((c) => c.includes('/records?scope=open&stage=' + step.id + '&')))
   ;(one.m.find((p) => p['data-case'] === 'mau-1')!.props.onClick as () => void)()
   await settle(one.m)
-  assert.deepEqual(one.route.value, { name: 'appCase', params: { key: 'nhap-kho', id: 'mau-1' }, query: { buoc: step.id } })
-  await one.m.press('Về danh sách')
-  assert.deepEqual(one.route.value, { name: 'app', params: { key: 'nhap-kho' }, query: { buoc: step.id } })
-  await one.m.press('Xem tất cả lô hàng')
-  assert.deepEqual(one.route.value.query, {})
+  assert.deepEqual(one.route.value, { name: 'appCase', params: { key: 'nhap-kho', id: 'mau-1' }, query: { buoc: step.id, lam: '1' } })
+  assert.equal(one.m.find((p) => p.href === '#/ung-dung/nhap-kho?buoc=' + step.id) !== null, true, 'the way back keeps the place')
   one.m.unmount()
-  // Open cases can also stand on a step only an older version has.
-  const all = await open('#/ung-dung/nhap-kho?buoc=dang-mo', { '/workspaces/nhap-kho/records': async () => ({ ...await sample.records({}), counts: { [step.id]: 1, cu: 2, auto: 1, approved: 4, cancelled: 1 } }) })
-  assert.ok(all.m.text.includes('Đang xử lý'))
-  assert.ok(all.calls.at(-1)!.includes('stage=' + encodeURIComponent([...view.steps.map((s) => s.id), 'auto', 'cu'].join(','))))
-  all.m.unmount()
-  for (const [value, words] of [['cancelled', 'Đã hủy'], ['khong-co', 'Cần bạn xử lý'], ['constructor', 'Cần bạn xử lý']] as const) {
-    const { m } = await open('#/ung-dung/nhap-kho?buoc=' + value)
-    assert.ok(m.text.includes(words), value)
+  for (const [value, asked] of [['dang-mo', 'scope=open&'], ['cancelled', 'scope=done&stage=cancelled&'], ['khong-co', 'scope=waiting&'], ['constructor', 'scope=waiting&']] as const) {
+    const { m, calls } = await open('#/ung-dung/nhap-kho?buoc=' + value)
+    assert.ok(calls.some((c) => c.includes(asked)), value)
     m.unmount()
   }
+  // A home page arranged without a list of every case gives way to one, with the way back.
+  const bare = await open('#/ung-dung/nhap-kho?buoc=approved', { '/workspaces/nhap-kho': () => withPage('home', () => [{ id: 't', type: 'text', text: 'Chào' }]) })
+  assert.ok(!bare.m.text.includes('Chào') && bare.calls.some((c) => c.includes('stage=approved')))
+  await bare.m.press('Trang đầu của ' + view.name)
+  await settle(bare.m)
+  assert.ok(bare.m.text.includes('Chào'))
+  bare.m.unmount()
 })

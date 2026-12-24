@@ -6,6 +6,7 @@ import { mountSfc } from '../../../../dev/mount-sfc.mts'
 import { blockTypes } from '../../../../../server/studio/workspace.ts'
 import type { ResolvedBlock, ResolvedPage } from '../../../../../server/studio/app.ts'
 import type { RecordPage, WorkspaceView } from '../../../../../server/workspaces/types.ts'
+import { tallyOf } from '../../../../../server/workspaces/tally.ts'
 import { sampleData, type BlockAct, type BlockData } from '../data.ts'
 
 const FIELDS = [{ id: 'title', name: 'Tên', type: 'string', required: true }, { id: 'kg', name: 'Khối lượng', type: 'long', required: true }]
@@ -28,7 +29,7 @@ test('one page draws every block type, containers with what they hold, and text 
   const m = await mount(page([...all, { id: 'la', type: 'video' as never, title: 'Khối lạ' }]))
   await m.settle()
   for (const type of blockTypes) assert.ok(ids(m).includes('b-' + type), type)
-  for (const words of ['Đầu mục', '<img src=x onerror=alert(1)>', 'Bên trong section', 'Bên trong columns', 'Bên trong tabs', 'Thêm kiện', 'Trang riêng', 'Cần bạn xử lý', 'theo bước', 'Kiện hàng 1', 'Khối lượng', 'Dòng mẫu 1', 'Quá trình xử lý'])
+  for (const words of ['Đầu mục', '<img src=x onerror=alert(1)>', 'Bên trong section', 'Bên trong columns', 'Bên trong tabs', 'Thêm kiện', 'Trang riêng', 'Chờ bạn', 'theo bước', 'Kiện hàng 1', 'Khối lượng', 'Dòng mẫu 1', 'Lịch sử xử lý'])
     assert.ok(m.text.includes(words), words)
   assert.ok(!m.text.includes('Khối lạ') && !ids(m).includes('la'), 'an unknown type draws nothing')
   assert.equal(m.find((p) => p.onerror !== undefined), null)
@@ -43,7 +44,7 @@ test('each view shows the same cases and opens the one pressed', async () => {
     const row = m.find((p) => p['data-case'] === 'mau-1')
     assert.ok(row, view + ' ' + device)
     ;(row.props.onClick as () => void)()
-    assert.deepEqual(acts, [{ kind: 'record', id: 'mau-1' }])
+    assert.deepEqual(acts, [{ kind: 'task', id: 'mau-1' }])
     m.unmount()
   }
 })
@@ -61,7 +62,7 @@ test('rows that fail to load say so in their block, the page stays, and trying a
 })
 
 test('an empty application offers the first case, and a cut list says it is cut', async () => {
-  const none: RecordPage = { rows: [], total: 0, counts: {}, truncated: false }
+  const none: RecordPage = { rows: [], total: 0, counts: {}, tally: tallyOf([]), truncated: false }
   const m = await mount(page([{ id: 'r', type: 'records' }]), { records: async () => none })
   assert.ok(m.text.includes('Chưa có kiện hàng nào.') && m.text.includes('Thêm kiện'))
   m.unmount()
@@ -127,15 +128,12 @@ test('when the server only read the newest cases, the list says older ones are m
   let none = false
   const m = await mount(page([{ id: 'r', type: 'records' }]), { records: async (q) => ({ ...await good.records(q), ...(none && { rows: [], total: 0 }), truncated: true }) })
   await m.settle()
-  assert.ok(m.text.includes('chỉ gồm những kiện hàng mới nhất') && m.text.includes('Tìm hay lọc cũng không thấy'))
+  assert.ok(m.text.includes('chỉ gồm những kiện hàng mới nhất'))
   assert.ok(!m.text.includes('để thấy phần còn lại'))
   none = true
-  ;(m.find((p) => p['aria-label'] === 'Lọc theo bước')!.props.onClick as () => void)()
+  await m.press('Hoàn thành2')
   await m.settle()
-  // The first option is every step, the second is the step "mot".
-  const step = m.find((p) => p.role === 'listbox')!.children.flatMap((n) => [n, ...n.children]).filter((n) => n.props.role === 'option')[1]!
-  ;(step.props.onClick as () => void)()
-  await m.settle()
-  assert.ok(m.text.includes('Không có kiện hàng nào khớp') && m.text.includes('chỉ gồm những kiện hàng mới nhất'))
+  assert.ok(m.text.includes('Không có kiện hàng nào đã hoàn thành') && m.text.includes('chỉ gồm những kiện hàng mới nhất'))
+  await m.press('Xem tất cả kiện hàng')
   m.unmount()
 })

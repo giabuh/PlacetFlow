@@ -152,11 +152,11 @@ test('after sending the person stands on the page of the request; one that went 
   assert.deepEqual(plain.went, ['track {"id":"pi-9"}'])
   assert.equal(justSent.value, 'pi-9')
   m.unmount()
-  const app = await open('trong-app', made, { subject: 'Đơn nghỉ', send: 'Xin nghỉ' })
+  const app = await open('trong-app', made, { subject: 'Đơn nghỉ' })
   const own = await app.mount()
-  await own.press('Xin nghỉ')
+  await own.press('Gửi')
   await own.settle()
-  assert.deepEqual(app.went, ['mine {}'], 'an application has its own list')
+  assert.deepEqual(app.went, ['track {"id":"pi-9"}'], 'the application opens it as one of its own cases')
   own.unmount()
 })
 
@@ -224,11 +224,11 @@ test('an empty form names every box, sends nothing and asks nobody', async () =>
 })
 
 test('inside an application the form speaks of its own work', async () => {
-  const { mount } = await open('loi-rieng', () => ({}), { send: 'Xin nghỉ', subject: 'Đơn nghỉ' })
+  const { mount } = await open('loi-rieng', () => ({}), { subject: 'Đơn nghỉ' })
   const m = await mount()
   assert.ok(!m.text.includes('Gửi đề nghị'))
   await type(m, 'title', 'Việc nhà')
-  await m.press('Xin nghỉ')
+  await m.press('Gửi')
   await m.settle()
   assert.deepEqual([toasts.at(-1)!.title, toasts.at(-1)!.message], ['Đã gửi đơn nghỉ “Việc nhà”', 'Bạn theo dõi ở danh sách.'])
   m.unmount()

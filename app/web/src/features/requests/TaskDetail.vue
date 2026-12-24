@@ -210,6 +210,8 @@ const formId = useId()
 const hasFacts = computed(() => !isSupplement.value && !confirmation.value && !!(props.task.details?.length || props.task.staffData?.length || props.task.page?.layout))
 // In an application its page says what comes first; elsewhere whoever fills something in starts with that.
 const formFirst = computed(() => props.factsLast || (isStaff.value && !props.record))
+// Beside an open case stand its steps, so what to check against follows in the same column there.
+const wide = computed(() => hasAside.value && !inline.value && !props.record)
 const hasAside = computed(() => !isSupplement.value && !confirmation.value && !!(props.task.linked?.length || impact.value || similar.value || props.task.revisions?.length || props.task.lastComment))
 const question = computed(() => (isSupplement.value && !props.inRequest && props.task.lastComment ? String(props.task.lastComment) : ''))
 </script>
@@ -221,8 +223,8 @@ const question = computed(() => (isSupplement.value && !props.inRequest && props
       <p class="mt-0.5 whitespace-pre-line wrap-anywhere">{{ question }}</p>
     </UiAlert>
 
-    <div class="flex flex-col gap-4" :class="hasAside && !inline && 'lg:grid lg:grid-cols-3 lg:items-start'">
-      <div class="flex min-w-0 flex-col gap-4" :class="hasAside && !inline && 'lg:col-span-2'">
+    <div class="flex flex-col gap-4" :class="wide && 'lg:grid lg:grid-cols-3 lg:items-start'">
+      <div class="flex min-w-0 flex-col gap-4" :class="wide && 'lg:col-span-2'">
         <LienThongPanel v-if="confirmation" v-model:choice="values.ungVien" v-model:pick="values.giaTriDung" :proposal="proposal" :error="proposalError" :loading="proposalLoading" :missing="pickError" />
         <ReviewPoints v-else-if="!isSupplement" :class="isStaff && 'order-last'" :review="review" :loading="impactLoading" :error="impactError" />
 
