@@ -72,17 +72,17 @@ test('a login is written from the name until somebody writes their own', async (
 })
 
 test('a new account shows the three lines to pass on, once, to copy together', async () => {
-  const { page, sent, settle } = await open('People', (c) => (isNew(c) ? { ...MADE, password: 'ab2c-de3f-gh4k' } : undefined))
+  const { page, sent, settle } = await open('People', (c) => (isNew(c) ? { ...MADE, password: 'mau2-mau3-mau4' } : undefined))
   await fillUser(page)
   await page.press('Tạo tài khoản')
   await settle()
   assert.deepEqual(sent()[0].body, { username: 'le.van.dat', firstName: 'Đạt', lastName: 'Lê Văn', email: 'dat@x.vn', roles: ['nhan-vien'], unit: null, title: '', firstPassword: true })
   assert.match(page.text, /Đã tạo tài khoản cho Lê Văn Đạt/)
-  assert.equal(page.need('handover-password').text, 'ab2c-de3f-gh4k')
+  assert.equal(page.need('handover-password').text, 'mau2-mau3-mau4')
   let copied = ''
   Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { clipboard: { writeText: async (t: string) => { copied = t } } } })
   await page.click('handover-copy')
-  assert.equal(copied, 'Địa chỉ: https://pf.congty.vn/\nTên đăng nhập: le.van.dat\nMật khẩu tạm: ab2c-de3f-gh4k')
+  assert.equal(copied, 'Địa chỉ: https://pf.congty.vn/\nTên đăng nhập: le.van.dat\nMật khẩu tạm: mau2-mau3-mau4')
   Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { clipboard: { writeText: async () => { throw new Error('denied') } } } })
   await page.click('handover-copy')
   assert.match(page.text, /đã được chọn sẵn.*Ctrl\+C/, 'said where the lines are')

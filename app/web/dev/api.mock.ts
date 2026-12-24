@@ -727,7 +727,7 @@ function goiRoute(route: string, body?: { files?: { name: string; content: strin
     ok: !pack.problems.length, problems: pack.problems, warnings: [], org: null, units: pack.units.map((u) => ({ ...u, status })), people: pack.people.map((p) => ({ ...p, status })),
     budgets: pack.budgets, sources: [], processes: [], hasDescription: false, roles: [],
   }
-  if (route === '/admin/goi/cai' && pack.people.length) return { ok: true, done: [`Đơn vị: ${pack.units.length}`, `Nhân sự: ${pack.people.length}`], accounts: pack.people.map((p) => ({ ma: p.ma, hoTen: p.hoTen, matKhau: 'h7wn-c3ke-pt9a' })) }
+  if (route === '/admin/goi/cai' && pack.people.length) return { ok: true, done: [`Đơn vị: ${pack.units.length}`, `Nhân sự: ${pack.people.length}`], accounts: pack.people.map((p) => ({ ma: p.ma, hoTen: p.hoTen, matKhau: 'mau2-mau3-mau4' })) }
   if (route === '/admin/goi/xem-truoc') return {
     ok: true, problems: [], warnings: [], org: { orgName: 'Công ty Mẫu', current: 'PlacetFlow' },
     units: [{ ma: 'hc', ten: 'Hành chính', truong: 'an', status }], people: [{ ma: 'an', hoTen: 'An', donVi: 'hc', chucVu: 'Trưởng phòng', roles: [], status }],
@@ -960,7 +960,7 @@ function usersRoute(route: string, method: string, body: Record<string, unknown>
   if (action === 'password') {
     if (body.password !== undefined && (body.password as string).length < 8) throw apiError(400, { message: 'Mật khẩu cần ít nhất 8 ký tự, không trùng tên đăng nhập hay email' })
     user.hasPassword = true
-    return body.password === undefined ? { ok: true, password: 'h7wn-c3ke-pt9a' } : { ok: true }
+    return body.password === undefined ? { ok: true, password: 'mau2-mau3-mau4' } : { ok: true }
   }
   throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)
 }

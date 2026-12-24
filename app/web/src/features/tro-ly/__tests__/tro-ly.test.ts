@@ -41,6 +41,8 @@ function server() {
   })
   return { asks, openStream }
 }
+// The panel and its talk are loaded when they are first needed, which takes as long as the machine needs.
+const until = async (page: { settle: () => Promise<void> }, there: () => unknown) => { for (const end = Date.now() + 10_000; !there() && Date.now() < end;) await page.settle() }
 const mount = async (file: string, props: object) => {
   const page = await mountSfc(`features/tro-ly/${file}.vue`, props as MountSfcOptions)
   const settle = async () => { for (let i = 0; i < 4; i++) await page.settle() }
@@ -154,7 +156,7 @@ test('it comes with the first opening; Ctrl+J opens and closes it', async (t) =>
   assert.equal(page.el('tro-ly-cau'), null, 'not loaded yet')
   press({ key: 'j', ctrlKey: true, shiftKey: true })
   press({ key: 'j', ctrlKey: true })
-  await settle()
+  await until(page, () => page.el('tro-ly-cau'))
   assert.ok(page.el('tro-ly-cau'))
   assert.notEqual(page.need('tro-ly').style.display, 'none')
   press({ key: 'J', metaKey: true })
@@ -190,7 +192,7 @@ for (const [name, wide, stays] of [['beside the page it stays when another page 
     const shown = () => page.need('tro-ly').style.display !== 'none'
     assert.equal(assistantHere.value, true)
     openAssistant()
-    await settle()
+    await until(page, shown)
     assert.ok(shown())
     const panel = page.need('tro-ly')
     assert.deepEqual([panel.props.role, panel.props['aria-modal']], wide ? ['complementary', undefined] : ['dialog', 'true'])
