@@ -1,7 +1,8 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Where a table from Excel comes in: pasted, or read from a CSV file. -->
+<!-- Where a table from Excel comes in: pasted, or read from a file. -->
 <script setup lang="ts">
 import { ref } from 'vue'
+import { readTable } from '../../core/excel.ts'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiField from '../../ui/UiField.vue'
@@ -17,9 +18,12 @@ async function pick(e: Event) {
   if (!file) return
   from.value = ''
   refused.value = name.value = ''
-  if (/\.xlsx?$/i.test(file.name)) { refused.value = 'Chưa đọc được tệp Excel trực tiếp. Mở tệp, chọn cả bảng, bấm Ctrl C rồi dán vào ô dưới. Hoặc lưu tệp thành CSV.'; return }
-  if (file.size > 1_000_000) { refused.value = 'Tệp lớn hơn 1 MB. Chia bảng thành các phần, mỗi phần tối đa 500 dòng.'; return }
-  try { text.value = await file.text(); name.value = file.name } catch { refused.value = 'Không đọc được tệp này. Chọn lại tệp.' }
+  try {
+    const table = await readTable(file)
+    if (table.text.length > 1_000_000) throw new Error('Bảng này quá lớn. Chia thành các phần, mỗi phần tối đa 500 dòng.')
+    text.value = table.text
+    name.value = file.name
+  } catch (e) { refused.value = e instanceof DOMException ? 'Không đọc được tệp này. Chọn lại tệp.' : (e as Error).message }
 }
 </script>
 
@@ -30,8 +34,8 @@ async function pick(e: Event) {
     </UiField>
     <UiAlert v-if="refused" tone="error">{{ refused }}</UiAlert>
     <div class="flex flex-wrap items-center gap-3">
-      <input ref="picker" type="file" accept=".csv,.tsv,.txt,.xls,.xlsx,text/csv" hidden @change="pick">
-      <UiButton icon="upload" @click="picker?.click()">Hoặc chọn tệp CSV</UiButton>
+      <input ref="picker" type="file" accept=".xlsx,.xlsm,.csv,.tsv,.txt" hidden @change="pick">
+      <UiButton icon="upload" @click="picker?.click()">Hoặc chọn tệp Excel, CSV</UiButton>
       <span v-if="name" class="text-small text-steel wrap-anywhere">{{ name }}</span>
     </div>
   </div>

@@ -184,7 +184,10 @@ export type TepUploadResponse = {
   rows: number
   so: number
   khacBiet: RowDiff
+  dangKy?: 'hoat-dong' | 'cho-xac-nhan' | 'chua-dang-ky' // of a new file only
 }
+
+export type TepGoiYResponse = MappingGoiYResponse & { problems: string[] }
 
 export type CsvAddResponse = {
   slug: string
@@ -863,6 +866,7 @@ export type PhieuView = {
   guiLoi: string | null
   quaHan: boolean
   nhatKy: Array<{ trangThai: string; boi: string; luc: string; ghiChu: string | null }>
+  viecId?: string // the open step the viewer may do
 }
 
 export type PhieuDraft = {
@@ -978,7 +982,7 @@ export type AdminLienThongNguonResponse = {
 export type RegisterNguonResponse = {
   id: number
   view: string
-  state: 'cho-xac-nhan'
+  state: 'cho-xac-nhan' | 'hoat-dong'
 }
 
 export type LienThongCuaToiResponse = {

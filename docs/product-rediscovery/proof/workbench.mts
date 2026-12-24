@@ -119,7 +119,7 @@ try {
     await button('Đồng ý thay đổi').click()
     await capture('08-phieu-' + width)
     await sheet.locator('#gui-quyet-dinh').click()
-    await button('Áp ngay cho nguồn này').waitFor()
+    await button('Không cần hỏi lại').waitFor()
     await page.evaluate(() => { location.hash = '#/viec/task-mau-mot' })
     await button('Đã sửa, chờ PlacetFlow đọc lại').click()
     await note.waitFor()

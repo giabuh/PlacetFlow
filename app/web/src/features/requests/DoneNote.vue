@@ -30,7 +30,7 @@ async function applyNow(view: string) {
     applying.value = 'on'
   } catch (e) {
     applying.value = ''
-    error.value = (e as Error).message || 'Chưa bật được áp ngay.'
+    error.value = (e as Error).message || 'Chưa lưu được.'
   }
 }
 </script>
@@ -46,10 +46,10 @@ async function applyNow(view: string) {
       <ul v-if="done.left?.length" class="mt-2 flex flex-col gap-1 text-small">
         <li v-for="(x, i) in done.left" :key="i"><a v-if="x.href" :href="x.href" class="font-semibold text-blue-deep underline underline-offset-2">{{ x.title }}</a><b v-else class="font-semibold">{{ x.title }}</b>: {{ x.why }}</li>
       </ul>
-      <p v-if="applying === 'on'" role="status" class="mt-2 text-small">Đã bật áp ngay. Tắt lại ở <a :href="routeOf('lienThong', {}, { phieu: done.applyNow!.ticket })" class="font-semibold text-blue-deep underline underline-offset-2">trang Liên thông</a>.</p>
+      <p v-if="applying === 'on'" role="status" class="mt-2 text-small">Từ nay không hỏi lại. Tắt lại ở <a :href="routeOf('lienThong', {}, { phieu: done.applyNow!.ticket })" class="font-semibold text-blue-deep underline underline-offset-2">Dữ liệu của phòng</a>.</p>
       <div v-else-if="done.applyNow" class="mt-2 flex flex-wrap items-center gap-2 text-small">
         <span>Lần sau, thay đổi từ {{ t('hoSo') }} đã duyệt của nguồn này không cần hỏi lại?</span>
-        <UiButton size="sm" :loading="applying === 'busy'" @click="applyNow(done.applyNow.view)">Áp ngay cho nguồn này</UiButton>
+        <UiButton size="sm" :loading="applying === 'busy'" @click="applyNow(done.applyNow.view)">Không cần hỏi lại</UiButton>
       </div>
       <p v-if="error" role="alert" class="mt-2 text-small text-red-deep">{{ error }}</p>
       <template v-if="next" #action><UiButton id="viec-tiep" size="sm" icon="arrow-right" :href="next">Mở việc tiếp theo</UiButton></template>

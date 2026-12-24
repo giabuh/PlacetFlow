@@ -1,12 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Adding or updating an extension: what it may read, write and send is read first, then one press adds it. From a catalog, an
      address, or a plugin.json. The server checks everything again; this only shows its answers. -->
-<script lang="ts">
-import type { CatalogListedEntry } from '../../../../server/plugins/types.ts'
-
-export type AddFrom = { mode: 'catalog'; entry: CatalogListedEntry } | { mode: 'url' } | { mode: 'file' }
-</script>
-
 <script setup lang="ts">
 import { computed, inject, onMounted, ref } from 'vue'
 import type { PluginInstallResponse, PluginPreviewResponse, PluginUsedProcess } from '../../../../server/plugins/types.ts'
@@ -15,7 +9,7 @@ import type { ApiError } from '../../core/api-error.ts'
 import { RUN } from '../../core/run.ts'
 import { t } from '../../core/terms.ts'
 import { input, textarea } from '../../ui/classes.ts'
-import { installState, permissionGroups } from './plugin-admin.ts'
+import { installState, permissionGroups, type AddFrom } from './plugin-admin.ts'
 import { shortSha, sourceChanged, trustLabel } from './plugin-catalog.ts'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiDialog from '../../ui/UiDialog.vue'

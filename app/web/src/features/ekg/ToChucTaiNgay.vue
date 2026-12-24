@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Tổ chức tại ngày (spec 3, C5): the units, their heads and money as they stood on a past day beside today, and what
-     changed since that day. GET /api/theo-ngay answers both days. Toàn cảnh shows it when its date is not today. -->
+     changed since that day. GET /api/theo-ngay answers both days. Tra cứu shows it when its date is not today. -->
 <script setup lang="ts">
 import { ref, computed, inject, watch, onBeforeUnmount } from 'vue'
 import { api } from '../../core/api.ts'
@@ -11,7 +11,7 @@ import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import { unitRows, changeText, figureLine, type TheoNgayData } from './hop-den.ts'
 
-// ngay: a valid past day (yyyy-mm-dd); Toàn cảnh checks it before showing this block.
+// ngay: a valid past day (yyyy-mm-dd); Tra cứu checks it before showing this block.
 const props = defineProps({ ngay: { type: String, required: true } })
 const run = inject(RUN)!
 const answer = ref<TheoNgayData | null>(null)

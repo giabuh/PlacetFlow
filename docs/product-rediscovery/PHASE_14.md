@@ -62,6 +62,8 @@ An office worker who has never seen PlacetFlow opens any screen, knows within fi
 
 **D59 · A case says where it is.** Whoever may read a case sees which group holds it. A review that went up to one person names nobody except to the sender and the managers.
 
+**D60 · Nobody is asked the same question twice.** When the head of a unit uploads a file for their own unit and accepts what it means, that is the confirmation: it is recorded in their name and no second task goes to them. Anybody else who uploads still waits for the head.
+
 ## Words
 
 The organization can still rename its twelve terms; only the default of `hopViec` changes.

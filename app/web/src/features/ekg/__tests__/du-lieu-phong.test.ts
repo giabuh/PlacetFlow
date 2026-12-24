@@ -1,63 +1,101 @@
 // SPDX-License-Identifier: Apache-2.0
-// "Dữ liệu của phòng tôi": one row per file, its history behind "Chi tiết", and the ?muc=cua-toi&nguon= landing.
+// Dữ liệu của phòng: what waits for the reader, their files and sources, and what others are putting right.
 import { test } from 'node:test'
 import { register } from 'node:module'
 import assert from 'node:assert/strict'
 import { ref } from 'vue'
 import { mountSfc } from '../../../../dev/mount-sfc.mts'
-import { RUN, ROUTE } from '../../../core/run.ts'
+import { NAVIGATE, ROUTE } from '../../../core/run.ts'
 
 register('./api-feed-hook.mts', import.meta.url) // after mount-sfc's hook, so it answers first
 
 const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString()
-const nguon = (o: Record<string, unknown>) => ({ slug: 'qua-tang', view: 'ngoai_qua', ten: 'Quà tặng', phongBan: 'Phòng Marketing', donVi: 'mkt', soDong: 12, docLuc: ago(2),
+const file = (o: Record<string, unknown> = {}) => ({ slug: 'qua', view: 'ngoai_qua', ten: 'Quà tặng', phongBan: 'Phòng Marketing', donVi: 'mkt', soDong: 12, docLuc: ago(2),
   dangKy: 'hoat-dong', laTruong: true, phuTrach: null, columns: [], banGanDay: [{ so: 2, tai_luc: ago(2), tai_boi: 'tp.mkt', them: 1, bot: 0, sua: 0 }], ...o })
-const ME = (list: unknown[], donVi: unknown[] = [{ ma: 'mkt', ten: 'Phòng Marketing' }]) => ({ nguon: list, donVi, nhanSu: [], concepts: {} })
+const MINE = (nguon: unknown[] = [file()], donVi: unknown[] = [{ code: 'mkt', name: 'Phòng Marketing' }]) => ({ nguon, donVi, nhanSu: [{ ma: 'nv.mkt', ten: 'Vũ Đức Long', donVi: 'mkt' }], concepts: {} })
+const conflict = (o: Record<string, unknown> = {}) => ({ id: 3, loai: 'xung-dot', state: 'mo', unit: 'mkt', unitName: 'Phòng Marketing', title: 'Dữ liệu lệch', view: 'ngoai_qua', taoLuc: ago(1), viecId: 'tk-3', ...o })
+const MAP = (open: unknown[] = []) => ({ links: [], open, sources: [{ key: 'a', view: 'ngoai_qua', label: 'Quà tặng', department: 'Phòng Marketing', records: 12, linked: 1, tep: true }, { key: 'b', view: 'kho_ts', label: 'Tài sản', department: 'Kho vận', records: 3, linked: 1, tep: false }] })
+const PROPOSAL = { id: 3, loai: 'xung-dot', conceptLabel: 'Số tài khoản', entityLabel: 'An Phát', master: { department: 'Phòng Mua hàng' }, deviating: { view: 'ngoai_qua' },
+  members: [{ view: 'ngoai_qua', department: 'Phòng Marketing', value: '190355550770' }, { view: 'mh', department: 'Phòng Mua hàng', value: '190355550777', master: true }] }
+const ticket = (o: Record<string, unknown> = {}) => ({ id: 7, ma: 'PT-000007', view: 'ngoai_qua', nguon: 'Quà tặng', phongBan: 'Phòng Marketing', donVi: 'mkt', thaoTac: 'sua', ['kh' + 'oa']: { cot: 'ma', nhan: 'Mã', giaTri: 'Q1' }, truong: [{ cot: 'gia', nhan: 'Giá', cu: '1', moi: '2', khaiNiem: null }],
+  lyDo: { loai: 'ho-so', tieuDe: 'Đổi giá' }, hoSo: 'p', trangThai: 'da-khop', muc: 'tep', taoLuc: ago(3), doiLuc: ago(1), khopLuc: ago(1), khopBan: null, loiNhan: null, guiLoi: null, quaHan: false, nhatKy: [], ...o })
+const GROUPS = (phieu: unknown[] = [], o: Record<string, unknown> = {}) => ({ nguon: [{ view: 'ngoai_qua', nhan: 'Quà tặng', phongBan: 'Phòng Marketing', donVi: 'mkt', muc: 'tep', apNgay: false, coDiaChi: false, laChu: true, phieu, ...o }] })
 
-let answer: unknown
-;(globalThis as Record<string, unknown>).__api = async () => structuredClone(answer)
-
-const mount = (data: unknown, query: Record<string, string> = {}) => {
-  answer = data
-  const route = ref({ name: 'lien-thong', params: {}, query })
-  const loaded: unknown[] = []
-  return mountSfc('features/ekg/DuLieuPhong.vue', { busy: '', onLoaded: (m: unknown) => loaded.push(m),
-    provide: { [RUN]: async (_l: string, f: () => unknown) => f(), [ROUTE]: route } }).then((page) => ({ page, route, loaded }))
+type Sent = [string, { method?: string; body?: unknown } | undefined]
+async function mount(answers: Record<string, unknown> = {}, props: Record<string, unknown> = {}, query: Record<string, string> = {}) {
+  const sent: Sent[] = [], uploads: boolean[] = []
+  const all: Record<string, unknown> = { '/lien-thong/cua-toi': MINE(), '/lien-thong/ban-do': MAP(), '/lien-thong/phieu': GROUPS(), ...answers }
+  ;(globalThis as Record<string, unknown>).__api = async (path: string, o?: Sent[1]) => {
+    sent.push([path, o])
+    const a = o?.method ? all[`${o.method} ${path}`] ?? { ok: true } : all[path]
+    if (a instanceof Error) throw a
+    return structuredClone(a)
+  }
+  const route = ref({ name: 'lienThong', params: {}, query })
+  const page = await mountSfc('features/ekg/DuLieuPhong.vue', { ...props, onUploads: (can: boolean) => uploads.push(can), provide: { [NAVIGATE]: () => {}, [ROUTE]: route } })
+  for (let i = 0; i < 6; i++) await page.settle()
+  return { page, sent, uploads, all }
 }
 
-test('each file is one row; the history, owner and template wait behind "Chi tiết"', async () => {
-  const { page, loaded } = await mount(ME([nguon({}), nguon({ slug: 'cu', ten: 'Cũ', docLuc: ago(45), dangKy: 'chua-dang-ky' })]))
-  assert.equal(loaded.length, 1, 'the loaded payload is emitted once')
-  assert.ok(page.el('nguon-qua-tang') && page.el('nguon-cu'))
-  assert.match(page.text, /Quà tặng/)
-  assert.doesNotMatch(page.text, /Đang dùng làm căn cứ/, 'an active file shows no state badge')
-  assert.match(page.text, /Chưa đăng ký/)
-  assert.match(page.text, /45 ngày/, 'a stale file says how many days')
-  assert.doesNotMatch(page.text, /Tải tệp mẫu|Người tải bản mới/)
-  assert.equal(page.el('nguon-chi-tiet-qua-tang'), null)
-  await page.press('Chi tiết')
-  assert.ok(page.el('nguon-chi-tiet-qua-tang'))
-  assert.match(page.text, /Tải tệp mẫu/)
-  assert.match(page.text, /Bản 2/)
+test('nothing to do: no such part, the files with their age, and a head may upload', async () => {
+  const { page, uploads } = await mount()
+  assert.equal(page.el('can-xu-ly'), null)
+  assert.equal(page.el('yeu-cau-sua'), null)
+  assert.match(page.text, /Quà tặng12 dòng · cập nhật/)
+  assert.doesNotMatch(page.text, /Tài sản/, 'the sources of other units are not this head\'s')
+  assert.deepEqual(uploads, [true])
 })
 
-test('no files: one line; a head still sees the upload button, others see no panel', async () => {
-  const head = await mount(ME([]))
-  assert.match(head.page.text, /Chưa có tệp nào\./)
-  assert.match(head.page.text, /Tải tệp lên/)
-  const other = await mount(ME([], []))
-  assert.equal(other.page.text, '')
+test('an old file, one whose meaning is missing, and nobody\'s data', async () => {
+  const { page } = await mount({ '/lien-thong/cua-toi': MINE([file({ docLuc: ago(45) }), file({ slug: 'moi', view: 'ngoai_moi', ten: 'Mới', dangKy: 'chua-dang-ky' })]) })
+  assert.match(page.text, /Đã cũ/)
+  assert.match(page.text, /MớiChưa dùng được/)
+  assert.match(page.text, /Làm nốt/)
+  const none = await mount({ '/lien-thong/cua-toi': MINE([]), '/lien-thong/ban-do': { ...MAP(), sources: [] } })
+  assert.match(none.page.text, /Chưa có dữ liệu nào/)
 })
 
-test('?muc=cua-toi&nguon= scrolls to the row and offers its new version, also when the query changes later', async () => {
-  const { page } = await mount(ME([nguon({})]), { muc: 'cua-toi', nguon: 'qua-tang' })
+test('two values that differ stand in the row, and following the other department is one confirmed press', async () => {
+  const { page, sent } = await mount({ '/lien-thong/ban-do': MAP([conflict()]), '/tasks/tk-3/lien-thong': PROPOSAL })
+  assert.match(page.text, /Cần bạn xử lý \(1\)/)
+  assert.match(page.text, /Phòng bạn ghi 190355550770, Phòng Mua hàng ghi 190355550777/)
+  await page.press('Sửa theo …0777')
+  await page.press('Sửa theo'); await page.settle(); await page.settle()
+  assert.deepEqual(sent.find(([p, o]) => p === '/tasks/tk-3' && o?.method === 'POST')![1]!.body, { values: { decision: 'da-sua' } })
+  assert.equal(sent.filter(([p]) => p === '/lien-thong/ban-do').length, 2, 'the list is read again')
+})
+
+test('keeping one\'s own value asks why; a refusal stays in the sheet', async () => {
+  const { page, sent } = await mount({ '/lien-thong/ban-do': MAP([conflict()]), '/tasks/tk-3/lien-thong': PROPOSAL, 'POST /tasks/tk-3': new Error('Máy chủ bận') })
+  await page.press('Phòng tôi đúng')
+  await page.press('Giữ giá trị của phòng tôi')
+  assert.match(page.text, /Hãy ghi lý do/)
+  assert.ok(!sent.some(([, o]) => o?.method === 'POST'))
+  ;(page.need('ly-do-giu').props['onUpdate:modelValue'] as (v: string) => void)('Hợp đồng ghi số này')
   await page.settle()
-  assert.equal(page.focused, 'nguon-qua-tang')
-  assert.match(page.text, /Tải bản mới: Quà tặng/, 'the upload form of that file opens')
-  const late = await mount(ME([nguon({})]))
-  assert.equal(late.page.focused, null)
-  late.route.value = { ...late.route.value, query: { muc: 'cua-toi', nguon: 'qua-tang' } }
-  await late.page.settle()
-  assert.equal(late.page.focused, 'nguon-qua-tang')
-  assert.match(late.page.text, /Tải bản mới: Quà tặng/)
+  await page.press('Giữ giá trị của phòng tôi'); await page.settle(); await page.settle()
+  assert.deepEqual(sent.find(([, o]) => o?.method === 'POST')![1]!.body, { values: { decision: 'chap-nhan', lyDo: 'Hợp đồng ghi số này' } })
+  assert.match(page.text, /Máy chủ bận/)
+})
+
+test('a conflict without a department to follow opens its own step', async () => {
+  const { page } = await mount({ '/lien-thong/ban-do': MAP([conflict()]), '/tasks/tk-3/lien-thong': { ...PROPOSAL, master: null } })
+  assert.equal(page.find((p) => p.href === '#/viec/tk-3' || String(p.href).includes('tk-3'))?.tag, 'a')
+  assert.doesNotMatch(page.text, /Phòng tôi đúng/)
+})
+
+test('a link to a ticket that is over opens that part of the list and lands on its row', async () => {
+  const { page } = await mount({ '/lien-thong/phieu': GROUPS([ticket()]) }, {}, { phieu: '7' })
+  assert.equal(page.focused, 'phieu-7')
+  assert.match(page.text, /Sửa Q1 trong Quà tặngĐã xong/)
+})
+
+test('one part that fails says so and leaves the others; without the map only the files are read', async () => {
+  const { page } = await mount({ '/lien-thong/phieu': new Error('Lỗi 503') })
+  assert.match(page.text, /Chưa tải được các yêu cầu sửa: Lỗi 503/)
+  assert.match(page.text, /Quà tặng/)
+  const named = await mount({ '/lien-thong/cua-toi': MINE([file({ laTruong: false })], []) }, { banDo: false })
+  assert.deepEqual(named.sent.map(([p]) => p), ['/lien-thong/cua-toi'])
+  assert.deepEqual(named.uploads, [false])
+  assert.match(named.page.text, /Tải bản mới/)
 })

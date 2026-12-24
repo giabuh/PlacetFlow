@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// The integration map and the registration form as plain data (spec 2, C9): states and their tones, per-source counts, the
-// open items by owner, a layout whose blocks never overlap, and the form rules the BFF would otherwise refuse.
+// The integration map and the registration form as plain data (spec 2, C9): states and their tones, per-source counts, a
+// layout whose blocks never overlap, and the form rules the BFF would otherwise refuse.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { CARD, LABEL, NO_OWNER, sourceRows, sourceState, linkedShare, openCounts, openTotal, openText, openRows, departmentLayout, isCsv, formOf, setKind, setMeaning, formGap } from '../ban-do.ts'
+import { CARD, LABEL, sourceRows, sourceState, linkedShare, openCounts, openTotal, openText, departmentLayout, isCsv, formOf, setKind, setMeaning, formGap } from '../ban-do.ts'
 
 const SOURCES = [
   { key: 'DataSource:kho_tai_san', view: 'kho_tai_san', label: 'Tài sản', department: 'Kho vận', unit: 'kho', records: 3, linked: 1 },
@@ -18,7 +18,7 @@ const OPEN = [
 ]
 
 test('a registration is active, waiting on its head, or returned with a note', () => {
-  assert.deepEqual(sourceState({ trang_thai: 'hoat-dong', returned: null }), { label: 'Đang hoạt động', tone: 'good' })
+  assert.deepEqual(sourceState({ trang_thai: 'hoat-dong', returned: null }), { label: 'Đang dùng', tone: 'good' })
   assert.deepEqual(sourceState({ trang_thai: 'cho-xac-nhan', returned: null }), { label: 'Chờ xác nhận', tone: 'current' })
   assert.deepEqual(sourceState({ trang_thai: 'cho-xac-nhan', returned: { by: 'tp.kho', note: 'Thiếu cột', at: '2026-11-06T01:00:00Z' } }), { label: 'Bị trả lại', tone: 'wait' })
 })
@@ -30,20 +30,11 @@ test('per source: the share linked and the open items by kind; a conflict no mas
   assert.deepEqual(counts.get('kho_tai_san'), { gop: 2 })
   assert.deepEqual(counts.get('kt_doi_tuong'), { 'xung-dot': 1 })
   assert.equal(counts.has(null as unknown as string), false)
-  assert.equal(openText(counts.get('kho_tai_san')), '2 ghép nhà cung cấp')
-  assert.equal(openText({ nguon: 1, 'xung-dot': 2 }), '1 xác nhận nguồn · 2 dữ liệu lệch')
+  assert.equal(openText(counts.get('kho_tai_san')), '2 nhà cung cấp chờ xác nhận')
+  assert.equal(openText({ nguon: 1, 'xung-dot': 2 }), '1 nguồn chờ xác nhận · 2 chỗ ghi khác nhau')
   assert.equal(openText(undefined), 'Không có')
   assert.equal(openTotal({ nguon: 1, 'xung-dot': 2 }), 3)
   assert.equal(openTotal(undefined), 0)
-})
-
-test('the open items by owner (with the source name when known), then by id; a conflict with no master last, as "Chưa có nguồn gốc"', () => {
-  assert.equal(NO_OWNER, 'Chưa có nguồn gốc')
-  assert.deepEqual(openRows(OPEN).map((r) => [r.id, r.owner, r.kind]), [
-    [3, 'Kho vận', 'Ghép nhà cung cấp'], [4, 'Kho vận', 'Ghép nhà cung cấp'], [5, 'Phòng Kế toán', 'Dữ liệu lệch'], [6, NO_OWNER, 'Dữ liệu lệch']])
-  assert.deepEqual(openRows(OPEN, SOURCES).map((r) => [r.id, r.owner, r.kind]), [
-    [3, 'Kho vận · Tài sản', 'Ghép nhà cung cấp'], [4, 'Kho vận · Tài sản', 'Ghép nhà cung cấp'],
-    [5, 'Phòng Kế toán · Đối tượng', 'Dữ liệu lệch'], [6, NO_OWNER, 'Dữ liệu lệch']])
 })
 
 const LIVE = [
@@ -134,7 +125,7 @@ test('the map by department: a label never lands on a card, a frame, another lab
 test('the merged table rows: by department then name, the share linked, what waits, and the sources it shares with (most first)', () => {
   const rows = sourceRows({ sources: SOURCES, links: [{ a: SOURCES[0].key, b: SOURCES[2].key, shared: 1 }, { a: SOURCES[1].key, b: SOURCES[2].key, shared: 3 }], open: OPEN })
   assert.deepEqual(rows.map((r) => r.label), ['Tài sản', 'Đối tượng', 'Nhà cung cấp'])
-  assert.deepEqual(rows.map((r) => [r.share, r.pending, r.open]), [[33, 2, '2 ghép nhà cung cấp'], [100, 1, '1 dữ liệu lệch'], [100, 0, 'Không có']])
+  assert.deepEqual(rows.map((r) => [r.share, r.pending, r.open]), [[33, 2, '2 nhà cung cấp chờ xác nhận'], [100, 1, '1 chỗ ghi khác nhau'], [100, 0, 'Không có']])
   assert.deepEqual(rows[2].sharedWith, [{ key: SOURCES[1].key, label: 'Đối tượng', shared: 3 }, { key: SOURCES[0].key, label: 'Tài sản', shared: 1 }])
   assert.deepEqual(rows[0].sharedWith, [{ key: SOURCES[2].key, label: 'Nhà cung cấp', shared: 1 }])
 })
@@ -160,7 +151,7 @@ test('what still stops the form, in the order of its fields', () => {
   const full = formOf('kho_tai_san', { thuc_the: 'Asset', khoa: 'ma_ts', khai_niem: {}, don_vi: 'kho' })
   assert.equal(formGap(full), '')
   assert.equal(formGap({ ...full, view: '' }), 'Hãy chọn nguồn')
-  assert.equal(formGap({ ...full, thuc_the: '' }), 'Hãy chọn loại thực thể')
-  assert.equal(formGap({ ...full, khoa: '' }), 'Hãy chọn cột khóa')
-  assert.equal(formGap({ ...full, don_vi: '' }), 'Hãy chọn đơn vị sở hữu nguồn')
+  assert.equal(formGap({ ...full, thuc_the: '' }), 'Hãy chọn mỗi dòng là gì')
+  assert.equal(formGap({ ...full, khoa: '' }), 'Hãy chọn cột để nhận ra từng dòng')
+  assert.equal(formGap({ ...full, don_vi: '' }), 'Hãy chọn đơn vị giữ dữ liệu này')
 })

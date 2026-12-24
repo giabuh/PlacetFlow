@@ -1,28 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-// A department's own file (Liên thông mức 1) as its screens read it: which files the drop zone takes, the state of a
-// source in words, and how old its data is.
-export const MAX_BYTES = 3 * 1024 * 1024
-export const EXCEL_HINT = 'Đây là tệp Excel. Trong Excel chọn Tệp › Lưu thành › CSV UTF-8 (*.csv), rồi thả tệp .csv vào đây.'
+// The files a department puts in, as its screens read them: how old the data is, what a new version changes, and what the columns mean in
+// one sentence each.
+import type { ColumnShapes } from '../../../../server/ekg/types.ts'
+import { KEY, type SourceForm } from './ban-do.ts'
+import { number } from '../../core/format.ts'
+import { plain } from '../../ui/table.ts'
+
+export const MAX_TEXT = 2 * 1024 * 1024
+export const TOO_LARGE = 'Tệp có quá nhiều dữ liệu cho một lần. Tối đa 5.000 dòng, 40 cột; hãy tách thành hai tệp.'
 const DAY = 86400000
-
-export type TepFileLike = { name?: string; size: number }
-export type TepStateBadge = { label: string; tone: 'good' | 'wait' | 'neutral' }
-
-// A sentence when the file cannot be sent, '' when it can.
-export function fileProblem(file: TepFileLike | null | undefined): string {
-  const name = String(file?.name ?? '')
-  if (/\.(xlsx?|xlsm|ods)$/i.test(name)) return EXCEL_HINT
-  if (!/\.csv$/i.test(name)) return 'Chỉ nhận tệp .csv.'
-  if (file!.size > MAX_BYTES) return 'Tệp lớn hơn 3 MB; hãy tách bớt dòng rồi tải lại.'
-  return ''
-}
-
-export const STATE: Record<string, TepStateBadge> = {
-  'hoat-dong': { label: 'Đang dùng làm căn cứ', tone: 'good' },
-  'cho-xac-nhan': { label: 'Chờ trưởng phòng xác nhận', tone: 'wait' },
-  'chua-dang-ky': { label: 'Chưa đăng ký', tone: 'neutral' },
-}
-export const stateOf = (dangKy: string | null | undefined): TepStateBadge => STATE[dangKy as string] ?? STATE['chua-dang-ky']
 
 // Whole days since the data was read; `stale` from the same 30 days the bulletin reminds after.
 export function age(docLuc: string | null | undefined, now = Date.now(), days = 30): { days: number; stale: boolean } {
@@ -30,8 +16,25 @@ export function age(docLuc: string | null | undefined, now = Date.now(), days = 
   return { days: d, stale: d >= days }
 }
 
-// "+3 · −1 · ~2", the parts that are not zero; a first upload counts only what it added.
 export function changeText(v: { them?: number; bot?: number; sua?: number }): string {
-  const parts = [v.them && `+${v.them}`, v.bot && `−${v.bot}`, v.sua && `~${v.sua}`].filter(Boolean)
-  return parts.join(' · ') || 'không đổi'
+  const parts = [v.them && `thêm ${number(v.them, 0)}`, v.sua && `sửa ${number(v.sua, 0)}`, v.bot && `bớt ${number(v.bot, 0)}`].filter(Boolean).join(', ')
+  return parts ? `${parts[0]!.toUpperCase()}${parts.slice(1)} dòng` : 'Không đổi dòng nào'
 }
+
+// The server counts the lines it was sent; the person looks at the rows of their own file.
+export const inFile = (problem: string, rows: number[]): string => problem.replace(/([Dd]òng) (\d+)/g, (all, word, n) => (rows[Number(n) - 1] ? `${word} ${rows[Number(n) - 1]}` : all))
+
+export type Column = { name: string; label: string }
+export type Concepts = Record<string, { label: string; concepts: Array<{ value: string; label: string }> }>
+// "Mỗi dòng là một nhà cung cấp": the proposal as the person reads it before they agree.
+export function meaningOf(form: SourceForm, columns: Column[], concepts: Concepts): { line: string; by: string; used: string[]; unused: string[] } {
+  const kind = concepts[form.thuc_the]
+  const label = (name: string) => columns.find((c) => c.name === name)?.label ?? name
+  return {
+    line: kind ? `Mỗi dòng là một ${kind.label.toLowerCase()}.` : '',
+    by: form[KEY] ? `Nhận ra từng dòng bằng cột “${label(form[KEY])}”.` : '',
+    used: columns.flatMap((c) => { const said = kind?.concepts.find((x) => x.value === form.khai_niem[c.name]); return !said ? [] : [plain(c.label) === plain(said.label) ? c.label : `“${c.label}” là ${said.label.toLowerCase()}`] }),
+    unused: columns.filter((c) => !form.khai_niem[c.name] && c.name !== form[KEY]).map((c) => c.label),
+  }
+}
+export type { ColumnShapes }

@@ -37,17 +37,18 @@ export const cotDoi = (oldNames: string[], newNames: string[]): ColumnDiff => ({
   them: newNames.filter((n) => !oldNames.includes(n)), thieu: oldNames.filter((n) => !newNames.includes(n)) })
 
 // registration: { khoa, khai_niem } of the source, or null before it is registered. Lines count the header as line 1.
-export function kiemTep({ columns, rows }: { columns: Array<Pick<CsvColumn, 'name'>>; rows: unknown[][] }, registration: SourceRegistrationCheck | null | undefined): string[] {
+export function kiemTep({ columns, rows }: { columns: Array<Pick<CsvColumn, 'name'> & Partial<CsvColumn>>; rows: unknown[][] }, registration: SourceRegistrationCheck | null | undefined): string[] {
   if (!registration) return []
   const names = columns.map((c) => c.name)
   const k = names.indexOf(registration.khoa)
-  if (k < 0) return [`Thiếu cột khóa "${registration.khoa}" của nguồn đã đăng ký`]
+  if (k < 0) return [`Thiếu cột “${registration.khoa}”, là cột để nhận ra từng dòng`]
+  const key = columns[k]!.label ?? registration.khoa
   const problems: Array<[number, string]> = []
   const seen = new Map<string, number>()
   rows.forEach((r, i) => {
     const v = clean(r[k])
-    if (!v) problems.push([i, `Dòng ${i + 2}: cột khóa trống`])
-    else if (seen.has(v)) problems.push([i, `Dòng ${i + 2}: khóa "${v}" trùng dòng ${seen.get(v)}`])
+    if (!v) problems.push([i, `Dòng ${i + 2}: cột “${key}” trống nên không nhận ra được dòng này`])
+    else if (seen.has(v)) problems.push([i, `Dòng ${i + 2}: “${v}” ở cột “${key}” đã có ở dòng ${seen.get(v)}`])
     else seen.set(v, i + 2)
   })
   const at: Record<string, number> = {}
