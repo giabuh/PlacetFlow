@@ -20,9 +20,11 @@ import UiDisclosure from '../../ui/UiDisclosure.vue'
 import UiIcon from '../../ui/UiIcon.vue'
 import UiPageHeader from '../../ui/UiPageHeader.vue'
 import UiPanel from '../../ui/UiPanel.vue'
+import UiRow from '../../ui/UiRow.vue'
 import UiTable from '../../ui/UiTable.vue'
 
-const props = withDefaults(defineProps<{ userRoles?: string[]; busy?: string }>(), { userRoles: () => [] })
+// mcp: an outside assistant may be connected here.
+const props = withDefaults(defineProps<{ userRoles?: string[]; mcp?: boolean; busy?: string }>(), { userRoles: () => [] })
 const run = inject(RUN)!
 
 const CLOCK = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
@@ -55,10 +57,17 @@ const webhookLine = computed(() => {
   return [w.lastSent ? `gửi gần nhất ${shortDateTime(w.lastSent)}` : 'chưa gửi tin nào', w.pending !== undefined && `${number(w.pending, 0)} tin chờ`, w.failed !== undefined && `${number(w.failed, 0)} tin lỗi`].filter(Boolean).join(' · ')
 })
 const rows = computed(() => [
-  ...services.value.map((s) => ({ id: s.id, label: s.label, state: stateOf(s), tone: s.off ? 'neutral' : s.ok ? 'good' : troubleOf(s).tone, ms: s.off ? '' : `${number(s.ms, 0)} ms`, note: s.note ?? '' })),
+  ...services.value.map((s) => ({ id: s.id, label: s.label, state: stateOf(s), tone: s.off ? 'neutral' : s.ok ? 'good' : troubleOf(s).tone, ms: s.off ? '' : `${number(s.ms, 0)} ms`, note: s.note ?? (s.id === 'ai' && s.off ? 'Trợ lý vẫn trả lời, theo quy tắc có sẵn.' : '') })),
   ...webhook.value ? [{ id: 'webhook', label: 'Báo tin sang phần mềm khác (webhook)', state: webhook.value.on ? 'Hoạt động' : 'Chưa bật', tone: webhook.value.on ? 'good' : 'neutral', ms: '', note: webhookLine.value }] : [],
 ])
 const columns = [{ key: 'label', label: 'Dịch vụ', primary: true, class: 'min-w-48' }, { key: 'state', label: 'Trạng thái' }, { key: 'ms', label: 'Trả lời sau', class: 'text-right whitespace-nowrap' }, { key: 'note', label: 'Ghi chú', class: 'w-1/2 min-w-40 wrap-anywhere' }]
+// Everything that can be joined to other software, in one place; each is set up on its own page.
+const links = computed(() => [
+  { id: 'assistant', title: 'Claude hoặc ChatGPT', meta: props.mcp ? 'Mỗi người tự nối bằng tài khoản của mình.' : 'Chưa bật trên máy chủ này.', href: props.mcp ? routeOf('ketNoiAI') : '' },
+  { id: 'data', title: 'Phần mềm của từng phòng', meta: 'Lấy dữ liệu về, và gửi thay đổi đã duyệt sang.', href: routeOf('cauHinhDuLieu') },
+  { id: 'webhook', title: 'Báo tin sang phần mềm khác', meta: webhook.value?.on ? `Đang bật: ${webhookLine.value}.` : `Chưa bật. ${webhookLine.value}`, href: '' },
+  { id: 'plugins', title: pages().plugins.title, meta: pages().plugins.desc, href: routeOf('plugins') },
+])
 async function copy(command: string) {
   try { await navigator.clipboard.writeText(command); toast({ title: 'Đã sao chép lệnh' }) } catch { toast({ title: 'Không sao chép được', message: 'Hãy chọn lệnh và sao chép bằng tay.', tone: 'bad' }) }
 }
@@ -99,6 +108,12 @@ watch(inject(RELOAD)!, load)
               <UiButton size="sm" icon="copy" :aria-label="`Sao chép lệnh ${c}`" @click="copy(c)">Sao chép</UiButton>
             </div>
           </li>
+        </ul>
+      </UiPanel>
+
+      <UiPanel id="status-links" flush title="Kết nối với phần mềm khác">
+        <ul class="divide-y divide-ash">
+          <UiRow v-for="l in links" :key="l.id" :title="l.title" :meta="l.meta" :href="l.href || undefined"><template v-if="l.href" #action><UiButton size="sm" :href="l.href">Mở<span class="sr-only"> {{ l.title }}</span></UiButton></template></UiRow>
         </ul>
       </UiPanel>
 

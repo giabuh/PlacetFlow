@@ -68,3 +68,11 @@ test('a check that did not come through says so and is tried again', async () =>
   assert.match(page.text, /bình thường/)
   page.unmount()
 })
+
+test('what can be joined to other software is in one place; without a model the assistant still answers', async () => {
+  const page = await open(() => status(but('ai', { ok: true, off: true })))
+  assert.match(page.text, /Kết nối với phần mềm khác[\s\S]*Claude hoặc ChatGPT[\s\S]*Chưa bật trên máy chủ này[\s\S]*Phần mềm của từng phòng[\s\S]*Báo tin sang phần mềm khác[\s\S]*Chưa bật[\s\S]*Tiện ích mở rộng/)
+  assert.ok(page.find((p) => p.href === '#/lien-thong/cau-hinh') && page.find((p) => String(p.href).startsWith('#/tien-ich') || String(p.href).startsWith('#/plugin')))
+  assert.match(page.text, /Trợ lý vẫn trả lời, theo quy tắc có sẵn/)
+  page.unmount()
+})
