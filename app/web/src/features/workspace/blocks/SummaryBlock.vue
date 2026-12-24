@@ -28,7 +28,7 @@ const place = (type: string) => type === 'location' && !page.value.designing
         <dd class="text-body font-medium whitespace-pre-line wrap-anywhere">
           <DeviceValue v-if="place(f.type)" :kind="f.type" :value="String(row.values[f.id] ?? '')" />
           <CaseFile v-else-if="isFile(f.type)" :row="row" :field="f" />
-          <template v-else>{{ showValue(f.type, row.values[f.id]) }}</template>
+          <template v-else>{{ page.data.record?.names?.[f.id] ?? showValue(f.type, row.values[f.id]) }}</template>
         </dd>
       </div>
     </dl>

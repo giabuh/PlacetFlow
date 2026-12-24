@@ -17,6 +17,7 @@ import UiPanel from '../../ui/UiPanel.vue'
 import UiStepCards from '../../ui/UiStepCards.vue'
 import CaseState from '../requests/CaseState.vue'
 import RequestState, { type Startable } from '../requests/RequestState.vue'
+import PaperButtons from '../documents/PaperButtons.vue'
 import { senderName } from '../requests/inbox.ts'
 import { caseState, justSent, stateOf } from '../requests/state.ts'
 import ClosedStep from '../requests/ClosedStep.vue'
@@ -202,7 +203,9 @@ onBeforeUnmount(() => { clearInterval(timer); stopLooking() })
       <UiAlert v-if="ownProblem" tone="error" class="mb-4">Chưa tải được phần dành cho bạn, như kết quả và việc rút lại: {{ ownProblem }}<template #action><UiButton size="sm" :disabled="loading" @click="load()">Thử lại</UiButton></template></UiAlert>
       <div class="flex flex-col gap-4" :class="surface === 'page' && 'lg:grid lg:grid-cols-3 lg:grid-rows-content-last lg:items-start'">
         <RequestState v-if="own" :id="id" ref="panel" class="lg:col-span-2" :timeline="own" :state="state" :processes="processes" :busy="busy" :call-api="callApi" @withdrawn="stays('')" />
-        <CaseState v-else ref="panel" class="lg:col-span-2" :state="state" />
+        <CaseState v-else ref="panel" class="lg:col-span-2" :state="state">
+          <template v-if="record.paper" #footer><PaperButtons :id="record.paper.id" :issued-at="record.paper.issuedAt" :revoked="record.paper.revoked" :busy="busy" :call-api="callApi" /></template>
+        </CaseState>
         <!-- On a phone the form comes before the steps. -->
         <ToldNote v-if="record.told" :id="id" :key="id" class="lg:col-start-3 lg:row-span-2 lg:row-start-1" :read="record.told.read" :call-api="callApi" />
         <UiPanel v-else title="Các bước" class="lg:col-start-3 lg:row-span-2 lg:row-start-1" :class="step && (surface === 'page' ? 'max-lg:order-last' : 'order-last')"><UiStepCards :steps="steps" :mine="!!row!.taskId" :holder="row!.holder" class="-mb-5" /></UiPanel>

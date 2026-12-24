@@ -10,6 +10,7 @@ import { describe, processName, toVariables } from '../workflow/forms.ts'
 import { HttpError } from '../errors.ts'
 import type { Shown } from '../workspaces/shown.ts'
 import { NS, byTag, dataObjects, parseXml, dateFieldsOf, deviceFieldsOf } from '../workflow/bpmn.ts'
+import { registrations, supplierNames } from '../sources/suppliers.ts'
 import { flowGraph } from '../workflow/progress.ts'
 import { GRAPH_MEANINGS, parseMeanings } from '../workflow/meanings.ts'
 import { fieldAccess, taskFieldsOf } from '../workflow/task-fields.ts'
@@ -226,8 +227,10 @@ async function renderPaper(svc: string, job: { processDefinitionId: string }, va
     gw<LedgerAnchor[]>(svc, '/data/document_events?select=seq,hash&order=seq.desc&limit=1'),
     readConfig(gw, svc),
   ])
-  const { device, props } = await printable(svc, job.processDefinitionId, form.formProperties)
-  const fields = describe(props, Object.entries(vars).map(([name, value]) => ({ name, value })))
+  const { doc, device, props } = await printable(svc, job.processDefinitionId, form.formProperties)
+  // A number that nobody can say aloud gets its name; a list that cannot be read only costs the names.
+  const suppliers = await supplierNames(dataObjects(doc), props, vars, () => registrations(gw, svc)).catch(() => new Map<string, string>())
+  const fields = describe(props, Object.entries(vars).map(([name, value]) => ({ name, value }))).map((f) => ({ ...f, value: suppliers.get(f.id) ?? f.value }))
   const sourceSha256 = vars.attachment ? sha256Hex(Buffer.from(await (await getFile(vars.attachment as string)).arrayBuffer())) : null
   let student: StudentRecord | null = null
   let docType = def.key

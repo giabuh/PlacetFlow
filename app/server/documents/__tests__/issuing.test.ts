@@ -82,6 +82,7 @@ type MockIssuingSeen = {
   ledger?: Record<string, unknown>
   staffQuery?: string
   staff?: Array<{ ma_cb: string; ho_ten: string; don_vi: string; chuc_vu?: string }>
+  suppliers?: unknown[] | 'down'
   configDown?: boolean
   configRow?: Array<Record<string, unknown>>
 }
@@ -124,6 +125,7 @@ function mockIssuing(t: TestContext, head: unknown, seen: MockIssuingSeen = {}):
     if (u.pathname === '/data/rpc/issue_document') { seen.ledger = JSON.parse(opts!.body as string).p; return Response.json(seen.ledger!.id) }
     if (u.pathname === '/workflow-dmn/dmn-repository/decisions') return Response.json({ data: [{ deploymentId: 'dep', resourceName: 'k.dmn' }] })
     if (u.pathname === '/workflow-dmn/dmn-repository/deployments/dep/resourcedata/k.dmn') return new Response(TABLE)
+    if (u.pathname === '/data/ekg_nguon') return seen.suppliers === 'down' ? new Response('down', { status: 500 }) : Response.json(seen.suppliers ?? [])
     if (u.pathname === '/data/vai_tro') return Response.json([{ ma: 'tp-hcth', ten: 'Trưởng phòng Hành chính' }])
     if (u.pathname === '/data/can_bo') { seen.staffQuery = decodeURIComponent(parsed.search); return Response.json(seen.staff ?? []) }
     if (u.pathname === '/data/ns_don_vi') return Response.json([{ ma_dv: 'hcth', ten: 'Hành chính' }])
@@ -177,6 +179,28 @@ test('issue hands the paper the names of the requester, their unit and the appro
   assert.deepEqual(rendered.requester, { id: 'nv.hcth', name: 'Lê Văn Bình', unit: 'Hành chính' })
   assert.deepEqual([rendered.trail[0].byName, rendered.trail[0].byTitle], ['Trần Thu Hà', 'Trưởng phòng, Hành chính'])
   assert.deepEqual([rendered.approvedBy, rendered.approverTitle], ['Trần Thu Hà', 'Trưởng phòng, Hành chính'])
+})
+
+test('the paper has the reason of an exception, also when it is issued again; without a failed rule there is none', async (t) => {
+  const seen = mockIssuing(t, HEAD, { more: spending(WORDING), docRows: [{ process_instance_id: 'pi-1', exception_note: 'Máy cũ hỏng' }], vars: ISSUE_VARS })
+  let rendered!: RenderDocumentCtx
+  const render = async (_template: string, ctx: RenderDocumentCtx) => { rendered = ctx; return new Uint8Array([1]) }
+  await issue(ISSUE_JOB, { ...ISSUE_VARS, toTrinh_dieuKien__1: [{ reason: 'Thiếu báo giá' }], exceptionNote: 'Máy cũ hỏng' }, { render })
+  assert.deepEqual([rendered.exception, seen.ledger!.exception_note], ['Máy cũ hỏng', 'Máy cũ hỏng'])
+  await issue(ISSUE_JOB, { ...ISSUE_VARS, exceptionNote: 'thừa' }, { render })
+  assert.equal(rendered.exception, null)
+  await reissue({ id: 'd-old' }, {}, { actor: 'a', note: 'n', reader: seeAll }, { render })
+  assert.equal(rendered.exception, 'Máy cũ hỏng')
+})
+
+test('the paper names the supplier with the number behind it; when the lists cannot be read it prints the number', async (t) => {
+  const seen = mockIssuing(t, HEAD, { more: object('lookup_1_ncc', 'mh_ncc_mst:mst=title'), suppliers: [{ view: 'mh_ncc', khai_niem: { mst: 'Vendor.taxCode', ten: 'Vendor.name' }, phong_ban: 'Mua hàng', ca_nhan: false }] })
+  let rendered!: RenderDocumentCtx
+  const vars = { ...ISSUE_VARS, title: '9900100003', ncc_found: true, ncc_mst: '9900100003', ncc_ten: 'Công ty An Phát' }
+  const printed = async () => { await issue(ISSUE_JOB, vars, { render: async (_, ctx) => { rendered = ctx; return new Uint8Array([1]) } }); return rendered.fields[0]!.value }
+  assert.equal(await printed(), 'Công ty An Phát (9900100003)')
+  seen.suppliers = 'down'
+  assert.equal(await printed(), '9900100003')
 })
 
 test('an approver without a staff record is named as they signed in, with the name of the group they acted for', async (t) => {

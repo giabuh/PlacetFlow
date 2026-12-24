@@ -136,7 +136,7 @@ type HopDenFullRow = SealedStep & {
 }
 
 // The record as a restricted decider may read it back: who, when, which step, and only what that step showed. A list of what stays,
-// so anything sealed later is hidden until it is named here.
+// so anything sealed later is hidden until it is named here. Their own words are theirs to read.
 function limited(body: NonNullable<HopDenFullRow['noi_dung']>, { title, thietBi }: GioiHan): NonNullable<HopDenFullRow['noi_dung']> {
   const { pid, key, title: name } = (body.request ?? {}) as Record<string, unknown>
   const devices = Object.entries(body.thietBi ?? {}).filter(([id]) => thietBi.includes(id))
