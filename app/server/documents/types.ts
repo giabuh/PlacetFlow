@@ -110,6 +110,7 @@ export type DocumentListRow = {
 }
 
 export type DocumentListItem = DocumentListRow & {
+  title: string | null // of the request; null: this reader may not read it, or it has none
   doc_type_label: string
   revoked_by_name?: string | null
   can_revoke: boolean
