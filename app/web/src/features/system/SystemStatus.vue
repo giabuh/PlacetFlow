@@ -57,7 +57,7 @@ const webhookLine = computed(() => {
   return [w.lastSent ? `gửi gần nhất ${shortDateTime(w.lastSent)}` : 'chưa gửi tin nào', w.pending !== undefined && `${number(w.pending, 0)} tin chờ`, w.failed !== undefined && `${number(w.failed, 0)} tin lỗi`].filter(Boolean).join(' · ')
 })
 // Only for whoever installs the system.
-const webhookSetup = computed(() => (webhook.value && !webhook.value.on ? `${webhook.value.note ? `${webhook.value.note}. ` : ''}Đặt WEBHOOK_URL và WEBHOOK_SECRET trong tệp .env ở thư mục cài đặt trên máy chủ, rồi khởi động lại ứng dụng.` : ''))
+const webhookSetup = computed(() => (webhook.value && !webhook.value.on ? `${webhook.value.note ? `${webhook.value.note}. ` : ''}Đặt WEBHOOK_URL và WEBHOOK_SECRET trong tệp .env trên máy chủ, cùng chỗ với docker-compose.yml, rồi khởi động lại ứng dụng.` : ''))
 const rows = computed(() => [
   ...services.value.map((s) => ({ id: s.id, label: s.label, state: stateOf(s), tone: s.off ? 'neutral' : s.ok ? 'good' : troubleOf(s).tone, ms: s.off ? '' : `${number(s.ms, 0)} ms`, note: s.note ?? (s.id === 'ai' && s.off ? 'Trợ lý vẫn trả lời, theo quy tắc có sẵn.' : '') })),
   ...webhook.value ? [{ id: 'webhook', label: 'Báo tin sang phần mềm khác (webhook)', state: webhook.value.on ? 'Hoạt động' : 'Chưa bật', tone: webhook.value.on ? 'good' : 'neutral', ms: '', note: webhookLine.value }] : [],

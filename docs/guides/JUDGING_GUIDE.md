@@ -119,7 +119,7 @@ flowchart LR
 
 | Bước | Nơi thao tác | Thao tác & Kết quả |
 |---|---|---|
-| **1 · Tải gói ngành** | Kho cộng đồng (`hub/README.md`) | Tìm `"mua sắm"` → mở gói **Doanh nghiệp thương mại** (xem sơ đồ) → **Tải gói** → vào **Tổ chức › Mở thiết lập** (`quan.tri`), chọn các tệp giải nén và xem trước |
+| **1 · Tải gói ngành** | Kho cộng đồng (`hub/README.md`) | Tìm `"mua sắm"` → mở gói **Doanh nghiệp thương mại** (xem sơ đồ) → **Tải gói** → vào **Tên tổ chức › Mở thiết lập** (`quan.tri`), chọn các tệp giải nén và xem trước |
 | **2 · Cài plugin ký số** | `.env` + **Tiện ích mở rộng** | Khai báo `PLUGIN_CATALOGS` & `PLUGIN_TRUSTED_KEYS` ([Cấu hình](CONFIGURATION.md)) → cài `mst-check` từ Danh mục *(máy ngoại tuyến nhập `/catalog/bundle.json`)* |
 
 ### Kịch bản phụ

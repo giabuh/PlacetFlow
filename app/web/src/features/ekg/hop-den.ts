@@ -99,8 +99,8 @@ export function recordFacts(body: { request?: { amount?: number | null }; yKien?
   const amount = Number(body?.request?.amount), broken = body?.quyTac?.dat === false
   return [
     ...(amount > 0 ? [{ name: 'Số tiền', text: money(amount) }] : []),
-    ...(broken ? [{ name: 'Không đạt quy tắc', text: [body!.quyTac!.lyDo.join('; ') || 'Không ghi rõ điều nào', decision === 'duyet' && 'duyệt ngoại lệ'].filter(Boolean).join(', ') }] : []),
-    ...(body?.ngoaiLe ? [{ name: 'Lý do duyệt ngoại lệ', text: body.ngoaiLe }] : []),
+    ...(broken ? [{ name: 'Không đạt quy tắc', text: [body!.quyTac!.lyDo.join('; ') || 'Không ghi rõ điều nào', decision === 'duyet' && 'vẫn được duyệt'].filter(Boolean).join(', ') }] : []),
+    ...(body?.ngoaiLe ? [{ name: 'Lý do vẫn duyệt', text: body.ngoaiLe }] : []),
     ...(body?.yKien ? [{ name: decision === 'tu-choi' ? 'Lý do từ chối' : decision === 'bo-sung' ? 'Cần bổ sung' : 'Ý kiến', text: body.yKien }] : []),
   ]
 }

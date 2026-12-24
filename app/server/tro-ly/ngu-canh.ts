@@ -26,7 +26,7 @@ export function trangOf(q: Record<string, unknown> | null | undefined): PageRef 
 }
 
 // The levels that make a factor a point of its own on the page (web/src/features/requests/review-points.ts; server code may not import web/);
-// the others stand under "Căn cứ chi tiết".
+// the others stand under "Các số liệu khác".
 const POINT = new Set(['nghiem-trong', 'cao', 'trung-binh'])
 
 const fact = (id: string, loai: string, ten: unknown, chiTiet: Array<string | false | null | undefined>, cho: string, { key = id, kind = 'Trang' } = {}): PageFact =>

@@ -60,7 +60,7 @@ export const pages = (): Record<PageKey, PageMeta> => ({
   insights: { title: 'Lý do hay bị trả lại', desc: `${T('hoSo')} hay bị trả về hoặc từ chối vì sao, và quy tắc có thể rút ra từ đó.`, alias: 'Vướng mắc, Bài học' },
   xacNhan: { title: 'Xem lại trước khi thay đổi', desc: '' },
   ketNoiAI: { title: 'Kết nối trợ lý AI', desc: 'Hỏi và xử lý việc trong PlacetFlow ngay từ Claude hoặc ChatGPT, bằng tài khoản của bạn.' },
-  settings: { title: 'Tổ chức', desc: 'Tên, số điện thoại và cách gọi dùng trên mọi trang và giấy tờ.', alias: 'Cài đặt, Từ ngữ', words: 'Tên công ty, tên tổ chức, tên trường, đổi tên, quốc hiệu' },
+  settings: { title: 'Tên tổ chức', desc: 'Tên, số điện thoại và cách gọi dùng trên mọi trang và giấy tờ.', alias: 'Tổ chức, Cài đặt, Từ ngữ', words: 'Tên công ty, tên trường, đổi tên, quốc hiệu' },
   setup: { title: 'Thiết lập từ tệp', desc: `Tạo ${t('donVi')}, tài khoản nhân viên và định mức cùng lúc từ bảng Excel.`, alias: 'Cài gói ngành' },
   admin: { title: `Quản lý ${t('quyTrinh')}`, desc: `Tạo, sửa và theo dõi tình trạng các ${t('quyTrinh')}.` },
   users: { title: `Người và ${t('donVi')}`, desc: `Ai làm ở ${t('donVi')} nào, giữ vai trò gì, và ai duyệt cho ${t('donVi')} đó.`, alias: `Người dùng, ${T('donVi')}`, words: `Tài khoản, nhân viên, mật khẩu, ${t('phongBan')}` },

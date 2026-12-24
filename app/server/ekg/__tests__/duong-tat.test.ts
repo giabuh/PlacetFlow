@@ -285,7 +285,7 @@ test('how-to about the rest of the app: the page when the role allows it, who do
   assert.deepEqual([nhanVien.trang, /trưởng Phòng Kho vận/.test(nhanVien.text)], [[], true])
   for (const role of ['ban-giam-doc', 'quan-tri-he-thong']) assert.deepEqual(href('đổi tên công ty ở đâu', [role]), ['#/cai-dat'])
   const asked = huongDan('đổi tên công ty ở đâu', ['nhan-vien'])!
-  assert.match(asked.text, /ở trang Tổ chức.*Ban Giám đốc hoặc Quản trị hệ thống.*hãy nhờ quản trị hệ thống/s)
+  assert.match(asked.text, /ở trang Tên tổ chức.*Ban Giám đốc hoặc Quản trị hệ thống.*hãy nhờ quản trị hệ thống/s)
   // The one who gives out the roles is not sent to themself.
   const admin = huongDan('thêm quy trình mới thế nào', ['quan-tri-he-thong'])!
   assert.deepEqual([admin.trang.map((x) => x.href), /nhờ quản trị hệ thống/.test(admin.text)], [['#/nguoi-dung'], false])

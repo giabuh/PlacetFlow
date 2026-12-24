@@ -115,7 +115,7 @@ watch(() => props.focusTarget, applyFocus)
       <label class="flex items-center gap-2 text-body">
         <input id="i-who-from" type="radio" name="i-who" :aria-describedby="!columns.length && !fromColumn ? 'i-who-from-why' : undefined" :checked="fromColumn" :disabled="!columns.length && !fromColumn"
           @change="emit('ops', [set('groupFrom', columns[0].id), set('groups', null)])" />
-        Theo dữ liệu khác
+        Theo một cột của bước Tra dữ liệu
       </label>
       <p v-if="!columns.length && !fromColumn" id="i-who-from-why" class="pl-6 text-small text-fog">Cần một bước Tra dữ liệu có cột {{ t('nguoiDuyet') }} đứng trước bước này.</p>
       <label v-if="eligible.length || byResult" class="flex items-center gap-2 text-body">

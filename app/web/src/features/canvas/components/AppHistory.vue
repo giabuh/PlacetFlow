@@ -43,7 +43,7 @@ const dialog = () => ({ open: true, wide: true, info: true, title: 'Các bản �
   <component :is="inline ? 'div' : UiDialog" v-bind="inline ? {} : dialog()">
     <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
     <section v-if="history.pending" class="flex flex-col items-start gap-3 rounded-card border border-amber bg-amber-tint p-4" aria-label="Lần đưa vào sử dụng chưa hoàn tất">
-      <p class="text-body"><b class="font-semibold">Lần đưa vào sử dụng gần nhất chưa hoàn tất.</b> Phạm vi: {{ SCOPES[history.pending.scope] }}. {{ history.active ? `Bản ${numberOf(history.active)} vẫn đang dùng.` : 'Chưa có bản nào đang dùng.' }} Hoàn tất để dùng bản này, hoặc hủy để sửa lại bản nháp.</p>
+      <p class="text-body"><b class="font-semibold">Lần đưa vào sử dụng gần nhất chưa hoàn tất.</b> Phần được đưa vào: {{ SCOPES[history.pending.scope] }}. {{ history.active ? `Bản ${numberOf(history.active)} vẫn đang dùng.` : 'Chưa có bản nào đang dùng.' }} Hoàn tất để dùng bản này, hoặc hủy để sửa lại bản nháp.</p>
       <div v-if="asking !== 'cancel'" class="flex flex-wrap gap-2">
         <UiButton id="app-recover" variant="primary" :disabled="busy" @click="emit('change', 'recover')">Kiểm tra và hoàn tất</UiButton>
         <UiButton id="app-cancel" :disabled="busy" @click="asking = 'cancel'">Hủy lần này</UiButton>

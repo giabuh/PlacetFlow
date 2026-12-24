@@ -773,7 +773,7 @@ function instanceVars(row: MockTask): Record<string, unknown> {
   if (row.taskDefinitionKey === 'bgdReview') {
     const unit = row.initiator === 'nv.qtvt' ? 'qtvt' : 'hcth'
     // task-bgd2 was approved once and came back, because its paper could not be issued.
-    return { ...own, ...(row.id === 'task-bgd2' && { issueError: 'Đơn vị chưa có định mức năm nay. Muốn cấp vẫn phải ghi lý do duyệt ngoại lệ.', approvedAt: ago(1) }), hangMuc: 'dich-vu', soTien: 84000000, note: '', attachment: 'f3/bao-gia.pdf',
+    return { ...own, ...(row.id === 'task-bgd2' && { issueError: 'Đơn vị chưa có định mức năm nay. Muốn vẫn cấp, hãy ghi vì sao vẫn duyệt.', approvedAt: ago(1) }), hangMuc: 'dich-vu', soTien: 84000000, note: '', attachment: 'f3/bao-gia.pdf',
       ...staff(row.initiator, unit, null, 'Chuyên viên', `tp-${unit}`), ...budget(unit), ...rule(row.aiVerdict === 'hop-le' ? null : 'Số tiền vượt định mức còn lại của đơn vị') }
   }
   if (row.taskDefinitionKey === 'hcthReview') {

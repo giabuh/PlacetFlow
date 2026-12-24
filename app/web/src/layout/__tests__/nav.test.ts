@@ -33,7 +33,7 @@ test('managing and administration follow the role', () => {
   assert.deepEqual(ids(navGroups({ roles: ['nhan-vien'], reviewer: false, registers: true })[1].items), ['registers'])
   const board = navGroups({ roles: ['ban-giam-doc'], taskCount: 0, hasInsights: false })
   assert.deepEqual(ids(board[1].items), ['overview', 'operations', 'admin', 'banSao', 'hopDen'])
-  assert.deepEqual(board[2], { id: 'system', label: 'Hệ thống', items: [{ id: 'settings', title: 'Tổ chức', icon: 'building-2', href: '#/cai-dat' }] })
+  assert.deepEqual(board[2], { id: 'system', label: 'Hệ thống', items: [{ id: 'settings', title: 'Tên tổ chức', icon: 'building-2', href: '#/cai-dat' }] })
   const sys = navGroups({ roles: ['quan-tri-he-thong'], reviewer: false, taskCount: 0, hasInsights: false })
   assert.deepEqual(sys.map((g) => g.label), ['Công việc hằng ngày', 'Quản lý', 'Hệ thống'])
   assert.deepEqual(sys[1].items.map((i) => i.href), ['#/lien-thong/cau-hinh'])
