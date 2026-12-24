@@ -360,6 +360,8 @@ export type HandledRequestItem = {
   processInstanceId: string
   process: string | null
   title: unknown
+  initiatorName: string | null
+  amount: number | null // of a request for money whose amount this person may read
   decision: string | null // this person's own last decision on it, and when
   decidedAt: string | null
   waitingFor: string | null // null once it has ended
@@ -370,7 +372,7 @@ export type HandledRequestItem = {
   href: string | null // where this person reads the case
 }
 
-// GET /api/handled?limit=&offset=&dang-chay=1 (the running ones only). Newest first. next: the offset of the older ones, null when there are none.
+// GET /api/handled?limit=&offset=&dang-chay=1 (the running ones only). The latest decision first. next: the offset of the older ones, null when there are none.
 export type HandledResponse = { rows: HandledRequestItem[]; total: number; next: number | null }
 
 export type UploadFileResponse = {

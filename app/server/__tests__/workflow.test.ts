@@ -140,7 +140,8 @@ async function fixture(t: TestContext, options: Partial<WorkflowState> = {}) {
       if (path === '/data/vai_tro?select=ma') return (state.roles ?? ['ctsv']).map((ma) => ({ ma }))
       if (path.startsWith('/data/han_muc_giay?')) return [{ student_id: 'sv1', so_giay_vay_von: 0, so_giay_nvqs: 0 }]
       if (path === '/workflow-dmn/dmn-rule/execute') { state.dmnInput = opts.body as WorkflowState['dmnInput']; return { resultVariables: (state.dmnReasons ?? []).map((r) => [{ name: 'reason', value: r }]) } }
-      if (path === '/workflow/query/historic-process-instances') { state.handledQuery = opts.body as WorkflowState['handledQuery']; return { data: state.handled ?? [] } }
+      if (path === '/workflow/query/historic-process-instances') { if ((opts.body as { variables?: unknown }).variables) state.handledQuery = opts.body as WorkflowState['handledQuery']; return { data: state.handled ?? [] } }
+      if (path === '/workflow/query/historic-task-instances') return { data: [] }
       if (path.startsWith('/data/students?')) return [{ student_id: 'sv1', status: 'dang-hoc' }]
       if (path.startsWith('/workflow/history/historic-process-instances?')) return { total: state.history?.length ?? 0, data: state.history ?? [] }
       if (path.startsWith('/workflow/history/historic-variable-instances?')) {
@@ -544,7 +545,7 @@ test('handled list asks Flowable for the processes this user approved', async (t
   assert.equal(res.statusCode, 200, res.body)
   assert.deepEqual(state.handledQuery!.variables, [{ name: 'approvers', value: '%,tp.hcth,%', operation: 'like', type: 'string' }])
   assert.equal(state.handledQuery!.finished, undefined, 'the finished ones too')
-  assert.deepEqual(res.json().rows[0], { processInstanceId: 'p1', process: 'Duyệt tờ trình', title: 'Máy chiếu', decision: null, decidedAt: null, waitingFor: 'Ban Giám đốc duyệt', ending: null, endedAt: null,
+  assert.deepEqual(res.json().rows[0], { processInstanceId: 'p1', process: 'Duyệt tờ trình', title: 'Máy chiếu', initiatorName: null, amount: null, decision: null, decidedAt: null, waitingFor: 'Ban Giám đốc duyệt', ending: null, endedAt: null,
     escalation: 'Vượt định mức còn lại của đơn vị', issueError: null, href: null })
 })
 

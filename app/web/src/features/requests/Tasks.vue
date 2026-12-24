@@ -40,7 +40,7 @@ import UiSelect from '../../ui/UiSelect.vue'
 import UiTabs from '../../ui/UiTabs.vue'
 
 type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
-type HandledRow = Omit<HandledRequestItem, 'title' | 'issueError'> & { title?: string; issueError?: string | null }
+type HandledRow = Omit<HandledRequestItem, 'title' | 'issueError' | 'initiatorName' | 'amount'> & Partial<Pick<HandledRequestItem, 'initiatorName' | 'amount'>> & { title?: string; issueError?: string | null }
 type GoiYViecHint = { cau: string; nhan: string }
 
 const props = defineProps({ dues: Object as PropType<SharedList<Notice[]>>, // register rows that wait for a group of this person
@@ -229,7 +229,7 @@ watch([() => props.tasks.length, hasReview], docGoiY)
       <UiPanel v-if="handled.length || !handledFailed" id="da-xu-ly" flush>
         <ul v-if="handled.length" class="divide-y divide-ash">
           <UiRow v-for="h in handled" :key="h.processInstanceId" :title="h.title || h.process || ''" :href="h.href ? `${h.href}?ve=tasks` : undefined"
-            :meta="[h.decision && `Bạn đã chọn: ${decisionLabel(h.decision)}`, dateTime(h.decidedAt), h.process !== h.title && h.process].filter(Boolean).join(' · ')">
+            :meta="[h.initiatorName, h.amount && money(h.amount), h.decision && `Bạn đã chọn: ${decisionLabel(h.decision)}`, dateTime(h.decidedAt), h.process !== h.title && h.process].filter(Boolean).join(' · ')">
             <template #status><UiBadge :tone="toneOf('handled', h)">{{ handledNow(h) }}</UiBadge></template>
             <p v-if="h.escalation" class="mt-0.5 text-small text-steel">Tự động chuyển cấp: {{ h.escalation }}</p>
             <p v-if="h.issueError" class="mt-0.5 text-small text-red-deep">{{ h.issueError }}</p>
