@@ -236,7 +236,7 @@ const GRAPH_HEIGHT = 'height: max(440px, calc(100vh - 29rem))'
   <div class="flex flex-col gap-4">
     <UiPanel>
       <div class="flex flex-wrap items-end gap-3">
-        <label class="flex w-full flex-col gap-1.5 text-small font-medium sm:w-72">
+        <label class="flex w-full flex-col gap-1.5 text-small font-semibold sm:w-72">
           Tìm một mục
           <input v-model="q" type="search" :class="input" placeholder="Ví dụ: marketing" @input="finder.schedule()" />
         </label>

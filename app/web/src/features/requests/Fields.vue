@@ -79,7 +79,7 @@ const amountOf = (field: FormFieldView) => (isMoney(field) ? readAmount(String(v
 const inWords = (field: FormFieldView) => { const n = amountOf(field), day = values.value[field.id]; return n !== null && n >= 0 ? amountWords(n) : field.type === 'date' ? dayWords(day) : '' }
 function hintOf(field: FormFieldView) {
   const rule = field.device ? DEVICE_RULE[field.device as DeviceKind] : field.id === 'attachment' ? FILE_RULE : inWords(field) ? ''
-    : field.type === 'date' ? 'Gõ ngày/tháng/năm, hoặc chọn trên lịch.' : isMoney(field) ? 'Gõ số tiền, ví dụ 12.500.000.' : ''
+    : field.type === 'date' ? values.value[field.id] ? '' : 'Gõ ngày/tháng/năm, hoặc chọn trên lịch.' : isMoney(field) ? 'Gõ số tiền, ví dụ 12.500.000.' : ''
   return [field.hint, rule].filter(Boolean).join(' ') || undefined
 }
 function missing(field: FormFieldView) {

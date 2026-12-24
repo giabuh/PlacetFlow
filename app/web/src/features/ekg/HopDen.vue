@@ -161,12 +161,12 @@ watch(inject(RELOAD)!, load)
   <div class="flex flex-col gap-4 print:gap-2">
     <UiPanel v-if="!seq" flush>
       <form role="search" class="grid grid-cols-2 items-start gap-3 border-b border-ash px-4.5 py-3.5 lg:grid-cols-6" @submit.prevent="set('q', filters.q)">
-        <label class="col-span-2 flex min-w-0 flex-col gap-1.5 text-small font-medium">Tìm
+        <label class="col-span-2 flex min-w-0 flex-col gap-1.5 text-small font-semibold">Tìm
           <input id="hop-den-tim" type="search" :class="input" class="font-normal" :placeholder="`Nội dung, ${t('quyTrinh')} hoặc người quyết định`" maxlength="100" :value="filters.q" @input="onType(($event.target as HTMLInputElement).value)" />
         </label>
-        <div class="flex min-w-0 flex-col gap-1.5"><label for="hop-den-quyet-dinh" class="text-small font-medium">Quyết định</label>
+        <div class="flex min-w-0 flex-col gap-1.5"><label for="hop-den-quyet-dinh" class="text-small font-semibold">Quyết định</label>
           <UiSelect id="hop-den-quyet-dinh" :model-value="filters['quyet-dinh']" :options="DECISION_OPTIONS" @update:model-value="(v: string) => set('quyet-dinh', v)" /></div>
-        <div class="flex min-w-0 flex-col gap-1.5"><label for="hop-den-nguoi" class="text-small font-medium">Người quyết định</label>
+        <div class="flex min-w-0 flex-col gap-1.5"><label for="hop-den-nguoi" class="text-small font-semibold">Người quyết định</label>
           <UiSelect id="hop-den-nguoi" :model-value="filters.nguoi" :options="peopleOptions" @update:model-value="(v: string) => set('nguoi', v)" /></div>
         <UiField id="hop-den-tu" label="Từ ngày"><UiDate id="hop-den-tu" :max="day('den') || undefined" :model-value="filters.tu" @change="set('tu', $event)" /></UiField>
         <UiField id="hop-den-den" label="Đến ngày"><UiDate id="hop-den-den" :min="day('tu') || undefined" :model-value="filters.den" @change="set('den', $event)" /></UiField>
