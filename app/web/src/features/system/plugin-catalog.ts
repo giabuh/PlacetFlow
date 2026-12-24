@@ -50,7 +50,7 @@ export function sourceLabel(source: Pick<PluginSource, 'kind'> | null | undefine
 
 // The server's answer for a plugin installed from another source (preview warning or install 400): the page then asks for the replace tick.
 export const sourceChanged = (preview: Pick<PluginPreviewResponse, 'warnings'> | null | undefined, error: { code?: string; message?: string } | null | undefined): boolean =>
-  error?.code === 'NGUON_KHAC' || (preview?.warnings ?? []).some((m) => String(m).startsWith('Plugin này đã cài từ nguồn khác'))
+  error?.code === 'NGUON_KHAC' || (preview?.warnings ?? []).some((m) => String(m).startsWith('Tiện ích này đã cài từ nguồn khác'))
 
 // After installing a fixed version over a plugin the revocation switched off (answer flag replaceContainer): nothing starts by itself,
 // the revoked image may still be running. `hasRun` is true when the answer carries a run command to show.

@@ -82,7 +82,7 @@ test('bad catalog keys are named', () => {
 test('checkCoreVersion refuses a manifest that needs a newer core', () => {
   assert.equal(checkCoreVersion({ minCore: '1.2.0' }, '1.10.0'), null)
   assert.equal(checkCoreVersion({}, '0.0.1'), null)
-  assert.equal(checkCoreVersion({ minCore: '0.2.0' }, '0.1.9'), 'Plugin cần PlacetFlow từ 0.2.0')
+  assert.equal(checkCoreVersion({ minCore: '0.2.0' }, '0.1.9'), 'Tiện ích cần PlacetFlow từ 0.2.0')
   assert.equal(checkCoreVersion({ minCore: '1.0.0' }, '1.0.0'), null)
 })
 test('the JSON Schema file has the catalog keys', { skip: noDocs }, () => {

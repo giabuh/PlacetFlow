@@ -130,11 +130,11 @@ function pluginRoute(route: string, method: string, body: Record<string, unknown
     const plugin = { ...F.pluginMstCheck(), id: manifest!.id, version: manifest!.version, manifest, enabled: old ? old.enabled : true, usedBy: old?.usedBy ?? [], runs: old?.runs ?? [] } as F.MockPluginItem
     state.plugins = old ? state.plugins.map((p) => (p.id === plugin.id ? plugin : p)) : [...state.plugins, plugin]
     const keepOld = old || params.has('secretNull')
-    return { plugin, clientId: `plugin-${manifest!.id}`, secret: keepOld ? null : F.pluginSecret(), ...(!old && params.has('secretNull') && { message: 'Client Keycloak đã có sẵn nên chưa có mật khẩu; hãy tạo mật khẩu mới cho plugin.' }) }
+    return { plugin, clientId: `plugin-${manifest!.id}`, secret: keepOld ? null : F.pluginSecret(), ...(!old && params.has('secretNull') && { message: 'Tài khoản kết nối đã có sẵn nên chưa có khóa; hãy tạo khóa mới cho tiện ích.' }) }
   }
   const [, , , id, action] = route.split('/')
   const row = find(decodeURIComponent(id))
-  if (!row) throw apiError(404, { message: 'Không tìm thấy plugin' })
+  if (!row) throw apiError(404, { message: 'Không tìm thấy tiện ích' })
   if (action === 'secret') return { clientId: `plugin-${row.id}`, secret: F.pluginSecret() }
   row.enabled = action === 'enable'
   return { plugin: row, usedBy: row.usedBy }

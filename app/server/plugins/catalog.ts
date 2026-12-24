@@ -288,7 +288,7 @@ export function createCatalog({ db, env = process.env, log = console, now = Date
       return { json, source: { kind: 'catalog', url: r.url, keyId: r.key_id, sha256: e.sha256 }, catalog: { name: r.name, keyId: r.key_id, sha256: e.sha256 } }
     }
     if (revoked) fail(`Phiên bản này đã bị thu hồi: ${revoked.reason}`)
-    fail('Không tìm thấy plugin này trong các danh mục')
+    fail('Không tìm thấy tiện ích này trong các kho')
   }
 
   // The reason a stored, trusted index revokes id@version: any configured catalog (a manual or URL install), or one source (an installed plugin).

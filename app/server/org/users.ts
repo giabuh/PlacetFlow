@@ -3,11 +3,14 @@
 import type { FastifyInstance, FastifyRequest, FastifySchema, RouteShorthandOptions } from 'fastify'
 import { HttpError } from '../errors.ts'
 import type { IdpOptions, IdpResponse, bffToken as platformBffToken, gw as platformGw, idp as platformIdp } from '../infra/platform.ts'
-import { managedRoles } from './model.ts'
-import type { CreatedUserResponse, KeycloakCallOptions, KeycloakClient, KeycloakRole, KeycloakUser, OkResponse, StaffRow, TermKey, UnitRow, UserRow, UsersResponse, WarnLogger } from './types.ts'
+import { managedRoles, plain } from './model.ts'
+import type { CreatedUserResponse, KeycloakCallOptions, KeycloakClient, KeycloakRole, KeycloakUser, PasswordResponse, StaffRow, TermKey, UnitRow, UserRow, UsersResponse, WarnLogger } from './types.ts'
 
 export const SYSTEM_ADMIN = 'quan-tri-he-thong'
+// The roles that administer, and `admin`, which holds every other role: ?state=admin lists who has one.
+export const ADMIN_ROLES = [SYSTEM_ADMIN, 'quan-tri-quy-trinh', 'admin']
 const PAGE = 20
+const MANY = 1000
 const SERVICE = 'service-account-'
 const enc = encodeURIComponent
 const BAD_INPUT = 'Dữ liệu chưa hợp lệ'
@@ -22,6 +25,7 @@ const body = (properties: Record<string, unknown>, optional: string[] = []) => (
 const staff = { unit: { type: ['string', 'null'], maxLength: 100 }, title: name } // optional: the staff record (nhan_su.can_bo)
 const NO_BLANK = 'Người đã có hồ sơ chỉ chuyển được sang đơn vị khác, không bỏ trống được'
 const quote = (v: string): string => `"${v.replace(/[\\"]/g, '\\$&')}"` // PostgREST in.(…) quoting
+type UserFilter = { q?: string; unit?: string; role?: string; state?: 'locked' | 'admin' }
 const route = (schema?: FastifySchema): RouteShorthandOptions => ({ attachValidation: true, schema })
 
 // Web Crypto, as the mock loads this file in a browser. Read aloud or typed from paper: no letter that looks like another, and never a leading sign a spreadsheet takes for a formula. 60 bits.
@@ -106,22 +110,51 @@ export function userRoutes(app: FastifyInstance, { idp, gw, bffToken, w, onOrgCh
     for (const [method, reps] of jobs) if (reps.length) await kc(req, `/users/${uid}/role-mappings/realm`, { method, body: reps })
   }
 
-  app.get('/api/users', route({ querystring: { type: 'object', properties: { q: { type: 'string', maxLength: 100 }, page: { type: 'integer', minimum: 1 } } } }), async (req): Promise<UsersResponse> => {
+  const everyPage = async (req: FastifyRequest, path: string): Promise<KeycloakUser[]> => {
+    const all: KeycloakUser[] = []
+    for (;;) {
+      const { body } = await kc<KeycloakUser[]>(req, `${path}?first=${all.length}&max=${MANY}&briefRepresentation=true`, undefined, { notFound: 'role' })
+      all.push(...body)
+      if (body.length < MANY) return all
+    }
+  }
+  const holdersOf = (req: FastifyRequest, role: string): Promise<KeycloakUser[]> => everyPage(req, `/roles/${enc(role)}/users`).catch((e: unknown) => { if ((e as HttpError).status !== 404) throw e; return [] })
+
+  // What a search or a filter leaves, in the order of the login names.
+  // shortcut: reads every account, because Keycloak minds accents and knows no units; fine for some thousands of them.
+  async function narrowed(req: FastifyRequest, { q = '', unit, role, state }: UserFilter): Promise<KeycloakUser[]> {
+    const roles = role ? [role] : state === 'admin' ? ADMIN_ROLES : null
+    const found = roles ? (await Promise.all(roles.map((r) => holdersOf(req, r)))).flat() : await everyPage(req, '/users')
+    let users = [...new Map(found.map((u) => [u.id, u])).values()].filter((u) => !u.username?.startsWith(SERVICE))
+    if (unit !== undefined) {
+      const inUnit = new Set((await gw<{ ma_cb: string }[]>(await bffToken(), `/data/ns_can_bo?select=ma_cb${unit ? `&don_vi=eq.${enc(unit)}` : ''}`)).map((r) => r.ma_cb))
+      users = users.filter((u) => inUnit.has(u.username) === !!unit)
+    }
+    if (state === 'locked') users = users.filter((u) => u.enabled === false)
+    const words = plain(q).split(/\s+/).filter(Boolean)
+    return users.filter((u) => { const hay = plain(`${u.lastName ?? ''} ${u.firstName ?? ''} ${u.username} ${u.email ?? ''}`); return words.every((x) => hay.includes(x)) })
+      .sort((a, b) => a.username.localeCompare(b.username))
+  }
+
+  // unit: a code, or empty for people in no unit.
+  const query = { type: 'object', properties: { q: { type: 'string', maxLength: 100 }, page: { type: 'integer', minimum: 1 }, unit: name, role: name, state: { type: 'string', enum: ['locked', 'admin'] } } }
+  app.get('/api/users', route({ querystring: query }), async (req): Promise<UsersResponse> => {
     guard(req)
-    const { q = '', page = 1 } = req.query as { q?: string; page?: number }
-    const search = q ? `&search=${enc(q)}` : ''
-    const [list, count, known] = await Promise.all([
-      kc<KeycloakUser[]>(req, `/users?first=${(page - 1) * PAGE}&max=${PAGE}&briefRepresentation=true${search}`),
-      kc<number>(req, `/users/count?${search.slice(1)}`),
+    const { page = 1, ...filter } = req.query as UserFilter & { page?: number }
+    const from = (page - 1) * PAGE
+    const some = filter.q?.trim() || filter.unit !== undefined || filter.role || filter.state
+    const [[users, total], known] = await Promise.all([
+      some ? narrowed(req, filter).then((all) => [all.slice(from, from + PAGE), all.length] as const)
+        : Promise.all([kc<KeycloakUser[]>(req, `/users?first=${from}&max=${PAGE}&briefRepresentation=true`), kc<number>(req, '/users/count')])
+          .then(([list, count]) => [list.body.filter((u) => !u.username?.startsWith(SERVICE)), count.body] as const),
       catalog(),
     ])
-    const users = list.body.filter((u) => !u.username?.startsWith(SERVICE))
     const recs = new Map((await staffOf(users.map((u) => u.username))).map((r) => [r.ma_cb, r]))
     const rows = await Promise.all(users.map(async (u) => {
       const [have, password] = await Promise.all([rolesOf(req, u.id), hasPassword(req, u.id)])
       return { ...row(u, have.filter((r) => known.has(r))), unit: recs.get(u.username)?.don_vi ?? null, title: recs.get(u.username)?.chuc_vu ?? '', hasPassword: password }
     }))
-    return { rows, total: count.body }
+    return { rows, total }
   })
 
   app.post('/api/users', route({ body: body({ username: { type: 'string', pattern: '^(?!service-account-)[a-z0-9._-]{3,60}$' }, firstName: name, lastName: name, email, roles, ...staff, firstPassword: { type: 'boolean' } }, ['unit', 'title', 'firstPassword']) }), async (req, reply): Promise<CreatedUserResponse> => {
@@ -139,7 +172,7 @@ export function userRoutes(app: FastifyInstance, { idp, gw, bffToken, w, onOrgCh
     await mapRoles(req, uid, picked, [])
     try { await writeStaff(rec) } catch (e) {
       req.log.warn({ detail: (e as HttpError).detail ?? (e as Error).message }, 'staff record not saved')
-      throw new HttpError(502, 'Đã tạo tài khoản nhưng chưa lưu đơn vị, hãy mở Sửa để lưu lại')
+      throw new HttpError(502, 'Đã tạo tài khoản nhưng chưa lưu đơn vị, hãy mở người đó trong danh sách để lưu lại')
     }
     onOrgChange()
     const made = row({ id: uid, ...rep }, picked)
@@ -217,10 +250,15 @@ export function userRoutes(app: FastifyInstance, { idp, gw, bffToken, w, onOrgCh
     return { ok: true }
   })
 
-  app.post('/api/users/:id/password', route({ params: id, body: body({ password: { type: 'string', minLength: 1, maxLength: 128 } }) }), async (req): Promise<OkResponse> => {
+  // Without a password in the body one is made, answered this once.
+  app.post('/api/users/:id/password', route({ params: id, body: body({ password: { type: 'string', minLength: 1, maxLength: 128 } }, ['password']) }), async (req, reply): Promise<PasswordResponse> => {
     guard(req)
     const u = await target(req)
-    await setPassword(req, u.id, (req.body as { password: string }).password)
-    return { ok: true }
+    const given = (req.body as { password?: string }).password
+    const password = given ?? newPassword()
+    await setPassword(req, u.id, password)
+    if (given !== undefined) return { ok: true }
+    reply.header('Cache-Control', 'no-store')
+    return { ok: true, password }
   })
 }

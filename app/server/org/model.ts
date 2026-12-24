@@ -7,8 +7,10 @@ type UnitLike = Pick<UnitRow, 'ma_dv' | 'nhom_truong'>
 export const CODE = /^[a-z0-9_-]{1,60}$/
 export const isProtected = (code: string): boolean => ['admin', 'nhan-vien', 'ban-giam-doc', 'quan-tri-quy-trinh', 'quan-tri-he-thong', 'offline_access', 'uma_authorization'].includes(code) || code.startsWith('default-roles-')
 
+export const plain = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase()
+
 export function slug(text: string, fallback: string): string {
-  const s = text.normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase()
+  const s = plain(text)
     .replace(/[^a-z0-9]+/g, '-').replace(/^-+/, '').slice(0, 40).replace(/-+$/, '')
   return s || fallback
 }

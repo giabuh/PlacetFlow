@@ -52,7 +52,7 @@ async function harness(t: TestContext, { user = ADMIN, rows = [], used = {}, ens
   const app = await buildApp({ logger, gw, idp: async <T = unknown>() => ({ status: 200, body: [] as T }) as IdpResponse<T>, bffToken: async () => 'service', verifyUser: async () => user, clients, deployedUsing, ...(core ? { coreVersion: () => core } : {}) })
   t.after(() => app.close())
   const call = (url: string, payload?: Record<string, unknown>, method: 'GET' | 'POST' | 'DELETE' = 'POST') => app.inject({ method, url, headers: { authorization: 'Bearer t' }, ...(payload === undefined ? {} : { payload }) })
-  return { call, table, writes, ensured }
+  return { call, table, writes, ensured, app }
 }
 const row = (version = '1.0.0', enabled = true): PluginRow => ({ id: 'mst-check', version, manifest: withVersion(version), enabled })
 
@@ -92,7 +92,7 @@ test('a new install whose client already existed tells the admin to generate a s
   const res = await call('/api/admin/plugins', { manifest: GOOD })
   assert.equal(res.statusCode, 200)
   assert.equal(res.json<PluginInstallResponse>().secret, null)
-  assert.match(res.json<PluginInstallResponse>().message!, /mật khẩu/)
+  assert.match(res.json<PluginInstallResponse>().message!, /khóa/)
 })
 
 test('reinstalling the same major replaces the manifest and keeps enabled state without a new secret', async (t) => {
@@ -188,11 +188,11 @@ test('a plugin that needs a newer core is refused and not saved', async (t) => {
   const { call, table, ensured } = await harness(t, { core: '0.1.0' })
   const res = await call('/api/admin/plugins', { manifest: { ...GOOD, minCore: '0.2.0' } })
   assert.equal(res.statusCode, 400)
-  assert.equal(res.json<{ message: string }>().message, 'Plugin cần PlacetFlow từ 0.2.0')
+  assert.equal(res.json<{ message: string }>().message, 'Tiện ích cần PlacetFlow từ 0.2.0')
   assert.equal(table.size + ensured.length, 0)
   assert.equal((await call('/api/admin/plugins', { manifest: { ...GOOD, minCore: '0.1.0' } })).statusCode, 200)
   const pv = await call('/api/admin/plugins/preview', { manifest: { ...GOOD, minCore: '9.0.0' } })
-  assert.ok(pv.json<PluginPreviewResponse>().problems.includes('Plugin cần PlacetFlow từ 9.0.0'))
+  assert.ok(pv.json<PluginPreviewResponse>().problems.includes('Tiện ích cần PlacetFlow từ 9.0.0'))
 })
 
 test('GET /api/version answers the core version to a signed-in user', async (t) => {
@@ -212,4 +212,15 @@ test('a deployment pins the multi-operation contract even across minor upgrades'
   assert.deepEqual(reply.json<{ usedBy: PluginUsedProcess[] }>().usedBy, used['plugin.training-tools.v1'])
   assert.equal(table.get(manifest.id)?.version, '1.0.0')
   assert.deepEqual(ensured, [])
+})
+
+test('the list says whether the service of a plugin has asked for work lately; a new install tells how to run it', async (t) => {
+  const { observed } = await import('../readiness.ts')
+  const { call, app } = await harness(t, { rows: [row()] })
+  const connected = async () => (await call('/api/admin/plugins', undefined, 'GET')).json<PluginsListResponse>()[0].connected
+  assert.equal(await connected(), false)
+  observed(app, row(), undefined)
+  assert.equal(await connected(), true)
+  const res = await call('/api/admin/plugins', { manifest: { ...GOOD, id: 'khac' } })
+  assert.ok(res.json<PluginInstallResponse>().run)
 })

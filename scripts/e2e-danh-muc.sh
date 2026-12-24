@@ -185,7 +185,7 @@ shots thay-nguon "Đã cài từ nguồn khác" dialog
 # --- 7. Another source is refused until replaceSource: true; the plugin stays off through the swap and can then be switched on.
 pick=$(jq -nc --arg u "$BUNDLE" '{id:"mst-check",version:"1.0.2",catalog:$u}')
 call "xem trước nêu cảnh báo nguồn khác" 200 "$SYS" POST /admin/plugins/catalog/preview "$pick"
-field "cảnh báo thay nguồn" '.warnings[0] | startswith("Plugin này đã cài từ nguồn khác")' true
+field "cảnh báo thay nguồn" '.warnings[0] | startswith("Tiện ích này đã cài từ nguồn khác")' true
 call "cài từ nguồn khác bị từ chối" 400 "$SYS" POST /admin/plugins/catalog/install "$pick"
 field "mã lỗi NGUON_KHAC" .code NGUON_KHAC
 call "cài từ gói khi xác nhận thay nguồn" 200 "$SYS" POST /admin/plugins/catalog/install "$(jq -c '. + {replaceSource:true}' <<<"$pick")"

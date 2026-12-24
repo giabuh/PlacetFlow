@@ -331,7 +331,7 @@ watch(inject(RELOAD)!, load)
       <ul v-if="confirming.plugin.usedBy?.length" class="list-disc pl-5 text-body">
         <li v-for="p in confirming.plugin.usedBy" :key="p.key">{{ p.name || p.key }}</li>
       </ul>
-      <p v-else class="text-body text-fog">Hiện chưa có {{ t('quyTrinh') }} nào đang dùng plugin này.</p>
+      <p v-else class="text-body text-fog">Hiện chưa có {{ t('quyTrinh') }} nào đang dùng tiện ích này.</p>
     </template>
   </UiDialog>
 </template>
