@@ -6,6 +6,8 @@ import assert from 'node:assert/strict'
 import { mountSfc } from '../../../../dev/mount-sfc.mts'
 import { NAVIGATE } from '../../../core/run.ts'
 import { apiError, noAnswer } from '../../../core/api-error.ts'
+import { formOf } from '../ban-do.ts'
+import { kept, NEW } from '../../registers/kept.ts'
 import { REGISTRY } from './ban-do-fixtures.test.ts'
 
 register('./api-feed-hook.mts', import.meta.url) // after mount-sfc's hook, so it answers first
@@ -50,7 +52,49 @@ test('choose, check, agree: the proposal is there without asking, and one send c
   const body = last(sent, '/lien-thong/tep')!
   assert.deepEqual([body.ten, body.don_vi], ['Nhà cung cấp 2026', 'mh'])
   assert.deepEqual([(body.dang_ky as Record<string, unknown>).thuc_the, (body.dang_ky as Record<string, unknown>).goc], ['Vendor', []], 'nothing is trusted over another department unless asked')
-  assert.deepEqual(went, ['lienThong'])
+  assert.deepEqual(went, ['xemDuLieu'], 'its own page: who sees it and what it is used for')
+})
+
+test('before it is stored: what it is used for, which columns nobody else sees, and where such a list belongs', async () => {
+  const cols = [{ name: 'ma', label: 'Mã', kieu: 'text' }, { name: 'ten', label: 'Tên hàng', kieu: 'text' }, { name: 'sl', label: 'Số lượng', kieu: 'text' }]
+  const answers = { '/lien-thong/tep/xem-truoc': { columns: cols, mau: [['K1', 'Giấy', '1.250'], ['K2', 'Bút', '40']], soDong: 2, khacBiet: null, cotDoi: null, problems: [] },
+    '/lien-thong/tep/goi-y': { ...PROPOSAL, thuc_the: 'Asset', [KEY]: 'ma', khai_niem: { ten: 'Asset.name' } } }
+  const { page, went, choose, click } = await mount(answers, { taoSo: true })
+  await choose('Tồn kho.csv', 'Mã,Tên hàng,Số lượng\nK1,Giấy,1.250\nK2,Bút,40')
+  await click('tiep')
+  assert.match(page.text, /xem lại\. Không ai khác thấy, và chưa dùng để kiểm tra đề nghị nào.*nhắc ngày kiểm tra thì dùng Sổ dữ liệu/)
+  assert.doesNotMatch(page.text, /người duyệt thấy/i)
+  await click('sua-nghia')
+  assert.match(page.text, /Ví dụ: 1\.250; 40/)
+  assert.doesNotMatch(page.text, /giá trị khác nhau|tin dữ liệu này/)
+  await click('thanh-so')
+  assert.deepEqual(went, ['registerNew'])
+  const made = kept.get(NEW)!
+  assert.deepEqual([made.create!.name, made.create!.columns.map((c) => [c.name, c.type]), made.pasted!.rows.length], ['Tồn kho', [['Mã 2', 'text'], ['Tên hàng', 'text'], ['Số lượng', 'number']], 2])
+  // Who may not make one is told who can; a file that is used says for what.
+  const other = await mount(answers)
+  await other.choose('a.csv'); await other.click('tiep')
+  assert.equal(other.page.el('thanh-so'), null)
+  assert.match(other.page.text, /Trưởng đơn vị hoặc Quản trị quy trình tạo được sổ/)
+  const used = await mount({})
+  await used.choose('a.csv'); await used.click('tiep')
+  assert.match(used.page.text, /cảnh báo/)
+  assert.equal(used.page.el('khong-dung'), null)
+})
+
+test('trying another kind of row and coming back keeps what the columns were', async () => {
+  let form = { ...formOf('', PROPOSAL as never), don_vi: 'mh' }
+  const page = await mountSfc('features/ekg/YNghiaCot.vue', { modelValue: form, columns: COLUMNS, concepts: REGISTRY.concepts, file: true, 'onUpdate:modelValue': (f: typeof form) => { form = f } })
+  const pick = async (label: string) => {
+    await page.click('lt-kind'); await page.settle()
+    const said = (n: { text: string; children: { text: string }[] }): string => n.text + n.children.map((c) => said(c as never)).join('')
+    ;(page.find((p) => p.role === 'listbox')!.children.find((n) => said(n).trim() === label)!.props.onClick as () => void)()
+    await page.settle()
+  }
+  await pick('Tài sản'); await page.give({ modelValue: form })
+  assert.deepEqual(form.khai_niem, {})
+  await pick('Nhà cung cấp')
+  assert.deepEqual(form.khai_niem, PROPOSAL.khai_niem)
 })
 
 test('another file takes its own name, until the person wrote one', async () => {
@@ -100,10 +144,11 @@ test('without a proposal the person picks the meaning; with rows it would refuse
 })
 
 test('a new version needs two steps and no meaning', async () => {
-  const { page, sent, went, choose, click } = await mount({ '/lien-thong/tep/xem-truoc': { columns: COLUMNS, mau: [], soDong: 2, khacBiet: { them: 1, bot: 0, sua: 2 }, cotDoi: null, problems: [] } }, { nguon: 'ncc' }, [STORED])
+  const { page, sent, went, choose, click } = await mount({ '/lien-thong/tep/xem-truoc': { columns: COLUMNS, mau: [], soDong: 2, khacBiet: { them: 1, bot: 0, sua: 2 }, doi: [{ dong: '0101', cot: 'STK', cu: '190', moi: '' }], cotDoi: null, problems: [] } }, { nguon: 'ncc' }, [STORED])
   assert.doesNotMatch(page.text, /nói về gì/)
   await choose('a.csv')
   assert.match(page.text, /Thêm 1, sửa 2 dòng so với bản trước/)
+  assert.match(page.text, /“0101”, STK: 190 → trống/)
   await click('gui-tep')
   assert.deepEqual(Object.keys(last(sent, '/lien-thong/tep')!), ['slug', 'csv'])
   assert.deepEqual(went, ['lienThong'])

@@ -61,7 +61,9 @@ async function load() {
     .map(async (v) => { proposals[v.viecId!] = await api<Proposal>(`/tasks/${encodeURIComponent(v.viecId!)}/lien-thong`).catch(() => null) }))
 }
 
-const viec = computed(() => viecOf((map.value?.open ?? []) as OpenItem[], map.value?.sources ?? [], groups.value ?? []))
+// A head follows what touches the data of their units; what another unit has to settle there is not theirs to open.
+const near = (o: OpenItem) => props.quanTri || !mine.value?.donVi.length || !!o.viecId || mine.value.donVi.some((u) => u.code === o.unit) || sources.value.some((s) => s.view === o.view)
+const viec = computed(() => viecOf(((map.value?.open ?? []) as OpenItem[]).filter(near), map.value?.sources ?? [], groups.value ?? []))
 const waiting = computed(() => viec.value.filter((v) => v.group === 'ban').map((v) => ({ ...v, differ: v.viecId ? differing(proposals[v.viecId]) : null })))
 const ALL = 20
 const filter = ref<'cho' | 'xong'>('cho')
@@ -160,7 +162,7 @@ if (reload) watch(reload, load)
     </UiPanel>
 
     <UiPanel v-if="mine || map" id="nguon-du-lieu" flush title="Tệp và nguồn dữ liệu">
-      <UiEmpty v-if="!sources.length" icon="table" title="Chưa có dữ liệu nào" :text="mine?.donVi.length ? `Tải tệp Excel của phòng lên để ${t('nguoiDuyet')} có số liệu khi xét ${t('hoSo')}.` : `Trưởng ${t('donVi')} tải tệp lên thì dữ liệu hiện ở đây.`" />
+      <UiEmpty v-if="!sources.length" icon="table" title="Chưa có dữ liệu nào" :text="mine?.donVi.length ? 'Tải tệp Excel của phòng lên. Trước khi lưu, trang nói rõ tệp được dùng vào việc gì và ai xem được.' : `Trưởng ${t('donVi')} tải tệp lên thì dữ liệu hiện ở đây.`" />
       <ul v-else class="divide-y divide-ash">
         <UiRow v-for="s in sources" :id="s.file ? `nguon-${s.file.slug}` : undefined" :key="s.view" :title="s.name" :meta="metaOf(s)" :href="seen(s)">
           <template v-if="s.file && (s.file.dangKy !== 'hoat-dong' || age(s.file.docLuc).stale)" #status>

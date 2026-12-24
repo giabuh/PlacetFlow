@@ -4,7 +4,7 @@
      missing starts at the third. -->
 <script setup lang="ts">
 import { computed, inject, nextTick, onMounted, ref } from 'vue'
-import type { LienThongCuaToiResponse, MappingGoiYResponse, RegisterNguonResponse, TepGoiYResponse, TepPreviewResponse, TepUploadResponse } from '../../../../server/ekg/types.ts'
+import type { LienThongCuaToiResponse, MappingGoiYResponse, RegisterNguonResponse, TepDuLieuResponse, TepGoiYResponse, TepPreviewResponse, TepUploadResponse } from '../../../../server/ekg/types.ts'
 import { api } from '../../core/api.ts'
 import { isNoAnswer } from '../../core/api-error.ts'
 import { readTable } from '../../core/excel.ts'
@@ -24,10 +24,13 @@ import UiPageHeader from '../../ui/UiPageHeader.vue'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiSelect from '../../ui/UiSelect.vue'
 import { formGap, formOf, type SourceForm } from './ban-do.ts'
-import { changeText, inFile, meaningOf, MAX_TEXT, TOO_LARGE, type ColumnShapes } from './tep.ts'
+import { cellText, changeText, examplesOf, inFile, meaningOf, MAX_TEXT, TOO_LARGE, usesOf, type ColumnShapes } from './tep.ts'
+import { sheetOf } from '../../../../server/registers/model.ts'
+import { kept, NEW } from '../registers/kept.ts'
+import { guess } from '../registers/paste.ts'
 import YNghiaCot from './YNghiaCot.vue'
 
-const props = defineProps<{ nguon?: string }>()
+const props = defineProps<{ nguon?: string; taoSo?: boolean }>()
 const navigate = inject(NAVIGATE)!
 const back = { label: 'Dữ liệu của phòng', href: routeOf('lienThong') }
 
@@ -108,6 +111,20 @@ const editing = ref(false)
 const wrong = ref<string[]>([]) // the rows this meaning would refuse
 const columns = computed(() => (finishing.value ? source.value!.columns : preview.value?.columns ?? []))
 const said = computed(() => (form.value ? meaningOf(form.value, columns.value, mine.value!.concepts) : null))
+// What it will be used for, said before it is stored; the columns nothing reads are kept to be looked at, no more.
+const uses = computed(() => usesOf(Object.values(form.value?.khai_niem ?? {})))
+const idle = computed(() => (uses.value.length ? said.value?.unused ?? [] : columns.value.map((c) => c.label)))
+const stored = ref<string[][]>([]) // of a file that is in already
+const examples = computed(() => examplesOf(columns.value, finishing.value ? stored.value : preview.value?.mau ?? []))
+// A list whose rows are corrected, counted or reminded of is a register: the same file, on its way there.
+function toRegister() {
+  problem.value = ''
+  try {
+    const pasted = sheetOf(csv.value, [])
+    kept.set(NEW, { pasted, watch: {}, create: { ...guess(pasted, []), name: name.value.trim().slice(0, 80) } })
+    navigate('registerNew')
+  } catch { problem.value = 'Sổ dữ liệu nhận từ 1 đến 500 dòng mỗi lần. Hãy tạo sổ trống rồi nhập từng phần.' }
+}
 const owner = computed(() => source.value?.donVi ?? unit.value)
 const noProposal = ref('')
 async function propose() {
@@ -118,6 +135,7 @@ async function propose() {
       const answer = finishing.value
         ? await api<MappingGoiYResponse>('/admin/lien-thong/goi-y', { method: 'POST', body: { view: source.value!.view } })
         : await api<TepGoiYResponse>('/lien-thong/tep/goi-y', { method: 'POST', body: { ten: name.value.trim(), don_vi: unit.value, csv: csv.value } })
+      if (finishing.value && source.value!.xemDuoc) stored.value = await api<TepDuLieuResponse>(`/lien-thong/tep/${encodeURIComponent(source.value!.slug)}/du-lieu`).then((r) => r.rows, () => [])
       form.value = { ...formOf(source.value?.view ?? '', answer), don_vi: owner.value }
       shapes.value = answer.shapes
       wrong.value = ((answer as Partial<TepGoiYResponse>).problems ?? []).map((p) => inFile(p, rows.value))
@@ -135,20 +153,21 @@ async function edit() { editing.value = true; await nextTick(); document.getElem
 const gap = computed(() => (form.value ? formGap({ ...form.value, view: form.value.view || 'moi' }) : ''))
 function change(next: SourceForm) { form.value = next; wrong.value = [] }
 
-const leave = (title: string, message = '') => { toast({ title, message }); navigate('lienThong') }
-const finish = (state: string | undefined, what: string) => (state === 'hoat-dong' ? leave(`${what} đã dùng được`, `${T('nguoiDuyet')} thấy dữ liệu này khi xét ${t('hoSo')}.`)
+const leave = (title: string, message = '', slug?: string) => { toast({ title, message }); if (slug) navigate('xemDuLieu', { slug }); else navigate('lienThong') }
+// The page of its rows says for good who sees it and what it is used for.
+const finish = (state: string | undefined, what: string, slug?: string) => (state === 'hoat-dong' ? leave(`Đã lưu ${what}`, uses.value.length ? 'Trang này ghi rõ dữ liệu được dùng vào việc gì.' : 'Bạn xem lại được ở đây bất cứ lúc nào.', slug)
   : state === 'cho-xac-nhan' ? leave(`Đã gửi ${what}`, `Trưởng ${t('donVi')} xác nhận xong là dùng được.`)
     : leave(`Đã lưu ${what}, còn một bước`, 'Bấm “Làm nốt” ở dòng của tệp.'))
 const send = () => work('Đang lưu…', async () => {
   try {
     if (finishing.value) {
       const done = await api<RegisterNguonResponse>('/admin/lien-thong/nguon', { method: 'POST', body: form.value })
-      return finish(done.state, source.value!.ten)
+      return finish(done.state, source.value!.ten, source.value!.xemDuoc ? source.value!.slug : undefined)
     }
     const saved = await api<TepUploadResponse>('/lien-thong/tep', { method: 'POST',
       body: props.nguon ? { slug: props.nguon, csv: csv.value } : { ten: name.value.trim(), don_vi: unit.value, csv: csv.value, dang_ky: form.value } })
     if (props.nguon) return leave(`Đã cập nhật ${source.value!.ten}`, `${changeText(saved.khacBiet)}.`)
-    finish(saved.dangKy, name.value.trim())
+    finish(saved.dangKy, name.value.trim(), saved.slug)
   } catch (e) {
     lost.value = isNoAnswer(e)
     throw new Error(inFile((e as Error).message, finishing.value ? [] : rows.value))
@@ -205,6 +224,10 @@ const check = () => work('Đang kiểm tra…', async () => {
               <ul class="mt-1 flex list-disc flex-col gap-0.5 pl-5"><li v-for="(p, i) in refused.slice(0, 20)" :key="i">{{ p }}</li></ul>
               <p v-if="refused.length > 20" class="mt-1">Và {{ number(refused.length - 20) }} chỗ khác.</p>
             </UiAlert>
+            <div v-if="nguon && preview.doi?.length" id="cho-sua">
+              <p class="text-small font-semibold text-charcoal">{{ preview.doi.length < 5 ? 'Những chỗ được sửa' : 'Năm chỗ sửa đầu tiên' }}</p>
+              <ul class="mt-1 flex list-disc flex-col gap-0.5 pl-5"><li v-for="(d, i) in preview.doi" :key="i" class="wrap-anywhere">{{ cellText(d) }}</li></ul>
+            </div>
             <div v-if="!nguon" class="grid gap-4 md:grid-cols-2">
               <UiField id="tep-ten" v-slot="{ attrs }" label="Tên dữ liệu" required hint="Tên mọi người sẽ thấy, ví dụ: Nhà cung cấp." :error="told && !name.trim() ? 'Hãy đặt tên cho dữ liệu này.' : undefined">
                 <input id="tep-ten" v-bind="attrs" v-model="name" :class="input" maxlength="100" @input="typed = true">
@@ -236,10 +259,9 @@ const check = () => work('Đang kiểm tra…', async () => {
               <p v-if="said.by" class="mt-1">{{ said.by }}</p>
             </div>
             <div v-if="!editing && said.used.length">
-              <p>Các cột được dùng:</p>
+              <p>Hệ thống hiểu các cột:</p>
               <ul class="mt-1 flex list-disc flex-col gap-1 pl-5"><li v-for="x in said.used" :key="x" class="wrap-anywhere">{{ x }}</li></ul>
             </div>
-            <p v-if="!editing && said.unused.length" class="text-small text-fog wrap-anywhere">Không dùng: {{ said.unused.join(', ') }}.</p>
             <p v-if="!editing && form.nguon === 'ai'" class="text-small text-fog">AI chỉ xem tên cột và dạng dữ liệu, không xem nội dung.</p>
           </template>
           <h2 v-else ref="heading" tabindex="-1" class="font-display text-title font-bold focus:outline-none">Tệp này nói về gì?</h2>
@@ -248,7 +270,17 @@ const check = () => work('Đang kiểm tra…', async () => {
             <ul class="mt-1 flex list-disc flex-col gap-0.5 pl-5"><li v-for="(p, i) in wrong.slice(0, 10)" :key="i">{{ p }}</li></ul>
             <p v-if="wrong.length > 10" class="mt-1">Và {{ number(wrong.length - 10) }} chỗ khác.</p>
           </UiAlert>
-          <YNghiaCot v-if="editing" :model-value="form" :columns="columns" :concepts="mine.concepts" :shapes="shapes" :disabled="!!busy" @update:model-value="change" />
+          <YNghiaCot v-if="editing" :model-value="form" :columns="columns" :concepts="mine.concepts" :shapes="shapes" :examples="examples" file :disabled="!!busy" @update:model-value="change" />
+          <div v-if="uses.length" id="dung-lam-gi">
+            <p class="font-semibold text-charcoal">Sau khi lưu, dữ liệu này được dùng để làm gì</p>
+            <ul class="mt-1 flex list-disc flex-col gap-1 pl-5"><li v-for="u in uses" :key="u">{{ u }}</li></ul>
+          </div>
+          <UiAlert v-if="form.thuc_the && idle.length" id="khong-dung" tone="wait">
+            <p v-if="uses.length">Không ai khác thấy các cột {{ idle.map((c) => `“${c}”`).join(', ') }}: chưa việc nào dùng đến. Chỉ bạn và trưởng {{ t('donVi') }} xem lại được.</p>
+            <p v-else>Tệp này được lưu để bạn và trưởng {{ t('donVi') }} xem lại. Không ai khác thấy, và chưa dùng để kiểm tra {{ t('deNghi') }} nào.</p>
+            <p class="mt-1">Muốn sửa từng dòng, theo dõi số lượng hay được nhắc ngày kiểm tra thì dùng Sổ dữ liệu.{{ taoSo ? '' : ` Trưởng ${t('donVi')} hoặc Quản trị ${t('quyTrinh')} tạo được sổ.` }}</p>
+            <template v-if="taoSo && !finishing" #action><UiButton id="thanh-so" size="sm" :disabled="!!busy" @click="toRegister">Tạo sổ từ tệp này</UiButton></template>
+          </UiAlert>
         </div>
       </UiPanel>
 
@@ -264,7 +296,7 @@ const check = () => work('Đang kiểm tra…', async () => {
         <template v-else>
           <UiButton v-if="!finishing" :disabled="!!busy" @click="go(2)">Quay lại</UiButton>
           <UiButton v-if="!editing" id="sua-nghia" :disabled="!!busy" @click="edit">Sửa lại</UiButton>
-          <UiButton id="gui-tep" variant="primary" :loading="!!busy" :disabled="!!gap || lost || wrong.length > 0" @click="send">{{ editing ? 'Dùng dữ liệu này' : 'Đúng rồi, dùng dữ liệu này' }}</UiButton>
+          <UiButton id="gui-tep" variant="primary" :loading="!!busy" :disabled="!!gap || lost || wrong.length > 0" @click="send">{{ editing ? 'Lưu dữ liệu này' : 'Đúng rồi, lưu dữ liệu này' }}</UiButton>
         </template>
       </UiActionBar>
     </template>

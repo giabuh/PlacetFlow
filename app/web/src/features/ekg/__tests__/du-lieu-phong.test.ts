@@ -61,6 +61,14 @@ test('the name of a data set opens its rows for whoever may read them, and stays
   assert.equal(link((await mount()).page), null)
 })
 
+test('what another unit has to settle about data that is not here is left out for a head, and stays for who answers for no unit', async () => {
+  const theirs = conflict({ id: 9, unit: 'kho', unitName: 'Kho vận', view: 'kho_ts', viecId: undefined })
+  assert.equal((await mount({ '/lien-thong/ban-do': MAP([theirs]) })).page.el('yeu-cau-sua'), null)
+  const board = await mount({ '/lien-thong/ban-do': MAP([theirs]), '/lien-thong/cua-toi': MINE([], []) })
+  assert.ok(board.page.el('yeu-cau-sua'))
+  assert.ok((await mount({ '/lien-thong/ban-do': MAP([{ ...theirs, view: 'ngoai_qua' }]) })).page.el('yeu-cau-sua'), 'about data of this unit')
+})
+
 test('what a file cannot do leads to a register: made here by whoever may, and otherwise the page says who', async () => {
   const words = (await mount()).page.text
   assert.match(words, /nhắc ngày kiểm tra.*Trưởng đơn vị của bạn, hoặc Quản trị quy trình/i)

@@ -461,7 +461,7 @@ const HUONG_DAN_KHAC: Array<{ khi: (t: string) => boolean; quyen?: string[]; ai?
   { khi: (t) => co(t, 'van ban', 'giay xac nhan', 'pdf', 'ma qr', 'qr'), trang: ['mine'],
     text: `Về văn bản đã cấp:${dong(['Tải PDF: mở đề nghị đã duyệt ở Đề nghị của tôi', 'Thu hồi: đơn vị đã cấp mở trang Văn bản đã cấp, bấm ⋯ rồi Thu hồi và ghi lý do', 'Kiểm tra thật giả: quét mã QR trên văn bản, trang kiểm tra mở ra không cần đăng nhập'], '')}` },
   { khi: (t) => co(t, 'lien thong', 'ket noi', 'nguon du lieu', 'csv', 'excel') || (co(t, 'du lieu') && co(t, 'tai len', 'nhap', 'noi', 'dua vao')), trang: ['lienThong'],
-    text: `Để nối dữ liệu của một phòng vào hệ thống:${dong(['Mở Dữ liệu tổ chức › Dữ liệu của phòng (trưởng đơn vị và quản trị)', 'Bấm Tải tệp lên và chọn tệp Excel hoặc CSV', 'Xem lại điều hệ thống hiểu về từng cột, rồi bấm Đúng rồi, dùng dữ liệu này'], '')}` },
+    text: `Để nối dữ liệu của một phòng vào hệ thống:${dong(['Mở Dữ liệu tổ chức › Dữ liệu của phòng (trưởng đơn vị và quản trị)', 'Bấm Tải tệp lên và chọn tệp Excel hoặc CSV', 'Xem lại điều hệ thống hiểu về từng cột, rồi bấm Đúng rồi, lưu dữ liệu này'], '')}` },
   { khi: (t) => co(t, 'ten cong ty', 'ten to chuc', 'doi ten', 'tu ngu', 'goi nganh', 'cai dat', 'cai goi'),
     quyen: [BGD], ai: 'Ban Giám đốc', trang: ['settings'],
     text: `Trong trang Tổ chức:${dong(['Đổi tên tổ chức, số điện thoại và cách gọi, rồi bấm Lưu', 'Thiết lập từ tệp: tạo đơn vị và nhân viên cùng lúc từ bảng Excel, làm theo 4 bước'], '')}` },

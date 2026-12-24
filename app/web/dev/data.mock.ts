@@ -23,9 +23,9 @@ const files: Kept[] = [
   file({ slug: 'van_phong_pham', ten: 'Văn phòng phẩm', donVi: 'hcth', phongBan: 'Phòng Hành chính - Tổng hợp', dangKy: 'hoat-dong', soDong: 40, columns: cot({ ma_ncc: 'Mã nhà cung cấp', so_tk: 'Số tài khoản' }), rows: Array.from({ length: 40 }, (_, i) => [`NCC-${String(i + 7).padStart(2, '0')}`, String(190355550770 + i * 137)]),
     entry: { thuc_the: 'Vendor', [KEY]: 'ma_ncc', khai_niem: { so_tk: 'Vendor.bankAccount' } } }),
   file({ slug: 'phong_hop', ten: 'Danh sách phòng họp', donVi: 'hcth', phongBan: 'Phòng Hành chính - Tổng hợp', dangKy: 'chua-dang-ky', docLuc: at(45), columns: cot({ ma: 'Mã phòng', ten: 'Tên phòng' }), rows: [['P1', 'Phòng họp 1'], ['P2', 'Phòng họp 2']] }),
-  file({ slug: 'ton_kho', ten: 'Tồn kho văn phòng phẩm', donVi: 'hcth', phongBan: 'Phòng Hành chính - Tổng hợp', dangKy: 'hoat-dong', docLuc: at(1), columns: cot({ ma: 'Mã hàng', ten: 'Tên hàng', so_luong: 'Số lượng', don_vi_tinh: 'Đơn vị tính', ngay_kiem_ke: 'Ngày kiểm kê' }),
+  file({ slug: 'ton_kho', ten: 'Tồn kho văn phòng phẩm', donVi: 'hcth', phongBan: 'Phòng Hành chính - Tổng hợp', dangKy: 'hoat-dong', docLuc: at(1), columns: cot({ ma_hang: 'Mã hàng', ten_hang: 'Tên hàng', so_luong: 'Số lượng', don_vi_tinh: 'Đơn vị tính', ngay_kiem_ke: 'Ngày kiểm kê' }),
     rows: [['VPP-01', 'Giấy A4 Double A 80gsm', '1.250', 'ram', '15/12/2026'], ['VPP-02', 'Mực in Canon 2900', '18', 'hộp', '15/12/2026'], ['VPP-03', 'Bút bi xanh, loại nét 0,5 dùng cho hồ sơ lưu trữ lâu năm', '640', 'cây', '10/12/2026'], ['VPP-04', 'Kẹp tài liệu', '', 'hộp', '']],
-    entry: { thuc_the: 'Asset', [KEY]: 'ma', khai_niem: { ten: 'Asset.name' } }, banGanDay: [version('ton_kho', 1, 1, { so_dong: 4, them: 4 })] }),
+    entry: { thuc_the: 'Asset', [KEY]: 'ma_hang', khai_niem: { ten_hang: 'Asset.name' } }, banGanDay: [version('ton_kho', 1, 1, { so_dong: 4, them: 4 })] }),
 ]
 const concepts = Object.fromEntries(Object.entries(CONCEPTS).map(([kind, list]) => [kind, { label: KIND_LABEL[kind]!, concepts: list.map((c) => ({ value: `${kind}.${c}`, label: CONCEPT_LABEL[c]! })) }]))
 const heads = (who: string) => (who === 'ht' ? F.BULLETIN_UNITS : F.BULLETIN_UNITS.filter((u) => F.USERS[who]!.realm_access.roles.includes(u.nhom_truong)))

@@ -28,6 +28,13 @@ export function changeText(v: { them?: number; bot?: number; sua?: number }): st
 // The server counts the lines it was sent; the person looks at the rows of their own file.
 export const inFile = (problem: string, rows: number[]): string => problem.replace(/([Dd]òng) (\d+)/g, (all, word, n) => (rows[Number(n) - 1] ? `${word} ${rows[Number(n) - 1]}` : all))
 
+// "“G1”, Số lượng: 1.250 → 1.205": which cell a new version changes.
+export const cellText = (d: { dong: string; cot: string; cu: string; moi: string }): string => `“${d.dong}”, ${d.cot}: ${d.cu || 'trống'} → ${d.moi || 'trống'}`
+
+// Two values of each column, so a person recognises it without reading about its shape.
+export const examplesOf = (columns: Column[], rows: string[][]): Record<string, string[]> =>
+  Object.fromEntries(columns.map((c, i) => [c.name, [...new Set(rows.map((r) => (r[i] ?? '').trim()).filter(Boolean))].slice(0, 2)]))
+
 export type Column = { name: string; label: string }
 export type Concepts = Record<string, { label: string; concepts: Array<{ value: string; label: string }> }>
 // "Mỗi dòng là một nhà cung cấp": the proposal as the person reads it before they agree.
