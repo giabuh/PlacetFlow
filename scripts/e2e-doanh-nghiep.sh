@@ -207,7 +207,8 @@ if [ -n "${EMBED_MODEL:-}" ]; then
   check "hoi-dap: similar requests are found by meaning" true "$hd_found"
 fi
 check "batch: bulk approval leaves a Cao request" 0 "$(call tp.mkt POST /tasks/batch "$(jq -nc --arg id "$ekg_task" '{ids:[$id], values:{decision:"duyet"}}')" | jq '.done | length')"
-call tp.mkt POST "/tasks/$ekg_task" '{"values":{"decision":"tu-choi","comment":"e2e: kiểm tra tác động"}}' >/dev/null
+# The case page names the figures it had on the screen (daXem); without them the black box records none.
+call tp.mkt POST "/tasks/$ekg_task" "$(jq -nc --arg d "$(echo "$impact" | jq -r .dau)" '{values:{decision:"tu-choi", comment:"e2e: kiểm tra tác động"}, daXem:{tacDong:$d}}')" >/dev/null
 check "impact: rejected, Marketing's budget is untouched" 90000000 "$(sql "SELECT con_lai FROM api.dinh_muc_con_lai WHERE don_vi = 'mkt'")"
 
 # Decision black box: the rejection above was sealed with what the head of Marketing saw. (The staged request is rejected, not
