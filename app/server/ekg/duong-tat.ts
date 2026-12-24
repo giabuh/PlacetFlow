@@ -3,7 +3,7 @@
 // the facts alone, so a small local model, or none, still answers it right. Anything not plainly one of these shapes gives null,
 // and the model path stays as it was. Pure.
 import { foldName } from './concepts.ts'
-import { STATUS_LABEL, dong, vnd } from './format.ts'
+import { STATUS_LABEL, buoc, dong, vnd } from './format.ts'
 import type {
   DongSoSanh,
   DuongTatCatalog,
@@ -392,7 +392,7 @@ export function ngoaiDuLieu(question: unknown): boolean {
 }
 
 // Somebody who looks for something, or asks how or where: never a draft of a new request, whatever is named in it.
-export const laCauHoi = (question: unknown): boolean => / (tim|o dau|lam sao|lam the nao|nhu the nao|cua toi|toi da gui) /.test(spaced(question))
+export const laCauHoi = (question: unknown): boolean => / (tim|o dau|vao dau|lam sao|lam the nao|nhu the nao|cua toi|toi da gui) /.test(spaced(question))
 
 // A date that should remind somebody (an inspection, a warranty): a register does it. Not the reminding of an approver.
 export const hoiNhacNgay = (question: unknown): boolean => {
@@ -406,27 +406,49 @@ const TIM = /^(tim|lai|o|dau|den|roi|dang|buoc|nao|sao|lam|the|cach|de|xem|duyet
 export function timCuaToi(question: unknown): string[] | null {
   const t = spaced(question)
   if (!HO_SO.some((w) => t.includes(w)) || !co(t, 'cua toi', 'cua minh', 'toi da gui', 'tim lai')) return null
-  if (!co(t, 'tim', 'o dau', 'den dau', 'buoc nao', 'sao roi', 'the nao roi', 'duyet chua', 'xem lai', 'ai giu', 'ai dang giu', 'xem') || co(t, 'bo sung', 'tra lai', 'huy', 'rut', 'thu hoi', 'dinh kem', 'sua', 'vi sao', 'bao nhieu', 'cua phong')) return null
+  if (!co(t, 'tim', 'o dau', 'den dau', 'buoc nao', 'sao roi', 'the nao roi', 'duyet chua', 'xem lai', 'ai giu', 'ai dang giu', 'xem') || co(t, 'tu choi', 'bo sung', 'tra lai', 'huy', 'rut', 'thu hoi', 'dinh kem', 'sua', 'vi sao', 'bao nhieu', 'cua phong')) return null
   return t.trim().split(' ').filter((w) => !TIM.test(w))
 }
 
 // "How do I…" about the app itself: the steps and the pages to open, never the data. Null for anything else.
 // shortcut: the default words (đề nghị, quy trình); an org that renamed them still reads these, pass its terms if one asks.
-const CACH = [' lam sao ', ' lam the nao ', ' the nao de ', ' cach ', ' huong dan ', ' o dau ', ' tao sao ', ' gui sao ', ' nhu the nao ']
+const CACH = [' lam sao ', ' lam the nao ', ' the nao de ', ' cach ', ' huong dan ', ' o dau ', ' vao dau ', ' cho nao ', ' tao sao ', ' gui sao ', ' nhu the nao ']
 const MUA = [' mua ', ' thue ', ' tam ung ', ' thanh toan ']
 const HO_SO = [' don ', ' de nghi ', ' ho so ', ' phieu ', ' yeu cau ', ' to trinh ']
 const TRANG = {
   catalog: { nhan: 'Tạo đề nghị', href: '#/quy-trinh' }, mine: { nhan: 'Đề nghị của tôi', href: '#/de-nghi' }, tasks: { nhan: 'Việc cần làm', href: '#/viec' },
+  refused: { nhan: 'Đề nghị của tôi › Từ chối', href: '#/de-nghi?loc=tu-choi' }, approved: { nhan: 'Đề nghị của tôi › Đã duyệt', href: '#/de-nghi?loc=da-duyet' },
 }
+// A request that is sent already: how to correct it, and where the finished ones stand. Read before the guide for a new one, which "gửi" would catch.
+// "Đề nghị sửa máy lạnh" is a request for a repair: the word has to stand before the request, or the sentence says it was sent.
+const SUA_DON = / (sua|chinh sua|thay doi|cap nhat)( (?!chua )[a-z0-9]+){0,3} (de nghi|don|phieu|ho so|yeu cau|to trinh) /
+const DA_GUI = / (da gui|gui roi|vua gui|lo gui) /
+const GUI_SAI = / (gui|nhap|ghi|dien|viet) (nham|sai|lon) /
+const SO_LIEU_DON = ['bao nhieu', 'vi sao', 'tai sao', 'ly do', 'hay bi', 'quy trinh', 'bieu mau', 'phong', 'nam nay', 'nam ngoai', 'nam truoc', 'thang', 'quy']
+const daGui = (cau: string): (keyof typeof DA_XONG) | null => {
+  const t = cau.replaceAll(' don vi ', ' ')
+  if (!HO_SO.some((w) => t.includes(w)) && !DA_GUI.test(t) && !GUI_SAI.test(t)) return null
+  if (co(t, ...SO_LIEU_DON, 'bo sung', 'tra lai', 'huy', 'rut', 'thu hoi')) return null
+  const sua = SUA_DON.test(t) || GUI_SAI.test(t) || (DA_GUI.test(t) && co(t, 'sua', 'thay doi', 'cap nhat', 'doi so tien', 'doi noi dung'))
+  if (co(t, 'bi tu choi', 'tu choi roi', 'da tu choi')) return sua || co(t, 'gui lai', 'lam lai', 'lam gi', 'lam sao', 'the nao', 'tinh sao', 'gio sao') ? 'suaTuChoi' : hoiCho(t) ? 'tuChoi' : null
+  return sua ? 'suaDaGui' : co(t, 'da duyet', 'duoc duyet', 'da duoc duyet') && hoiCho(t) ? 'daDuyet' : null
+}
+const hoiCho = (t: string): boolean => co(t, 'o dau', 'vao dau', 'cho nao', 'tim', 'xem', 'xem lai', 'coi', 'muc nao', 'trang nao')
+const DA_XONG = {
+  tuChoi: { trang: ['refused'], text: `Để xem lại các đề nghị của bạn bị từ chối:${buoc(['Mở Đề nghị của tôi', 'Bấm Từ chối ở hàng nút phía trên danh sách; mỗi đề nghị có ghi lý do', 'Muốn gửi lại: mở đề nghị đó rồi bấm Sửa và gửi lại, nội dung cũ được điền sẵn'])}` },
+  daDuyet: { trang: ['approved'], text: `Để xem các đề nghị của bạn đã được duyệt:${buoc(['Mở Đề nghị của tôi', 'Bấm Đã duyệt ở hàng nút phía trên danh sách', 'Mở một đề nghị để xem ai đã duyệt và tải văn bản, nếu có'])}` },
+  suaTuChoi: { trang: ['refused'], text: `Đề nghị bị từ chối thì sửa rồi gửi lại:${buoc(['Mở Đề nghị của tôi, bấm Từ chối ở hàng nút phía trên danh sách', 'Mở đề nghị đó và đọc lý do', 'Bấm Sửa và gửi lại, nội dung cũ được điền sẵn', 'Sửa chỗ cần sửa rồi gửi'])}` },
+  suaDaGui: { trang: ['mine'], text: `Đề nghị đã gửi không sửa ngay trên trang được. Bạn rút lại rồi gửi bản đúng:${buoc(['Mở Đề nghị của tôi, bấm vào đề nghị cần sửa', 'Bấm Rút lại đề nghị. Nút này có khi chưa ai xử lý đề nghị', 'Bấm Tạo đề nghị mới, nội dung cũ được điền sẵn', 'Sửa chỗ sai rồi gửi'])}\nĐã có người xử lý thì nhờ người đang giữ trả lại để bạn bổ sung; trang của đề nghị ghi ai đang giữ. Đã bị từ chối thì bấm Sửa và gửi lại.` },
+} satisfies Record<string, { trang: Array<keyof typeof TRANG>; text: string }>
 const HUONG_DAN: Array<{ khi: (t: string) => boolean; trang: Array<keyof typeof TRANG>; text: string }> = [
   { khi: (t) => [' bo sung ', ' tra lai '].some((w) => t.includes(w)), trang: ['tasks', 'mine'],
-    text: `Khi đề nghị bị trả lại để bổ sung:${dong(['Mở Việc cần làm hoặc Đề nghị của tôi, chọn đề nghị ghi “Cần bạn bổ sung”', 'Sửa đúng mục người duyệt yêu cầu, rồi bấm Gửi bổ sung', 'Theo dõi lại ở Đề nghị của tôi'], '')}` },
+    text: `Khi đề nghị bị trả lại để bổ sung:${buoc(['Mở Việc cần làm hoặc Đề nghị của tôi, chọn đề nghị ghi “Cần bạn bổ sung”', 'Sửa đúng mục người duyệt yêu cầu, rồi bấm Gửi bổ sung', 'Theo dõi lại ở Đề nghị của tôi'])}` },
   { khi: (t) => t.includes(' duyet '), trang: ['tasks'],
-    text: `Để duyệt:${dong(['Mở Việc cần làm, chọn hồ sơ đang chờ', 'Đọc phần Cần xem trước khi quyết định (ngân sách, giá, hồ sơ tương tự)', 'Bấm Duyệt, Yêu cầu bổ sung hoặc Từ chối; hai việc sau cần ghi lý do'], '')}` },
-  { khi: (t) => [' xem ', ' theo doi ', ' kiem tra ', ' buoc nao ', ' trang thai ', ' den dau '].some((w) => t.includes(w)), trang: ['mine'],
-    text: `Để xem đề nghị đang ở bước nào:${dong(['Mở Đề nghị của tôi', 'Bấm vào đề nghị: trang đó cho thấy bước đang chờ, người đang giữ và lịch sử duyệt'], '')}` },
+    text: `Để duyệt:${buoc(['Mở Việc cần làm, chọn hồ sơ đang chờ', 'Đọc phần Cần xem trước khi quyết định (ngân sách, giá, hồ sơ tương tự)', 'Bấm Duyệt, Yêu cầu bổ sung hoặc Từ chối; hai việc sau cần ghi lý do'])}` },
+  { khi: (t) => [' xem ', ' theo doi ', ' kiem tra ', ' buoc nao ', ' trang thai ', ' den dau ', ' da gui '].some((w) => t.includes(w)), trang: ['mine'],
+    text: `Để xem đề nghị đang ở bước nào:${buoc(['Mở Đề nghị của tôi', 'Bấm vào đề nghị: trang đó cho thấy bước đang chờ, người đang giữ và lịch sử duyệt'])}` },
   { khi: (t) => [' tao ', ' gui ', ' lap ', ' nop ', ' viet ', ' tao sao ', ...MUA].some((w) => t.includes(w)), trang: ['catalog', 'mine'],
-    text: `Để tạo đề nghị:${dong(['Bấm Tạo đề nghị, chọn quy trình đúng việc (ví dụ mua sắm, tạm ứng)', 'Điền các mục, đính kèm tệp nếu cần, rồi bấm Gửi đề nghị', 'Theo dõi ở Đề nghị của tôi'], '')}\nCó thể nhắn ngay cho trợ lý việc cần chi, ví dụ “Tôi muốn mua 2 màn hình 8 triệu”, trợ lý kiểm tra ngân sách và soạn sẵn đề nghị.` },
+    text: `Để tạo đề nghị:${buoc(['Bấm Tạo đề nghị, chọn quy trình đúng việc (ví dụ mua sắm, tạm ứng)', 'Điền các mục, đính kèm tệp nếu cần, rồi bấm Gửi đề nghị', 'Theo dõi ở Đề nghị của tôi'])}\nCó thể nhắn ngay cho trợ lý việc cần chi, ví dụ “Tôi muốn mua 2 màn hình 8 triệu”, trợ lý kiểm tra ngân sách và soạn sẵn đề nghị.` },
 ]
 // The rest of the app: each guide names the role its page needs (layout/nav.ts shown()), so one without it is told who
 // does it instead of getting a link it cannot open. Checked before the request guides; a request word skips the
@@ -446,40 +468,48 @@ const TRANG_KHAC = {
 type NguoiHoi = { truong?: boolean; donVi?: string }
 // Whom to ask next: the head of the asker's unit; a head asks the process administrators.
 export const hoiAi = ({ truong, donVi }: NguoiHoi): string => (truong ? 'Quản trị quy trình' : `trưởng ${donVi ?? 'đơn vị của bạn'}`)
-const HUONG_DAN_KHAC: Array<{ khi: (t: string) => boolean; quyen?: string[]; ai?: string; trang: Array<keyof typeof TRANG_KHAC>; text: string }> = [
+const HUONG_DAN_KHAC: Array<{ khi: (t: string) => boolean; quyen?: string[]; ai?: string; trang: Array<keyof typeof TRANG_KHAC>; text: string | ((roles: string[]) => string) }> = [
   { khi: (t) => co(t, 'quy trinh', 'luong duyet') && co(t, 'them', 'tao', 'moi', 'khung ve', 'ban ve', 'sua', 'thiet ke', 'doi', 'trien khai', 'dua vao su dung') && !HO_SO.some((w) => t.includes(w)),
     quyen: [QT], ai: 'Quản trị quy trình', trang: ['admin'],
-    text: `Để thêm hoặc sửa quy trình:${dong(['Mở Quản lý quy trình', 'Bấm Tạo quy trình rồi chọn mẫu, hoặc bấm tên một quy trình có sẵn để sửa', 'Ở mục Các bước, bấm Thêm bước để thêm, bấm Sửa để đổi; chỗ còn thiếu được hỏi ngay trên bước đó', 'Hết lỗi thì bấm Đưa vào sử dụng, đọc lại các thay đổi rồi xác nhận'], '')}` },
+    text: `Để thêm hoặc sửa quy trình:${buoc(['Mở Quản lý quy trình', 'Bấm Tạo quy trình rồi chọn mẫu, hoặc bấm tên một quy trình có sẵn để sửa', 'Ở mục Các bước, bấm Thêm bước để thêm, bấm Sửa để đổi; chỗ còn thiếu được hỏi ngay trên bước đó', 'Hết lỗi thì bấm Đưa vào sử dụng, đọc lại các thay đổi rồi xác nhận'])}` },
   { khi: (t) => co(t, 'huy', 'rut', 'rut lai', 'thu hoi') && HO_SO.some((w) => t.includes(w)), trang: ['mine'],
-    text: 'Mở đề nghị ở Đề nghị của tôi rồi bấm Rút lại đề nghị. Nút này có khi chưa ai xử lý đề nghị. Đã có người xử lý thì nhờ người đang giữ trả lại hoặc từ chối.' },
+    text: `Để rút lại đề nghị đã gửi:${buoc(['Mở Đề nghị của tôi, bấm vào đề nghị cần rút', 'Bấm Rút lại đề nghị rồi xác nhận. Nút này có khi chưa ai xử lý đề nghị'])}\nĐã có người xử lý thì nhờ người đang giữ trả lại hoặc từ chối.` },
   { khi: (t) => co(t, 'nguoi dung', 'tai khoan', 'phan quyen', 'cap quyen', 'vai tro', 'nhan vien moi'),
     quyen: [HT], ai: 'Quản trị hệ thống', trang: ['users'],
-    text: `Để thêm người dùng hoặc đổi quyền:${dong(['Mở Người và đơn vị, bấm Thêm người, nhập họ tên, email rồi chọn đơn vị và vai trò', 'Tạo xong, sao chép tên đăng nhập và mật khẩu tạm để gửi cho người đó', 'Đổi quyền: bấm vào tên người trong danh sách. Vai trò quyết định trang được thấy và hồ sơ được duyệt'], '')}` },
+    text: `Để thêm người dùng hoặc đổi quyền:${buoc(['Mở Người và đơn vị, bấm Thêm người, nhập họ tên, email rồi chọn đơn vị và vai trò', 'Tạo xong, sao chép tên đăng nhập và mật khẩu tạm để gửi cho người đó', 'Đổi quyền: bấm vào tên người trong danh sách. Vai trò quyết định trang được thấy và hồ sơ được duyệt'])}` },
   { khi: (t) => co(t, 'don vi', 'phong ban') && co(t, 'them', 'tao', 'moi', 'sua', 'doi', 'nguoi duyet'),
     quyen: [HT], ai: 'Quản trị hệ thống', trang: ['users'],
-    text: `Để thêm hoặc sửa đơn vị:${dong(['Mở Người và đơn vị, bấm Thêm đơn vị, nhập tên và chọn người duyệt', 'Đơn vị có sẵn: chọn đơn vị trong danh sách rồi bấm Đổi người duyệt hoặc Đổi tên'], '')}` },
+    text: `Để thêm hoặc sửa đơn vị:${buoc(['Mở Người và đơn vị, bấm Thêm đơn vị, nhập tên và chọn người duyệt', 'Đơn vị có sẵn: chọn đơn vị trong danh sách rồi bấm Đổi người duyệt hoặc Đổi tên'])}` },
   { khi: (t) => co(t, 'van ban', 'giay xac nhan', 'pdf', 'ma qr', 'qr'), trang: ['mine'],
-    text: `Về văn bản đã cấp:${dong(['Tải PDF: mở đề nghị đã duyệt ở Đề nghị của tôi', 'Thu hồi: đơn vị đã cấp mở trang Văn bản đã cấp, bấm ⋯ rồi Thu hồi và ghi lý do', 'Kiểm tra thật giả: quét mã QR trên văn bản, trang kiểm tra mở ra không cần đăng nhập'], '')}` },
+    text: `Về văn bản đã cấp:${dong(['Tải PDF: mở đề nghị đã duyệt ở Đề nghị của tôi', 'Thu hồi: đơn vị đã cấp mở trang Văn bản đã cấp, bấm ⋯ rồi Thu hồi và ghi lý do', 'Kiểm tra thật giả: quét mã QR trên văn bản, trang kiểm tra mở ra không cần đăng nhập'])}` },
   { khi: (t) => co(t, 'lien thong', 'ket noi', 'nguon du lieu', 'csv', 'excel') || (co(t, 'du lieu') && co(t, 'tai len', 'nhap', 'noi', 'dua vao')), trang: ['lienThong'],
-    text: `Để nối dữ liệu của một phòng vào hệ thống:${dong(['Mở Dữ liệu tổ chức › Dữ liệu của phòng (trưởng đơn vị và quản trị)', 'Bấm Tải tệp lên và chọn tệp Excel hoặc CSV', 'Xem lại điều hệ thống hiểu về từng cột, rồi bấm Đúng rồi, lưu dữ liệu này'], '')}` },
+    // The place by the name it has in this person's own menu (layout/nav.ts faceOf()).
+    text: (roles) => `Để nối dữ liệu của một phòng vào hệ thống:${buoc([`Mở ${[BGD, QT, HT].some((r) => roles.includes(r)) ? 'Dữ liệu tổ chức › ' : ''}Dữ liệu của phòng`, 'Bấm Tải tệp lên và chọn tệp Excel hoặc CSV', 'Xem lại điều hệ thống hiểu về từng cột, rồi bấm Đúng rồi, lưu dữ liệu này'])}` },
   { khi: (t) => co(t, 'ten cong ty', 'ten to chuc', 'doi ten', 'tu ngu', 'goi nganh', 'cai dat', 'cai goi'),
     quyen: [BGD, HT], ai: 'Ban Giám đốc hoặc Quản trị hệ thống', trang: ['settings'],
-    text: `Trong trang Tổ chức:${dong(['Đổi tên tổ chức, số điện thoại và cách gọi, rồi bấm Lưu', 'Thiết lập từ tệp: tạo đơn vị và nhân viên cùng lúc từ bảng Excel, làm theo 4 bước. Phần này chỉ hiện khi tài khoản có cả ba vai trò Ban Giám đốc, Quản trị quy trình và Quản trị hệ thống'], '')}` },
+    text: `Trong trang Tổ chức:${dong(['Đổi tên tổ chức, số điện thoại và cách gọi, rồi bấm Lưu', 'Thiết lập từ tệp: tạo đơn vị và nhân viên cùng lúc từ bảng Excel, làm theo 4 bước. Phần này chỉ hiện khi tài khoản có cả ba vai trò Ban Giám đốc, Quản trị quy trình và Quản trị hệ thống'])}` },
   { khi: (t) => co(t, 'quy che'), quyen: [BGD, QT], ai: 'Ban Giám đốc hoặc Quản trị quy trình', trang: ['quyChe'],
-    text: `Để đưa quy chế lên:${dong(['Mở Quản lý quy trình › Quy chế, bấm Đăng quy chế', 'Hệ thống tách quy chế thành các Điều và cho thấy điều nào đã có quy tắc trong quy trình, bản mới ảnh hưởng quy trình nào'], '')}` },
+    text: (roles) => `Để đưa quy chế lên:${buoc([`Mở ${roles.includes(QT) ? 'Quản lý quy trình › ' : ''}Quy chế, bấm Đăng quy chế`, 'Hệ thống tách quy chế thành các Điều và cho thấy điều nào đã có quy tắc trong quy trình, bản mới ảnh hưởng quy trình nào'])}` },
   { khi: (t) => co(t, 'do thi', 'ban sao so'), quyen: [BGD, QT], ai: 'Ban Giám đốc hoặc Quản trị quy trình', trang: ['banSao'],
     text: 'Mở Dữ liệu tổ chức › Tra cứu tổ chức: tìm một mục, bấm vào để thấy nó nối với đơn vị, ngân sách, nhà cung cấp nào; có thể xem như tại một ngày trước đây.' },
   { khi: (t) => co(t, 'chat', 'mattermost', 'nhan tin', 'phong chat'), trang: ['apps'],
-    text: `Trong phòng chat của đơn vị (mở từ menu có tên bạn):${dong(['Gõ @placetflow kèm câu hỏi: cả phòng thấy câu trả lời', 'Gõ /hoi kèm câu hỏi: chỉ mình bạn thấy', 'Gõ /tro-giup để xem các lệnh'], '')}` },
+    text: `Trong phòng chat của đơn vị (mở từ menu có tên bạn):${dong(['Gõ @placetflow kèm câu hỏi: cả phòng thấy câu trả lời', 'Gõ /hoi kèm câu hỏi: chỉ mình bạn thấy', 'Gõ /tro-giup để xem các lệnh'])}` },
   { khi: (t) => co(t, 'dinh kem', 'bao gia', 'tep', 'file', 'hoa don'), trang: ['catalog', 'tasks'],
-    text: `Để đính kèm tệp (báo giá, hóa đơn):${dong(['Khi tạo đề nghị: ở mục đính kèm của biểu mẫu, chọn tệp hoặc kéo thả vào', 'Khi bị trả lại để bổ sung: mở đề nghị đó, thêm tệp rồi bấm Gửi bổ sung'], '')}` },
+    text: `Để đính kèm tệp (báo giá, hóa đơn):${dong(['Khi tạo đề nghị: ở mục đính kèm của biểu mẫu, chọn tệp hoặc kéo thả vào', 'Khi bị trả lại để bổ sung: mở đề nghị đó, thêm tệp rồi bấm Gửi bổ sung'])}` },
 ]
 
-export function huongDan(question: string, roles: string[] = [], nguoi: NguoiHoi = {}): { text: string; trang: TrangLink[] } | null {
-  const t = ` ${wordsOf(question).map((x) => x.w).join(' ')} `
+// chua: no guide fits, and the text says which there are.
+export function huongDan(question: string, roles: string[] = [], nguoi: NguoiHoi = {}): { text: string; trang: TrangLink[]; chua?: true } | null {
+  const t = spaced(question)
   if (hoiNhacNgay(question)) {
     if (!nguoi.truong && !roles.includes(QT)) return { text: `Việc nhắc ngày kiểm tra, bảo hành hay theo dõi tồn kho làm bằng Sổ dữ liệu. Người tạo được sổ là ${hoiAi(nguoi)}, hoặc Quản trị quy trình. Hãy nhờ một trong hai người tạo sổ và chia sẻ cho bạn.`, trang: [] }
-    return { text: `Để được nhắc khi đến ngày kiểm tra:${dong(['Mở Sổ dữ liệu, bấm Tạo sổ rồi dán bảng Excel, hoặc chọn mẫu theo dõi thiết bị', 'Trong sổ cần một cột loại Ngày và một cột Nhóm phụ trách', 'Mở menu ⋯ của sổ, chọn Nhắc đến hạn: chọn cột ngày, giờ nhắc rồi Lưu', 'Đến ngày, dòng đó hiện ở Trang chính của nhóm phụ trách'], '')}`, trang: [TRANG_KHAC.registers] }
+    return { text: `Để được nhắc khi đến ngày kiểm tra:${buoc(['Mở Sổ dữ liệu, bấm Tạo sổ rồi dán bảng Excel, hoặc chọn mẫu theo dõi thiết bị', 'Trong sổ cần một cột loại Ngày và một cột Nhóm phụ trách', 'Mở menu ⋯ của sổ, chọn Nhắc đến hạn: chọn cột ngày, giờ nhắc rồi Lưu', 'Đến ngày, dòng đó hiện ở Trang chính của nhóm phụ trách'])}`, trang: [TRANG_KHAC.registers] }
+  }
+  const xong = daGui(t)
+  if (xong) {
+    // Whoever approves has refused requests of others too, and those stand elsewhere.
+    const them = xong === 'tuChoi' && nguoi.truong ? '\nĐề nghị của người khác mà bạn đã từ chối nằm ở Việc cần làm › Đã xử lý.' : ''
+    return { text: DA_XONG[xong].text + them, trang: DA_XONG[xong].trang.map((k) => TRANG[k]) }
   }
   // "Đề nghị của tôi đến đâu rồi" asks where to look, with or without "làm sao".
   if (timCuaToi(question)) {
@@ -498,19 +528,19 @@ export function huongDan(question: string, roles: string[] = [], nguoi: NguoiHoi
         : { text: `${viec} Nếu cần, hãy nhờ quản trị hệ thống cấp vai trò.`, trang: [] }
     }
     if (khac.trang[0] === 'lienThong' && !nguoi.truong && !roles.includes(HT)) return { text: `Việc này do trưởng đơn vị làm. Hãy gửi tệp cho ${hoiAi(nguoi)}.`, trang: [] }
-    return { text: khac.text, trang: khac.trang.map((k) => TRANG_KHAC[k]) }
+    return { text: typeof khac.text === 'function' ? khac.text(roles) : khac.text, trang: khac.trang.map((k) => TRANG_KHAC[k]) }
   }
   const h = CACH.some((w) => t.includes(w)) && (HO_SO.some((w) => t.includes(w)) || t.includes(' tao sao ') || (MUA.some((w) => t.includes(w)) && !co(t, 'duoc khong', 'co nen', 'nen khong', 'bao nhieu'))) && HUONG_DAN.find((x) => x.khi(t))
   if (h) return { text: h.text, trang: h.trang.map((k) => TRANG[k]) }
   // "How do I…" with no guide and no figure asked for: say what the guides cover, not 10–30 s of the model finding no data.
-  if (HOI_CACH.some((w) => t.includes(w)) && !co(t, ...SO_LIEU)) return { text: chuaCoHuongDan(roles, nguoi), trang: [] }
+  if (HOI_CACH.some((w) => t.includes(w)) && !co(t, ...SO_LIEU)) return { text: chuaCoHuongDan(roles, nguoi), trang: [], chua: true }
   return null
 }
-const HOI_CACH = [' lam sao ', ' lam the nao ', ' the nao de ', ' huong dan ', ' o dau ']
+const HOI_CACH = [' lam sao ', ' lam the nao ', ' the nao de ', ' huong dan ', ' o dau ', ' vao dau ']
 const SO_LIEU = ['bao nhieu', 'ngan sach', 'chi', 'tien', 'han muc', 'dinh muc', 'vuot', 'giam', 'tiet kiem', 'mua', 'tam ung', 'thanh toan', 'tr', 'trieu', 'k', 'nghin']
 // Only what this person can do, and whom to ask for the rest.
 const chuaCoHuongDan = (roles: string[], nguoi: NguoiHoi): string => `Trợ lý chưa có hướng dẫn cho việc này. Trợ lý hướng dẫn được:${dong([
-  'tạo, tìm lại, theo dõi, bổ sung, rút đề nghị; đính kèm tệp', 'duyệt đề nghị chờ bạn', 'văn bản đã cấp: tải, kiểm tra mã QR',
+  'tạo, tìm lại, theo dõi, sửa, bổ sung, rút đề nghị; đính kèm tệp', 'duyệt đề nghị chờ bạn', 'văn bản đã cấp: tải, kiểm tra mã QR',
   ...(nguoi.truong || roles.includes(HT) ? ['đưa dữ liệu của phòng vào'] : []), ...(nguoi.truong || roles.includes(QT) ? ['sổ nhắc ngày kiểm tra'] : []),
   ...(roles.includes(QT) ? ['thêm hoặc sửa quy trình, quy chế'] : []), ...(roles.includes(HT) ? ['thêm người, vai trò, đơn vị'] : []),
   ...(roles.includes(BGD) ? ['đổi tên tổ chức, thiết lập từ tệp'] : [])])}\nViệc khác, hãy hỏi ${hoiAi(nguoi)}.`
@@ -533,7 +563,10 @@ export function chaoHoi(question: unknown): string | null {
 }
 
 // A question about the open page that its facts answer as they stand (ngu-canh.ts): { text, ids } or null for the model.
-const spaced = (s: unknown): string => ` ${wordsOf(s).map((x) => x.w).join(' ')} `
+// Read with the slips people make when they type fast: "đề ngị", "ko", "dc".
+const GO_SAI: Array<[RegExp, string]> = [[/ (?:de|dde) ?(?:ngi|nghj|nghii|ngih|nhgi|nghi) /g, ' de nghi '], [/(?<!\d) (?:ko|k|hok|khg|kg) /g, ' khong '], [/ (?:dc|duocj|duoc) /g, ' duoc '],
+  [/ (?:lm|lamf) /g, ' lam '], [/ (?:cahc|cachs|cahs) /g, ' cach '], [/ (?:tu|tuwf) (?:troi|chooi|choii|coi) /g, ' tu choi '], [/ (?:nhu )?(?:tn|nt nao|nhu nao) /g, ' the nao '], [/ (?:guwi|guir) (nham|lai) /g, ' gui $1 '], [/ (?:suar|suwa|xua) /g, ' sua ']]
+const spaced = (s: unknown): string => GO_SAI.reduce((t, [re, w]) => t.replace(re, w), ` ${wordsOf(s).map((x) => x.w).join(' ')} `)
 export function traLoiTrang(question: string, facts: DuongTatFact[]): { text: string; ids: string[] } | null {
   const t = spaced(question)
   const has = (...ws: string[]): boolean => ws.some((w) => t.includes(` ${w} `))

@@ -289,7 +289,7 @@ test('how-to about the rest of the app: the page when the role allows it, who do
   // The one who gives out the roles is not sent to themself.
   const admin = huongDan('thêm quy trình mới thế nào', ['quan-tri-he-thong'])!
   assert.deepEqual([admin.trang.map((x) => x.href), /nhờ quản trị hệ thống/.test(admin.text)], [['#/nguoi-dung'], false])
-  assert.match(huongDan('hủy đề nghị đã gửi được không', [])!.text, /bấm Rút lại đề nghị.*chưa ai xử lý/)
+  assert.match(huongDan('hủy đề nghị đã gửi được không', [])!.text, /Bấm Rút lại đề nghị.*chưa ai xử lý/)
   assert.deepEqual(href('làm sao đính kèm báo giá', []), ['#/quy-trinh', '#/viec'])
   assert.match(huongDan('làm sao hỏi trợ lý trong phòng chat', [])!.text, /@placetflow/)
   // A request word keeps the request guide; "về" is not "vẽ".
