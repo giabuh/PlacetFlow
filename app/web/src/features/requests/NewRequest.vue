@@ -162,6 +162,8 @@ async function meetsRules(form: StartDraft, processId: string): Promise<boolean>
     await onStale(e, processId)
     return false
   }
+  // Nobody but the sender could approve it: sending would be refused, so it is not offered either.
+  if (found?.blocked) throw new Error(here.value && kept.value === form ? found.blocked : `Chưa gửi “${processTitle(selected.value)}”, nội dung vẫn còn trong biểu mẫu đó: ${found.blocked}`)
   if (!found?.rule || found.rule.ok) return true
   if (!here.value || kept.value !== form) throw new Error(`Chưa gửi “${processTitle(selected.value)}”, nội dung vẫn còn trong biểu mẫu đó: ${found.rule.reasons.join('; ')}`)
   unmet.value = found

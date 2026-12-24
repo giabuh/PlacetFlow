@@ -181,6 +181,19 @@ test('conditions that are not met are said before sending: correct them, or send
   m.unmount()
 })
 
+test('a request only its sender could approve is not sent, and sending anyway is not offered', async () => {
+  const { mount, sent } = await open('mot-minh', (path) => path === '/agent/preflight' ? { ...UNMET, blocked: 'Chưa gửi được: chỉ có bạn duyệt được.' } : {})
+  const m = await mount()
+  await type(m, 'hoTen', 'Lê An')
+  await m.press('Gửi đề nghị')
+  await m.settle()
+  assert.match(m.text, /chỉ có bạn duyệt được/)
+  assert.doesNotMatch(m.text, /Vẫn gửi/)
+  assert.equal(sent.length, 0)
+  assert.equal(m.need('f-hoTen').value, 'Lê An')
+  m.unmount()
+})
+
 test('a check that cannot answer stops nobody, and a try that was already sent is not checked again', async () => {
   let lost = true
   const { mount, sent, checks } = await open('kiem-tra-hong', (path) => { if (path === '/agent/preflight') throw apiError(429, { message: 'Quá nhiều lần' }); if (path === '/requests' && lost) throw apiError(502, { code: 'start-uncertain', message: 'Chưa rõ' }); return {} })

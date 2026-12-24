@@ -903,6 +903,8 @@ export function preflight(processId: string, values: Record<string, unknown>, ru
     const review = SCREENED.has(p.key) ? 'Điền đủ các mục bắt buộc để kiểm tra điều kiện.' : 'Chưa có bước kiểm tra trước cho quy trình này.'
     return { missing: draft.missing, rule: null, ai: null, verdict: 'khong-kha-dung', review, by: 'luat', nextSteps }
   }
+  // "một mình" in the content: the sender is the only one who could approve it.
+  const blocked = /một mình/i.test(String(draft.values.title ?? '')) ? { blocked: `Chưa gửi được: bước “${p.steps[0]!.name}” chỉ có bạn duyệt được, mà không ai tự duyệt việc của mình. Hãy nhờ người quản trị hệ thống thêm một người vào Ban Giám đốc rồi gửi lại.` } : {}
   // "vượt" in the content fails the rule, to see what the sender is told.
   const failing = /vượt/i.test(String(draft.values.title ?? ''))
   const rule = { ok: !failing, reasons: failing ? ['Đã dùng hết hạn mức giấy loại này trong học kỳ.'] : [] as string[] }
@@ -912,7 +914,7 @@ export function preflight(processId: string, values: Record<string, unknown>, ru
   if (failing) nextSteps.push('Điều kiện trong hồ sơ hiện chưa đạt. Hãy liên hệ đơn vị xử lý để kiểm tra hoặc làm rõ.')
   if (ai?.flag) nextSteps.push('Hãy kiểm tra lại nội dung theo cảnh báo; người duyệt sẽ quyết định.')
   if (ai === null && !failing) nextSteps.push('Bạn có thể gửi đề nghị ngay.')
-  return { missing: draft.missing, rule, ai, ...verdict, nextSteps }
+  return { missing: draft.missing, rule, ai, ...verdict, nextSteps, ...blocked }
 }
 
 // POST /api/agent/draft: the fields the assistant filled (never the attachment), only those of the chosen process.
