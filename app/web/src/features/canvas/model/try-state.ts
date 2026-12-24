@@ -5,6 +5,7 @@ import { parseValue } from './values.ts'
 import { PORT_LABEL, titleOf } from './blocks.ts'
 import { manifestOf } from '../forms/plugin-options.ts'
 import { UNNAMED_COLUMN, UNNAMED_FIELD } from './labels.ts'
+import { isDay } from '../../../../../server/workflow/day.ts'
 import type { ApprovalNode, ApprovalTaskNode, CanvasCatalog, CanvasCatalogColumn, CanvasDecision, CanvasField, CanvasGraph, CanvasNode, CanvasTryDefault, CanvasTryStep, CanvasTryWalkResult, CatalogPlugin, DeviceKind, PathView, PathViewStep, PluginNode, ScenarioExpected, StaffNode, TryFieldInput, TryInputs, TryLookedEntry, TryState } from './types.ts'
 
 export type TryBody = {
@@ -63,9 +64,11 @@ export function tryInputs(graph: CanvasGraph, catalog: CanvasCatalog): TryInputs
 export const lookedOf = (state: TryState, name: string): TryLookedEntry => state.looked[name] ?? { found: true, columns: {} }
 const empty = (v: unknown): boolean => !String(v ?? '').trim()
 
+// A date box that holds something else is still to be filled in, required or not.
+const noDate = (f: TryFieldInput, v: unknown): boolean => f.kind === 'date' && !empty(v) && !isDay(v)
 export const missingValues = (inputs: TryInputs, state: TryState): string[] => [
-  ...inputs.fields.filter((f) => f.required && !f.sample && empty(state.values[f.id])).map((f) => f.label),
-  ...inputs.staff.flatMap((s) => s.fields.filter((f) => !f.sample && empty(state.staffValues[s.id]?.[f.id])).map((f) => f.label)),
+  ...inputs.fields.filter((f) => !f.sample && ((f.required && empty(state.values[f.id])) || noDate(f, state.values[f.id]))).map((f) => f.label),
+  ...inputs.staff.flatMap((s) => s.fields.filter((f) => !f.sample && (empty(state.staffValues[s.id]?.[f.id]) || noDate(f, state.staffValues[s.id]?.[f.id]))).map((f) => f.label)),
 ]
 
 // Only a key typed beside a non-personal source is sent: a personal source is never read by a typed key, and the server enforces that too.

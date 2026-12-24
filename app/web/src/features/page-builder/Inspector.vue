@@ -9,8 +9,10 @@ import { conditionOps, devices, scopes, views, widths, type Action, type Block, 
 import { api } from '../../core/api.ts'
 import { t, T } from '../../core/terms.ts'
 import { input, textarea } from '../../ui/classes.ts'
+import { dateError } from '../../ui/date.ts'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
+import UiDate from '../../ui/UiDate.vue'
 import UiField from '../../ui/UiField.vue'
 import UiSelect from '../../ui/UiSelect.vue'
 import { CASE, catalog, deviceName, kindName, titled, type Setting } from './catalog.ts'
@@ -242,7 +244,11 @@ const HEAD = 'text-small font-semibold text-charcoal'
           <UiSelect :id="`pb-when-${i}-op`" :aria-label="`Cách so sánh của điều kiện ${i + 1}`" :model-value="c.op" :options="conditionOps.map((o) => ({ value: o, label: (isDate(c.field) && DAY_OP[o]) || OP[o] }))" @update:model-value="condition(i, { op: $event })" />
           <template v-if="!bare(c.op)">
             <UiSelect v-if="choices.has(c.field)" :id="`pb-when-${i}-value`" :aria-label="`Giá trị của điều kiện ${i + 1}`" :model-value="String(c.value)" :options="withKept(choices.get(c.field)!, String(c.value))" @update:model-value="condition(i, { value: $event })" />
-            <input v-else :id="`pb-when-${i}-value`" :aria-label="`Giá trị của điều kiện ${i + 1}`" :class="input" maxlength="200" :type="isDate(c.field) ? 'date' : 'text'" :value="String(c.value ?? '')" @change="text($event, line, (s) => condition(i, { value: typed(c.field, s) }), () => String(conditions[i]?.value ?? ''))" />
+            <template v-else-if="isDate(c.field)">
+              <UiDate :id="`pb-when-${i}-value`" :aria-label="`Giá trị của điều kiện ${i + 1}`" :aria-describedby="dateError(String(c.value ?? '')) ? `pb-when-${i}-error` : undefined" :model-value="String(c.value ?? '')" @change="condition(i, { value: $event })" />
+              <p v-if="dateError(String(c.value ?? ''))" :id="`pb-when-${i}-error`" class="text-small text-red-deep">{{ dateError(String(c.value ?? '')) }}</p>
+            </template>
+            <input v-else :id="`pb-when-${i}-value`" :aria-label="`Giá trị của điều kiện ${i + 1}`" :class="input" maxlength="200" type="text" :value="String(c.value ?? '')" @change="text($event, line, (s) => condition(i, { value: typed(c.field, s) }), () => String(conditions[i]?.value ?? ''))" />
           </template>
           <UiButton :id="`pb-when-${i}-del`" variant="quiet-danger" class="self-start text-small" @click="setConditions(conditions.filter((_, k) => k !== i))">Bỏ điều kiện</UiButton>
         </div>

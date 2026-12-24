@@ -9,7 +9,9 @@ import UiBadge from '../src/ui/UiBadge.vue'
 import UiTable from '../src/ui/UiTable.vue'
 import Sidebar from '../src/layout/Sidebar.vue'
 import type { NavGroup } from '../src/layout/nav.ts'
+import UiDate from '../src/ui/UiDate.vue'
 import UiField from '../src/ui/UiField.vue'
+import { today } from '../../server/workflow/day.ts'
 import UiAlert from '../src/ui/UiAlert.vue'
 import UiDialog from '../src/ui/UiDialog.vue'
 import UiToastStack from '../src/ui/UiToastStack.vue'
@@ -53,6 +55,7 @@ const view = ref('steps')
 const views = [{ id: 'steps', label: 'Các bước', icon: 'list' }, { id: 'map', label: 'Sơ đồ', icon: 'workflow' }, { id: 'page', label: 'Giao diện', disabled: true }]
 const page = ref(4)
 const unit = ref<string | number>('')
+const day = ref('')
 const units = ['Bộ môn Công nghệ thông tin', 'Phòng Công tác sinh viên', 'Phòng Đào tạo', 'Phòng Hành chính', 'Phòng Quản trị vật tư'].map((label, i) => ({ value: i, label, disabled: i === 3 }))
 const sheet = ref(false)
 const sheetBusy = ref(false)
@@ -273,7 +276,7 @@ const galleryUser = { name: 'Nguyễn Văn An', username: 'an.nguyen' }
     </section>
 
     <section class="flex flex-col gap-3">
-      <h2 class="font-display text-heading font-bold">Ô nhập (UiField), chọn (UiSelect)</h2>
+      <h2 class="font-display text-heading font-bold">Ô nhập (UiField), chọn (UiSelect), ngày (UiDate)</h2>
       <UiPanel>
         <div class="grid gap-4 md:grid-cols-2">
           <UiField id="g-type" label="Loại giấy" required>
@@ -282,6 +285,9 @@ const galleryUser = { name: 'Nguyễn Văn An', username: 'an.nguyen' }
           <UiField id="g-money" label="Số tiền (đồng)" hint="Chỉ nhập số."><input id="g-money" :class="input" inputmode="numeric" /></UiField>
           <UiField id="g-name" label="Tên" required error="Hãy đặt tên" v-slot="{ attrs }"><input id="g-name" v-bind="attrs as Record<string, never>" :class="input" /></UiField>
           <UiField id="g-unit" label="Đơn vị" hint="Gõ chữ đầu để tìm nhanh, không cần dấu."><UiSelect id="g-unit" v-model="unit" :options="units" placeholder="Chọn đơn vị…" /></UiField>
+          <UiField id="g-day" label="Ngày hẹn" hint="Gõ, dán, hoặc chọn trên lịch."><UiDate id="g-day" v-model="day" :min="today()" /></UiField>
+          <UiField id="g-day-bad" v-slot="{ attrs }" label="Ngày kiểm tra" required error="Hãy điền ngày kiểm tra"><UiDate id="g-day-bad" v-bind="attrs as Record<string, never>" /></UiField>
+          <UiField id="g-day-off" label="Ngày cấp (không sửa được)"><UiDate id="g-day-off" model-value="2027-01-05" disabled /></UiField>
           <UiField id="g-off" label="Mã số (không sửa được)"><input id="g-off" :class="input" value="TB-0001" disabled /></UiField>
           <UiField id="g-note" label="Ghi chú" wide><textarea id="g-note" rows="3" :class="textarea"></textarea></UiField>
         </div>

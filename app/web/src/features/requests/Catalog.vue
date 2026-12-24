@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- What this person may send (the BFF lists only that): one card per process, and the whole card opens its form. A card says what it is,
-     who will look at it and what comes out. -->
+     who will look at it and what comes out. The office that owns the process shows only where no step names who decides. -->
 <script setup lang="ts">
 import { ref, computed, type PropType } from 'vue'
 import type { ProcessCatalogItem } from '../../../../server/requests/types.ts'
@@ -52,7 +52,7 @@ const cards = computed(() => props.processes
           <span v-if="c.people || c.paper" class="text-small text-fog">{{ c.people }}<template v-if="c.paper">{{ c.people ? ' · nhận ' : 'Nhận ' }}{{ c.paper }}</template></span>
           <span class="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-2">
             <span class="inline-flex items-center gap-1.5 text-small font-semibold text-blue group-hover:text-blue-deep">{{ c.verb }}<UiIcon name="arrow-right" class="size-4" /></span>
-            <span v-if="c.p.department" class="text-micro text-fog">{{ c.p.department }}</span>
+            <span v-if="c.p.department && !c.people" class="text-micro text-fog">{{ c.p.department }}</span>
           </span>
         </a>
       </li>

@@ -93,27 +93,27 @@ test('staff submission focuses the first invalid field, recovers and sends once 
 test('a deadline that is past says so by its field', async () => {
   const fields = [{ id: 'han', name: 'Ngày hoàn ứng', type: 'date', notPast: true, writable: true, readable: true, required: true }]
   const page = await mountSfc('features/requests/Fields.vue', { fields, modelValue: { han: '2020-01-03' } } as Parameters<typeof mountSfc>[1]) as MountedPage
-  assert.match(String(page.need('f-han').props.min), /^20\d\d-\d\d-\d\d$/)
-  ;(page.need('f-han').props.onBlur as (e: unknown) => void)({ target: { validity: { badInput: true } } })
+  ;(page.need('f-han').props.onBlur as () => void)()
   await page.settle()
-  assert.match(page.text, /Ngày hoàn ứng phải từ hôm nay trở đi\./)
+  assert.match(page.text, /Chọn từ ngày \d\d\/\d\d\/20\d\d trở đi\./)
   page.unmount()
 })
 
-test('a date is picked in a date box, and one typed halfway says so', async () => {
-  const fields = [{ id: 'tuNgay', name: 'Từ ngày', type: 'date', writable: true, readable: true, required: true }, { id: 'denNgay', name: 'Đến ngày', type: 'date', writable: true, readable: true, required: false }]
-  let latest: Record<string, string> = { tuNgay: '', denNgay: '' }
-  const page = await mountSfc('features/requests/Fields.vue', { fields, modelValue: latest, 'onUpdate:modelValue': (next: Record<string, string>) => { latest = next } } as Parameters<typeof mountSfc>[1]) as MountedPage
-  assert.deepEqual(page.need('f-tuNgay').parent!.children.filter((n) => n.tag === 'input').map((n) => n.props.type), ['date'])
-  // The browser reports half a date as no value with badInput: without a word it would be left out of what is sent.
-  const leave = (badInput: boolean) => { (page.need('f-denNgay').props.onBlur as (e: unknown) => void)({ target: { validity: { badInput } } }); return page.settle() }
-  await leave(true)
-  assert.match(page.text, /Chọn đủ ngày, tháng, năm có thật\./)
-  await leave(false)
-  assert.doesNotMatch(page.text, /Chọn đủ/)
+test('a date is typed as day/month/year; half of one says so and is not sent as if it were empty', async () => {
+  const base = taskDetail('task-staff-0'), posts: unknown[] = []
+  const task = { ...base, form: [...base.form.map((f) => ({ ...f, value: f.id === 'lop' ? 'A1' : '3' })), { id: 'ngay', name: 'Ngày hẹn', type: 'date', writable: true, readable: true, required: false, value: '2027-01-05' }] }
+  const page = await mountSfc('features/requests/TaskDetail.vue', { task, busy: '', callApi: async (_path: string, init: { body?: unknown } = {}) => { if (init.body) posts.push(init.body); return null } })
+  assert.equal(page.need('f-ngay').props.value, '05/01/2027')
+  // The weekday helps to choose the day.
+  assert.match(page.text, /Thứ Ba, 05\/01\/2027/)
+  await page.input('f-ngay', '05/01')
+  await page.press('Hoàn thành')
+  assert.deepEqual([posts.length, page.focused], [0, 'f-ngay'])
+  assert.match(page.text, /Ngày chưa đúng\./)
+  assert.doesNotMatch(page.text, /Thứ Ba/)
+  await page.input('f-ngay', '3/1/2027')
+  assert.match(page.text, /Chủ nhật, 03\/01\/2027/)
+  await page.press('Hoàn thành')
+  assert.deepEqual(posts, [{ values: { lop: 'A1', soBuoi: '3', ngay: '2027-01-03' } }])
   page.unmount()
-  // What was picked is repeated in words: the box itself may read month first.
-  const picked = await mountSfc('features/requests/Fields.vue', { fields, modelValue: { tuNgay: '2027-01-03', denNgay: '' } } as Parameters<typeof mountSfc>[1]) as MountedPage
-  assert.match(picked.text, /Chủ nhật, 03\/01\/2027/)
-  picked.unmount()
 })

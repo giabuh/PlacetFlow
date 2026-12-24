@@ -10,9 +10,11 @@ import { routeOf } from '../../core/router.ts'
 import { NAVIGATE, RELOAD, ROUTE } from '../../core/run.ts'
 import { t, T } from '../../core/terms.ts'
 import { input } from '../../ui/classes.ts'
+import { dateError } from '../../ui/date.ts'
 import { toast } from '../../ui/toast.ts'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
+import UiDate from '../../ui/UiDate.vue'
 import UiEmpty from '../../ui/UiEmpty.vue'
 import UiField from '../../ui/UiField.vue'
 import UiMenu from '../../ui/UiMenu.vue'
@@ -25,11 +27,15 @@ import { exportName, kindLabel, type TwinFoundItem, type TwinTimResponse } from 
 const navigate = inject(NAVIGATE)!
 const route = inject(ROUTE)!
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
-const real = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= '2000-01-01' && d < today
+const FIRST = '2000-01-01'
+const real = (d: string) => !!d && d !== today && !dateError(d, { min: FIRST, max: today })
 const query = computed(() => (route.value.name === 'banSao' ? route.value.query : {}))
 const ngay = computed(() => (real(query.value.ngay ?? '') ? query.value.ngay! : '')) // '' = today
 const asked = computed(() => (query.value.q ?? '').trim())
 const show = (q: string, day: string) => location.replace(routeOf('banSao', {}, { ...(q && { q }), ...(day && { ngay: day }) }))
+
+// A box that holds no such day says so itself, and the page stays at the day it names.
+const pickDay = (day: string) => { if (!dateError(day, { min: FIRST, max: today })) show(typed.value.trim(), real(day) ? day : '') }
 
 const typed = ref(asked.value)
 const typing = debounce(() => show(typed.value.trim(), ngay.value), 300)
@@ -78,14 +84,15 @@ async function choose(id: string) {
 
 <template>
   <div class="flex flex-col gap-5">
-    <form class="flex flex-wrap items-end gap-3" role="search" @submit.prevent="typing.cancel(); show(typed.trim(), ngay)">
+    <form class="flex flex-wrap items-start gap-3" role="search" @submit.prevent="typing.cancel(); show(typed.trim(), ngay)">
       <UiField id="tim-to-chuc" label="Tìm trong tổ chức" class="flex-1 basis-64">
         <input id="tim-to-chuc" v-model="typed" type="search" :class="input" maxlength="100" :placeholder="`Tên ${t('donVi')}, người, nhà cung cấp, ngân sách`" @input="typing.schedule()">
       </UiField>
-      <UiField id="xem-ngay" label="Xem tại ngày" class="max-sm:flex-1">
-        <input id="xem-ngay" :value="ngay || today" type="date" :max="today" min="2000-01-01" :class="input" @change="show(typed.trim(), real(($event.target as HTMLInputElement).value) ? ($event.target as HTMLInputElement).value : '')">
+      <UiField id="xem-ngay" label="Xem tại ngày" class="max-sm:flex-1 max-sm:basis-40 sm:w-48">
+        <UiDate id="xem-ngay" :model-value="ngay || today" :max="today" :min="FIRST" @change="pickDay" />
       </UiField>
-      <UiMenu id="khac" label="Xuất dữ liệu và màn hình khác" :items="MENU" :disabled="saving" @pick="choose" />
+      <!-- Beside the boxes, below the height of their labels: a message under a box moves nothing. -->
+      <div class="pt-6.5"><UiMenu id="khac" label="Xuất dữ liệu và màn hình khác" :items="MENU" :disabled="saving" @pick="choose" /></div>
     </form>
     <UiAlert v-if="ngay" tone="wait">Đang xem tổ chức như ngày {{ date(ngay + 'T12:00:00+07:00') }}.<template #action><UiButton id="ve-hom-nay" size="sm" @click="show(typed.trim(), '')">Về hôm nay</UiButton></template></UiAlert>
     <UiAlert v-if="failed" tone="error">{{ failed }}<template #action><UiButton size="sm" @click="load">Thử lại</UiButton></template></UiAlert>

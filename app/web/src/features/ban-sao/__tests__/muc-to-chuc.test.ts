@@ -49,6 +49,18 @@ test('a past day is said in a line with the way back, and is kept for the page o
   const { page } = await mount(LIST, {}, { name: 'banSao', query: { ngay: '2026-06-01' } })
   assert.match(page.text, /Đang xem tổ chức như ngày 01\/06\/2026\./)
   assert.ok(page.el('ve-hom-nay'))
+  // Half a day opens nothing: the box says so and the line above still names the day on the page.
+  const gone: string[] = [], had = globalThis.location
+  globalThis.location = { replace: (to: string) => { gone.push(to) } } as unknown as Location
+  const day = async (text: string) => { await page.input('xem-ngay', text); (page.need('xem-ngay').props.onBlur as () => void)(); await page.settle() }
+  try {
+    assert.equal(page.need('xem-ngay').props.value, '01/06/2026')
+    await day('5/6')
+    assert.deepEqual(gone, [])
+    assert.match(page.text, /Ngày chưa đúng/)
+    await day('5/6/2026')
+    assert.match(gone[0]!, /ngay=2026-06-05/)
+  } finally { globalThis.location = had }
   assert.match(page.text, /Thay đổi từ ngày đó/)
   assert.equal((await mount(LIST, {}, { name: 'banSao', query: { ngay: '2999-01-01' } })).page.el('ve-hom-nay'), null, 'a day to come is today')
   const card = await mount(CARD, { id: 'Unit:mkt' }, { name: 'mucToChuc', query: { ngay: '2026-06-01' } })

@@ -17,7 +17,7 @@ import { managersOf } from '../workflow/definitions.ts'
 import { newestDefinitions } from '../workflow/newest.ts'
 import { isSystemProcess } from '../workflow/system.ts'
 import { shownVariables, type ShownReader } from '../workspaces/shown.ts'
-import type { ApprovalTrailRow, FlowablePage, SourceRegistry } from '../workflow/types.ts'
+import type { ApprovalTrailRow, FlowablePage, FlowableVariable, SourceRegistry } from '../workflow/types.ts'
 import type { FlowableHistoricInstance, FlowableTask } from '../requests/types.ts'
 import { summarize, lineageOf, LINEAGE_ITEMS, chooseView, periodBounds, DAYS } from './overview.ts'
 import { boardColumns, byWait, operationsBoard, standing } from './operations.ts'
@@ -80,12 +80,19 @@ app.get('/api/operations', async (req): Promise<OperationsProcessResponse> => (a
 // What a reader sees of these cases: whoever manages the process all of it, anyone else what the steps of their groups or their own part may read.
 const seenBy = (user: AuthUser, managers: string[]) => async (h: BoardInstance) => manages(user.roles, managers) ? null
   : shown.forPerson(h.processDefinitionId!, { username: user.username, roles: user.roles, vars: varsOf(h.variables) })
-const openOf = (svc: string, key: string) => Promise.all([
+const openOf = (svc: string, key: string, { variables }: { variables: boolean }) => Promise.all([
   gw<FlowablePage<BoardInstance>>(svc, '/workflow/query/historic-process-instances',
-    { method: 'POST', body: { processDefinitionKey: key, finished: false, includeProcessVariables: true, size: QUERY_LIMIT } }),
+    { method: 'POST', body: { processDefinitionKey: key, finished: false, ...(variables && { includeProcessVariables: true }), size: QUERY_LIMIT } }),
   gw<FlowablePage<BoardTask>>(svc, '/workflow/query/tasks', { method: 'POST', body: { processDefinitionKey: key, size: QUERY_LIMIT } }),
 ])
+const variablesOf = async (svc: string, ids: string[]): Promise<Map<string, FlowableVariable[]>> => new Map(!ids.length ? [] : (await gw<FlowablePage<BoardInstance>>(svc, '/workflow/query/historic-process-instances',
+  { method: 'POST', body: { processInstanceIds: ids, includeProcessVariables: true, size: ids.length } })).data.map((h) => [h.id, h.variables ?? []]))
 const cut = (...pages: FlowablePage<unknown>[]): boolean => pages.some((p) => (p.total ?? 0) > QUERY_LIMIT)
+
+const readOnce = (svc: string) => {
+  const docs = new Map<string, Promise<Document | null>>()
+  return (id: string) => { if (!docs.has(id)) docs.set(id, definitionXml(svc, id).catch(() => null)); return docs.get(id)! }
+}
 
 // The groups a step waits for: named in its definition, or read from the case where a value names them and the viewer may read it.
 const DATA_GROUP = /^\$\{(\w+)\}$/
@@ -96,7 +103,8 @@ function groupsOf(doc: Document, step: string, vars: Record<string, unknown>, ca
 }
 
 // Every open request of the processes the viewer watches (watchable, as the board), the longest wait first, fifty at a time.
-// loc narrows it: qua-han, nguoi-gui (waits for its sender). The counts are those of the process and step asked for.
+// loc narrows it: qua-han, nguoi-gui (waits for its sender). The counts are those of the process and step asked for. The variables of a
+// case are read for the rows of the page only, and where a step held by one person may be its sender's.
 app.get('/api/progress', async (req): Promise<ProgressResponse> => {
   const query = req.query as Record<string, unknown>
   const asked = (name: string): string => { const v = query[name] ?? ''; if (typeof v !== 'string' || v.length > 200) throw new HttpError(400, `Tham số ${name} không hợp lệ`); return v }
@@ -110,26 +118,28 @@ app.get('/api/progress', async (req): Promise<ProgressResponse> => {
   const now = Date.now()
   let limited = false
   const found = (await Promise.all(watched.filter((p) => !key || p.key === key).map(async (p) => {
-    const [hist, tasks] = await openOf(svc, p.key)
+    const [hist, tasks] = await openOf(svc, p.key, { variables: false })
     if (cut(hist, tasks)) limited = true
     const supplement = new Set(boardColumns(flowGraph(p.doc)).filter((c) => c.kind === 'supplement').map((c) => c.id))
-    return standing({ instances: hist.data, tasks: tasks.data, now }).map((s) => {
-      const vars = varsOf(s.instance.variables)
-      const back = !!s.task && (supplement.has(s.task.taskDefinitionKey) || (!!s.task.assignee && s.task.assignee === vars.initiator))
-      return { ...s, p, vars, startTime: s.instance.startTime ?? null, waitsFor: !s.task ? 'system' as const : back ? 'sender' as const : 'group' as const }
+    const stand = standing({ instances: hist.data, tasks: tasks.data, now })
+    const held = await variablesOf(svc, stand.filter((s) => s.task?.assignee && !supplement.has(s.task.taskDefinitionKey)).map((s) => s.instance.id))
+    return stand.map((s) => {
+      const back = !!s.task && (supplement.has(s.task.taskDefinitionKey) || (!!s.task.assignee && s.task.assignee === varsOf(held.get(s.instance.id)).initiator))
+      return { ...s, p, startTime: s.instance.startTime ?? null, waitsFor: !s.task ? 'system' as const : back ? 'sender' as const : 'group' as const }
     })
   }))).flat().filter((s) => !step || s.task?.taskDefinitionKey === step).sort(byWait)
   const kept = found.filter((s) => (only === 'qua-han' ? s.late : only === 'nguoi-gui' ? s.waitsFor === 'sender' : true))
   const page = Math.min(Number(at), Math.max(1, Math.ceil(kept.length / PROGRESS_PAGE)))
-  const part = kept.slice((page - 1) * PROGRESS_PAGE, page * PROGRESS_PAGE)
+  const shownRows = kept.slice((page - 1) * PROGRESS_PAGE, page * PROGRESS_PAGE)
+  const read = await variablesOf(svc, shownRows.map((s) => s.instance.id))
+  const part = shownRows.map((s) => { const variables = read.get(s.instance.id) ?? []; return { ...s, instance: { ...s.instance, variables }, vars: varsOf(variables) } })
   const [links, names, sources] = await Promise.all([
     // The list is told without addresses rather than not at all.
     app.caseLinks(user, part.map((s) => s.instance.id)).catch((err: unknown) => { req.log.warn({ err }, 'addresses of the open requests unavailable'); return null }),
     staffNames(gw, svc, part.map((s) => s.vars.initiator)),
     labelledSources(svc).catch(() => ({}) as SourceRegistry),
   ])
-  const docs = new Map<string, Promise<Document | null>>()
-  const docOf = (id: string) => { if (!docs.has(id)) docs.set(id, definitionXml(svc, id).catch(() => null)); return docs.get(id)! }
+  const docOf = readOnce(svc)
   const rows = await Promise.all(part.map(async ({ instance, task, vars, p, hours, late, startTime, waitsFor }): Promise<ProgressRow> => {
     const [seen, doc] = await Promise.all([seenBy(user, p.managers)(instance), instance.processDefinitionId ? docOf(instance.processDefinitionId) : p.doc])
     const canRead = seen ? seen.canRead : () => true
@@ -154,17 +164,27 @@ app.get('/api/operations/:key', async (req): Promise<OperationsBoardResponse> =>
   const svc = await bffToken()
   const p = (await watchable(svc, req.user.roles)).find((x) => x.key === (req.params as { key: string }).key)
   if (!p) throw new HttpError(403, `Bạn không theo dõi ${await w('quyTrinh')} này`)
-  const [hist, tasks] = await openOf(svc, p.key)
+  const [hist, tasks] = await openOf(svc, p.key, { variables: true })
   const { username } = req.user, read = seenBy(req.user, p.managers)
-  const seen = await Promise.all(hist.data.map(async (h) => { const may = await read(h); return may ? { ...h, variables: shownVariables(may, h.id, h.variables) } : h }))
+  const readable = await Promise.all(hist.data.map(read))
+  const seen = hist.data.map((h, i) => { const may = readable[i]; return may ? { ...h, variables: shownVariables(may, h.id, h.variables) } : h })
   // The assistant's opinion of a case never reaches its sender.
   const instances = seen.map((h) => (varsOf(h.variables).initiator === username ? { ...h, variables: h.variables?.filter((x) => x.name !== 'aiVerdict') } : h))
   const board = operationsBoard({ graph: flowGraph(p.doc), instances, tasks: tasks.data, now: Date.now() })
-  const [links, names] = await Promise.all([
+  const [links, names, sources] = await Promise.all([
     app.caseLinks(req.user, instances.map((h) => h.id)).catch((err: unknown) => { req.log.warn({ err }, 'addresses of the board unavailable'); return null }),
     staffNames(gw, svc, instances.map((h) => varsOf(h.variables).initiator)),
+    labelledSources(svc).catch(() => ({}) as SourceRegistry),
   ])
-  return { key: p.key, name: p.name, limited: cut(hist, tasks), ...board, columns: board.columns.map((c) => ({ ...c, cases: c.cases.map((x) => ({ ...x, initiatorName: names.get(x.initiator ?? '') ?? null, href: links?.cases.get(x.id) ?? null })) })) }
+  // Who has no staff record is named as in the list of open requests: by the case's own record, as far as the reader may read it.
+  const docOf = readOnce(svc)
+  const recorded = new Map(await Promise.all(hist.data.map(async (h, i): Promise<[string, string | null]> => {
+    const v = varsOf(h.variables), may = readable[i]
+    if (names.has(v.initiator as string)) return [h.id, null]
+    const doc = h.processDefinitionId ? await docOf(h.processDefinitionId) : p.doc
+    return [h.id, doc && recordedName(dataObjects(doc), v, sources, may ? may.canRead : () => true)]
+  })))
+  return { key: p.key, name: p.name, limited: cut(hist, tasks), ...board, columns: board.columns.map((c) => ({ ...c, cases: c.cases.map((x) => ({ ...x, initiatorName: names.get(x.initiator ?? '') ?? recorded.get(x.id) ?? null, href: links?.cases.get(x.id) ?? null })) })) }
 })
 
 // Overview by role (spec §5.3, §9.2, §9.3): the BFF reads the history, open tasks and documents of the user's scope

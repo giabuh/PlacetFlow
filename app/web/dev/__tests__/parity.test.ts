@@ -65,7 +65,7 @@ type FakeInstance = { hist: ReturnType<typeof H>; vars: Record<string, unknown> 
 const INSTANCES: Record<string, FakeInstance> = {
   p1: { hist: H('p1', XN, 3), vars: { ...base, ...LOOKED, comment: 'Bảng điểm', approvalTrail: JSON.stringify([trail('Phòng CTSV duyệt', 2, 'bo-sung', 'Bảng điểm')]),
     revisionHistory: JSON.stringify([{ at: ago(1), actor: 'sv1', question: 'Bảng điểm', comment: 'Bảng điểm', changes }]), supplementChanges: JSON.stringify(changes) } },
-  p2: { hist: H('p2', XN, 2), vars: { ...base, comment: 'Phường', approvalTrail: JSON.stringify([trail('Phòng CTSV duyệt', 1, 'bo-sung', 'Phường')]) } },
+  p2: { hist: H('p2', XN, 2), vars: { ...base, sv_full_name: LOOKED.sv_full_name, comment: 'Phường', approvalTrail: JSON.stringify([trail('Phòng CTSV duyệt', 1, 'bo-sung', 'Phường')]) } },
   p3: { hist: H('p3', XN, 0.1), vars: { initiator: 'sv1', docType: 'vay-von', title: 'Mới gửi' } },
   p8: { hist: H('p8', XN, 20, [19, 'end-rejected']), vars: { initiator: 'sv8', docType: 'nvqs', title: 'Hoãn', decision: 'bo-sung', aiVerdict: 'can-luu-y', aiReview: 'Lưu ý', note: 'Gửi người khác' } },
   p4: { hist: H('p4', XN, 10, [8, 'end-approved']), vars: { ...base, documentId: DOC, approvers: ',canbo.ctsv,', approvalTrail: JSON.stringify([trail('Phòng CTSV duyệt', 8.1, 'duyet')]) } },
@@ -245,7 +245,7 @@ async function real(user: FakeUser, { empty = false, other = false, flagNote = f
     if (path === '/data/nguon_du_lieu') return Object.values(SOURCES)
     if (path.startsWith('/data/plugin?')) return B.pluginManifests.map((manifest) => ({ id: manifest.id, version: manifest.version, enabled: true, manifest }))
     if (path.startsWith('/data/document_events?')) return empty ? [] : [{ document_id: DOC, kind: 'cap', at: ago(8) }, ...(path.includes('document_id=in.') ? [{ document_id: DOCS[1]!.id, kind: 'thu-hoi', reason: 'Cấp nhầm: x', at: ago(2) }] : [])]
-    if (path.startsWith('/data/ns_can_bo?select=ma_cb,ho_ten&ma_cb=in.')) return empty ? [] : [{ ma_cb: 'cb.binh', ho_ten: 'Trần Thị Bình' }, { ma_cb: 'nv1', ho_ten: 'Đỗ Minh Hải' }]
+    if (path.startsWith('/data/ns_can_bo?select=ma_cb,ho_ten&ma_cb=in.')) return empty ? [] : [{ ma_cb: 'cb.binh', ho_ten: 'Trần Thị Bình' }, { ma_cb: 'nv1', ho_ten: 'Đỗ Minh Hải' }].filter((p) => decodeURIComponent(path).includes(`"${p.ma_cb}"`))
     if (path.startsWith('/data/document_list?')) return empty ? [] : DOCS
     if (path.startsWith('/data/documents?')) return empty ? [] : DOCS.map(({ status, ...d }) => ({ ...d, process_instance_id: 'p4' }))
     if (path === '/data/dinh_muc_con_lai') return empty ? [] : [{ don_vi: 'hcth', nam: 2026, han_muc: 50000000, da_duyet: 18500000, con_lai: 31500000 }]

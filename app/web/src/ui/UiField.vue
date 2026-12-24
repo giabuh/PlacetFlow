@@ -3,11 +3,16 @@
      error are tied to the control with the field's id, so a screen reader reads them with it. With an error, a consumer binds the
      slot prop on its control for the red border: <UiField v-slot="{ attrs }"><input v-bind="attrs" /></UiField>. -->
 <script setup lang="ts">
-import { computed, onMounted, onUpdated, ref } from 'vue'
+import { computed, onMounted, onUpdated, provide, ref } from 'vue'
+import { FIELD_ERROR } from './date.ts'
 
 const props = defineProps({ id: { type: String, required: true }, label: { type: String, required: true }, required: Boolean, hint: String, error: String, wide: Boolean })
-const notes = computed(() => [props.hint && `${props.id}-hint`, props.error && `${props.id}-error`].filter(Boolean).join(' '))
-const attrs = computed(() => ({ ...(props.error && { 'aria-invalid': 'true' as const }), ...(notes.value && { 'aria-describedby': notes.value }) }))
+// The form's own sentence comes first; else what the control inside found wrong (a date that is none).
+const inner = ref('')
+provide(FIELD_ERROR, inner)
+const problem = computed(() => props.error || inner.value)
+const notes = computed(() => [props.hint && `${props.id}-hint`, problem.value && `${props.id}-error`].filter(Boolean).join(' '))
+const attrs = computed(() => ({ ...(problem.value && { 'aria-invalid': 'true' as const }), ...(notes.value && { 'aria-describedby': notes.value }) }))
 const root = ref<HTMLElement | null>(null)
 // Done on the element, not only through the slot prop: most controls are written without it.
 function describe() {
@@ -26,6 +31,6 @@ onUpdated(describe)
     </label>
     <slot :attrs="attrs" />
     <small v-if="hint" :id="`${id}-hint`" class="text-micro text-fog">{{ hint }}</small>
-    <small v-if="error" :id="`${id}-error`" class="text-small text-red-deep">{{ error }}</small>
+    <small v-if="problem" :id="`${id}-error`" class="text-small text-red-deep">{{ problem }}</small>
   </div>
 </template>

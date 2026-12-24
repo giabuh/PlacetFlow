@@ -405,6 +405,7 @@ export function timeline(pid: string) {
 const TASK_AGES = [1, 6, 11, 20, 30, 80, 100]
 const CTSV_QUEUE = ['Nguyễn Văn An', 'Phạm Thu Hà', 'Đỗ Quang Huy', 'Võ Thị Lan', 'Bùi Minh Khoa', 'Hồ Ngọc Mai', 'Đặng Tuấn']
 const PEOPLE: Record<string, string> = {
+  [USERS.sv.preferred_username]: USERS.sv.name,
   ...Object.fromEntries(CTSV_QUEUE.map((person, i) => [`22806000${10 + i}`, person])),
   'nv.hcth': 'Đỗ Minh Hải', 'nv.qtvt': 'Vũ Thu Trang', 'gv.an': 'Nguyễn Văn An', 'gv.binh': 'Lê Thị Bình',
 }

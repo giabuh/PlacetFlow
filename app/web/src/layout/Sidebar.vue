@@ -21,6 +21,8 @@ const menu = ref(false)
 const unfolded = ref(false)
 const footer = ref<HTMLElement | null>(null)
 
+// Creating is a button, not a row: on its page the button wears the colours of what is chosen.
+const CHOSEN = 'border-blue! bg-blue-tint! text-blue-deep!'
 const FOLDS = ['manage', 'system']
 const FOLD_KEY = 'placetflow-nav-open'
 const kept = ref<Record<string, boolean>>((() => { try { return JSON.parse(localStorage.getItem(FOLD_KEY) ?? '{}') ?? {} } catch { return {} } })())
@@ -64,8 +66,8 @@ onBeforeUnmount(() => { document.removeEventListener('click', outside); document
 
     <nav aria-label="Chức năng" class="sidebar-scroll flex flex-1 flex-col gap-4 overflow-y-auto pt-2 pb-4" :class="collapsed ? 'items-center px-2' : 'px-3'">
       <template v-if="canCreate">
-        <UiIconButton v-if="collapsed" id="nav-create" icon="plus" :label="`Tạo ${t('deNghi')}`" variant="secondary" :href="routeOf('catalog')" :aria-current="current === 'catalog' ? 'page' : undefined" @click.exact.prevent="emit('navigate', 'catalog')" />
-        <UiButton v-else id="nav-create" icon="plus" class="w-full" :href="routeOf('catalog')" :aria-current="current === 'catalog' ? 'page' : undefined" @click.exact.prevent="emit('navigate', 'catalog')">Tạo {{ t('deNghi') }}</UiButton>
+        <UiIconButton v-if="collapsed" id="nav-create" icon="plus" :label="`Tạo ${t('deNghi')}`" variant="secondary" :class="current === 'catalog' && CHOSEN" :href="routeOf('catalog')" :aria-current="current === 'catalog' ? 'page' : undefined" @click.exact.prevent="emit('navigate', 'catalog')" />
+        <UiButton v-else id="nav-create" icon="plus" class="w-full" :class="current === 'catalog' && CHOSEN" :href="routeOf('catalog')" :aria-current="current === 'catalog' ? 'page' : undefined" @click.exact.prevent="emit('navigate', 'catalog')">Tạo {{ t('deNghi') }}</UiButton>
       </template>
       <div v-for="g in view" :key="g.id" role="group" :aria-label="g.label" class="flex flex-col gap-0.5" :class="collapsed && 'items-center not-first:border-t not-first:border-sidebar-border not-first:pt-3'">
         <button v-if="g.folds" :id="`nav-fold-${g.id}`" type="button" :aria-expanded="g.open"
