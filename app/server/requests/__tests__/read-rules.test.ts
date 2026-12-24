@@ -214,6 +214,20 @@ test('a decision keeps its words: sealed with the rule that failed, and the exce
   assert.deepEqual(await decide({ decision: 'duyet' }, ['ruleOk']), ['', undefined, undefined, '', undefined], 'no rule ran, nothing was said')
 })
 
+test('a case that failed its rules is approved only with a word on why; a step that may not read the rules is not asked', async (t) => {
+  const send = async (values: Record<string, string>, reads?: string[]) => {
+    const { call, state } = await fixture(t, 'approval1', reads)
+    const res = await call('POST', '/api/tasks/t1', { values })
+    return [res.statusCode, state.completed.length, res.statusCode === 200 ? '' : res.json().message]
+  }
+  const asked = [400, 0, 'Hồ sơ không đạt quy tắc của quy trình: SECRET-reason. Muốn vẫn duyệt, hãy mở hồ sơ và ghi vì sao.']
+  assert.deepEqual(await send({ decision: 'duyet' }), asked)
+  assert.deepEqual(await send({ decision: 'duyet', exceptionNote: '  ' }), asked)
+  assert.deepEqual(await send({ decision: 'duyet', exceptionNote: 'Máy cũ hỏng' }), [200, 1, ''])
+  assert.deepEqual(await send({ decision: 'tu-choi', comment: 'Thiếu' }), [200, 1, ''])
+  assert.deepEqual(await send({ decision: 'duyet' }, ['title']), [200, 1, ''], 'they never saw the rules')
+})
+
 test('whoever decides reads the supplier by name, unless their step hides the look-up; the value stays the number', async (t) => {
   const note = async (reads?: string[]) => (await (await fixture(t, 'approval1', reads, undefined, [], true)).call('GET', '/api/tasks/t1')).json().details.find((d: { id: string }) => d.id === 'note')
   assert.deepEqual([(await note()).value, (await note()).named], ['9900100003', 'Công ty An Phát (9900100003)'])

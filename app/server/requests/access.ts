@@ -284,6 +284,11 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
     if (draft.values.decision === 'tu-choi' && permitted.has('comment') && !(draft.values.comment as string | undefined)?.trim()) {
       throw new HttpError(400, `Hãy nêu lý do từ chối để ${await w('nguoiGui')} được biết`)
     }
+    // Without a word on why, the paper would be refused after the decision and the case come back (documents/issuing.ts ruleBlock).
+    const against = draft.values.decision === 'duyet' && permitted.has('exceptionNote') && !access.restricted ? ruleOf(previous)?.reasons ?? [] : []
+    if (against.length && !String(draft.values.exceptionNote ?? '').trim()) {
+      throw new HttpError(400, `${await W('hoSo')} không đạt quy tắc của ${await w('quyTrinh')}: ${against.join('; ')}. Muốn vẫn duyệt, hãy mở ${await w('hoSo')} và ghi vì sao.`)
+    }
     for (const name of ['comment', 'exceptionNote']) {
       if (props.some((p) => p.id === name && p.writable) && !variables.some((v) => v.name === name)) variables = [...variables, { name, type: 'string', value: '' }]
     }

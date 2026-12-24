@@ -105,8 +105,8 @@ function namesIn(toks: string[], used: boolean[], cat: DuongTatCatalog, spans: P
       const seq = foldName(e.name)
       if (!seq.length) continue
       cands.push({ field, code, seq })
-      // "Kho vận" names "Phòng Kho vận"; a short rest ("Phòng IT") would catch common words.
-      if (field === 'don_vi' && ['phong', 'ban'].includes(seq[0]) && seq.slice(1).join('').length >= 4) cands.push({ field, code, seq: seq.slice(1) })
+      // "Kho vận" names "Phòng Kho vận"; a short rest ("Phòng IT") would catch common words, and "mua hàng" is what a question asks about.
+      if (field === 'don_vi' && ['phong', 'ban'].includes(seq[0]) && seq.slice(1).join('').length >= 4 && !seq.slice(1).every((w) => VENDOR_WORDS.has(w))) cands.push({ field, code, seq: seq.slice(1) })
     }
   }
   cands.sort((a, b) => b.seq.length - a.seq.length)

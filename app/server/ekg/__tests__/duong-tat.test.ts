@@ -438,6 +438,11 @@ test('which supplier the most is bought from: by amount, from the completed requ
     assert.equal(hoiNhaCungCap(q), true, q)
     assert.equal(ketHoach(q, CAT, { yearNow: 2026 })?.[0]?.nhom_theo, 'nha_cung_cap', q)
   }
+  // "Mua hàng" is what is done here, not the unit of that name; with "phòng" before it, it is the unit.
+  const BUYERS = { lists: { ...CAT.lists, don_vi: list([['mh', 'Phòng Mua hàng'], ['kho', 'Phòng Kho vận']]) } }
+  assert.equal(ketHoach('Công ty mua hàng của nhà cung cấp nào nhiều nhất', BUYERS, { yearNow: 2026 })![0]!.don_vi, undefined)
+  assert.equal(ketHoach('Phòng Mua hàng mua của nhà cung cấp nào nhiều nhất', BUYERS, { yearNow: 2026 })![0]!.don_vi, 'mh')
+  assert.equal(ketHoach('Kho vận mua của nhà cung cấp nào nhiều nhất', BUYERS, { yearNow: 2026 })![0]!.don_vi, 'kho')
   for (const q of ['nhà cung cấp nào được mua ít nhất', 'nhà cung cấp nào rẻ nhất']) assert.equal(ketHoach(q, CAT, { yearNow: 2026 }), null, q)
   assert.equal(ketHoach('mua hàng của nhà cung cấp nào nhiều nhất năm nay', CAT, { yearNow: 2026 })![0]!.nam, 2026)
   const f = (id: string, ten: string, n: number, tien: string) => ({ id, ten, chiTiet: [`Số đề nghị: ${n}`, `Tổng tiền: ${tien}`] })

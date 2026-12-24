@@ -566,12 +566,12 @@ test('the mock answers sending a request and batch approval in the BFF shapes', 
 })
 
 test('the mock batch approval and clarification answers have the BFF shapes, with an item skipped on both sides', async () => {
-  // t1 was screened hop-le, t6 can-luu-y: the BFF approves one and skips the other.
+  // t1 was screened hop-le (its rules failed, hence the word on why), t6 can-luu-y: the BFF approves one and skips the other.
   const reviewer = { username: 'canbo.ctsv', name: 'Trần Thị Bình', roles: ['ctsv', 'tp-hcth'] }
   const app = await real(reviewer)
   let realBatch: { done: unknown[]; skipped: { message: string }[] }, realClarification: unknown, refusal: { statusCode: number; json: () => { message: string } }
   try {
-    realBatch = await app.get('/api/tasks/batch', { ids: ['t1', 't6'], values: { decision: 'duyet' } })
+    realBatch = await app.get('/api/tasks/batch', { ids: ['t1', 't6'], values: { decision: 'duyet', exceptionNote: 'Có quyết định riêng' } })
     realClarification = await app.get('/api/tasks/t1/clarification', {})
   } finally { await app.close() }
   assert.deepEqual([realBatch.done.length, realBatch.skipped.length], [1, 1])
