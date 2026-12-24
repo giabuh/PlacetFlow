@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { quickItems, quickSearch, GROUPS, type QuickGroup } from '../quick-search.ts'
+import { quickItems, quickSearch, ASK, GROUPS, type QuickGroup } from '../quick-search.ts'
 import { searchItems } from '../../layout/nav.ts'
 
 const SOURCES = {
@@ -28,14 +28,34 @@ test('every source becomes items that open the right page; a row without an id o
   assert.deepEqual(to[`Tờ trình mua máy chiếu|${DONE}`], { name: 'appCase', params: { key: 'duyet-to-trinh', id: 'pi-h' }, query: {} }, 'the case page: the tracking page is the sender\'s')
   assert.ok(!ITEMS.some((it) => it.label === 'Không có địa chỉ'))
   assert.deepEqual(to[`Giấy xác nhận sinh viên|${PROCESS}`], { name: 'start', params: { key: 'xac-nhan-sinh-vien' }, query: {} })
-  assert.deepEqual(to[`Giấy xác nhận vay vốn|${DOCUMENT}`], { name: 'docs', params: {}, query: { q: '2280600001' } })
+  assert.deepEqual(to[`Giấy xác nhận vay vốn|${DOCUMENT}`], { name: 'docs', params: {}, query: { q: 'VB-D1' } })
   assert.ok(!ITEMS.some((it) => it.label === 'Chưa có mã'))
   assert.equal(ITEMS.find((it) => it.to.params.key === 'k-trong')!.label, 'k-trong', 'a process with no name shows its key')
 })
 
 test('a paper is found by what it was asked for, and opens the list narrowed to it', () => {
-  const [found] = quickSearch(quickItems({ documents: [{ id: 'd-2', title: 'Mua máy chủ cho phòng kỹ thuật', doc_type_label: 'Đề nghị mua sắm', full_name: 'Trần Bình', holder_id: 'nv.1' }] }), 'may chu')
-  assert.deepEqual([found!.group, found!.items[0]!.label, found!.items[0]!.sub, found!.items[0]!.to.query], [GROUPS()[5], 'Mua máy chủ cho phòng kỹ thuật', 'Đề nghị mua sắm · Trần Bình · nv.1', { q: 'Mua máy chủ cho phòng kỹ thuật' }])
+  const [found] = quickSearch(quickItems({ documents: [{ id: 'd-2', title: 'Mua máy chủ cho phòng kỹ thuật', doc_type_label: 'Đề nghị mua sắm', full_name: 'Trần Bình', holder_id: 'nv.1', issued_at: '2026-12-01T03:00:00Z' }] }), 'may chu')
+  assert.deepEqual([found!.group, found!.items[0]!.label, found!.items[0]!.sub, found!.items[0]!.to.query], [GROUPS()[5], 'Mua máy chủ cho phòng kỹ thuật', 'Đề nghị mua sắm · Trần Bình · nv.1', { q: 'VB-2026-D2' }])
+})
+
+test('a paper is found by both codes that stand on it, with or without "VB-", and neither is shown', () => {
+  const paper = { id: 'ce687ad4-bc0e-4e90-8957-4de52cdc071d', title: 'Tạm ứng đi Đà Nẵng', doc_type_label: 'Đề nghị tạm ứng', issued_at: '2026-12-20T03:00:00Z' }
+  const items = quickItems({ documents: [paper, { id: 'aa687ad4-bc0e-4e90-8957-4de52cdc071d', title: 'Khác', issued_at: '2026-12-20T03:00:00Z' }] })
+  for (const q of [paper.id, 'VB-2026-CE687AD4', 'vb2026ce687ad4', '2026-CE687AD4', 'ce687ad4']) assert.deepEqual(labels(quickSearch(items, q)), ['Tạm ứng đi Đà Nẵng'], q)
+  assert.doesNotMatch(items[0]!.label + items[0]!.sub, /ce687ad4/i)
+  assert.deepEqual(quickItems({ documents: [paper], docsPage: false })[0]!.to, { name: 'verify', params: { id: paper.id }, query: {} }, 'who has no page of papers checks theirs')
+})
+
+test('a request that still waits is not worded like an approved one', () => {
+  const items = quickItems({ requests: [{ title: 'Mua máy tính', status: 'Ban Giám đốc duyệt', guidance: { holder: { name: 'Ban Giám đốc' } }, process: 'Đề nghị mua sắm', process_instance_id: 'a' }, { title: 'Mua ghế', status: 'Đã duyệt', done: true, process_instance_id: 'b' }] })
+  assert.deepEqual(items.map((i) => i.sub), ['Ban Giám đốc đang xem · Đề nghị mua sắm', 'Đã duyệt'])
+})
+
+test('"nhà cung cấp" leads somewhere also for who has no page about suppliers', () => {
+  const [found] = quickSearch(quickItems({ assistant: true }), 'nha cung cap')
+  assert.deepEqual([found!.group, found!.items[0]!.to], [ASK, { name: 'assistant', params: {}, query: { q: 'Nhà cung cấp nào được mua nhiều nhất?' } }])
+  assert.deepEqual(quickSearch(quickItems({ assistant: true }), ''), [])
+  assert.deepEqual(quickItems({}), [], 'no assistant, no question')
 })
 
 test('sources not loaded yet (null) or missing add nothing and break nothing', () => {

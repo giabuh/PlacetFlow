@@ -136,7 +136,7 @@ const apps = sharedList(() => api<WorkspaceSummary[]>('/workspaces').then((list)
 const portal = sharedList(() => api<AppsResponse>('/apps').then((r) => r?.apps ?? []), [])
 const hangCho = sharedList(() => api<HangChoData>('/hang-cho'), { nhom: [], dangGoi: null, cho: [] })
 const hoiDap = sharedList(() => api<HoiDapQuyen>('/hoi-dap/quyen'), { xem: false })
-// Whether the user gets the Văn bản page (and documents in quick search): Ban Giám đốc or a group that issued papers.
+// Whether the user gets the Văn bản page: Ban Giám đốc or a group that issued papers.
 const issuing = sharedList(() => api<IssuingQuyen>('/documents/quyen'), { capPhat: false })
 const leads = roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
 // Whether any device sends readings: only then is there a page about them.
@@ -184,7 +184,6 @@ async function allHandled() {
 
 async function loadSearchDocs() {
   searchDocsError.value = false
-  if (!canSeeDocs.value) return
   try {
     searchDocs.value = await api<QuickDocumentInput[]>('/documents')
   } catch {
@@ -484,6 +483,7 @@ function openFound(to: { name: string; params: Record<string, string>; query: Re
   const link = links.value.find((l) => to.name === `link:${l.id}`)
   if (link) window.open(link.href, '_blank', 'noopener')
   else if (to.name === 'logout') logout()
+  else if (to.name === 'verify') window.open(`/v/${to.params.id}`, '_blank', 'noopener')
   else if (to.name.startsWith('app:')) openItem(to.name)
   else navigate(to.name, to.params, to.query)
 }
@@ -558,7 +558,7 @@ onBeforeUnmount(() => {
     <Tasks v-if="route.name === 'tasks'" v-model:query="inboxSearch" :dues="dues" :tasks="tasks.value" :handled="handled.value.rows" :handled-total="handled.value.total" :handled-more="handled.value.next !== null" :handled-failed="handled.failed" :loaded="tasks.loaded" :failed="tasks.failed" :busy="busy" :handled-rest="handledRest" @more-handled="moreHandled" @all-handled="allHandled" />
     <Enrollment v-if="reception && route.name === 'tasks' && !route.query.xem" :key="route.name" @available="studioCount = $event" />
     <TaskPage v-if="route.name === 'task'" :id="taskId" v-model:task="task" :title="taskRow?.title" :next="hrefOf(nextTask)" :busy="busy" @back="toInbox" @done="onCompleted" @request="toRequest" />
-    <Documents v-if="route.name === 'docs'" :busy="busy" />
+    <Documents v-if="route.name === 'docs'" :all="roles.includes('ban-giam-doc')" :busy="busy" />
     <Operations v-if="route.name === 'operations' && allowed" :apps="apps.value" :busy="busy" :leader="roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')" />
     <ListProblem v-if="['lienThong', 'napTep', 'xemDuLieu'].includes(route.name) && !lienThong.loaded && lienThong.failed" what="trang này" :failed="lienThong.failed" :busy="busy" />
     <DuLieuPhong v-if="route.name === 'lienThong' && lienThong.loaded && allowed" :quan-tri="lienThong.value.quanTri" :ban-do="lienThong.value.banDo !== false" :tao-so="createsRegisters" @uploads="uploads = $event" />
@@ -591,7 +591,7 @@ onBeforeUnmount(() => {
   </AppShell>
   <TroLy v-if="hasAssistant" v-model:open="assistantOpen" v-model:unread="assistantUnread" :busy="busy" />
   <QuickSearch :open="searchOpen" :apps="apps.value" :pages="searchPages" :data="searchData" :assistant="hasAssistant" :processes="processes.value" :requests="requests.value" :tasks="tasks.value"
-    :handled="handled.value.rows" :documents="canSeeDocs ? searchDocs : []" :documents-error="searchDocsError"
+    :handled="handled.value.rows" :documents="searchDocs" :docs-page="canSeeDocs" :documents-error="searchDocsError"
     @close="searchOpen = false" @navigate="openFound" @ask="(q: string) => askAssistant(q, { gui: true })" />
   <UiDialog :open="leaving" title="Bạn còn phần đang điền dở" description="Đăng xuất sẽ xóa những gì bạn đã điền mà chưa gửi trên máy này." confirm-label="Đăng xuất" cancel-label="Ở lại" @close="leaving = false" @confirm="signOut" />
 </template>
