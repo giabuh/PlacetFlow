@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import tailwindcss from '@tailwindcss/vite'
+import { packWebFiles } from './server/infra/web-files.ts'
 
 // The signed-out pages have real paths (the BFF sends their HTML: server/dich-vu/routes.ts); the dev server does the same.
 const trangCongKhai = (mock: boolean): Plugin => ({
@@ -22,9 +23,15 @@ const trangCongKhai = (mock: boolean): Plugin => ({
   },
 })
 
+// The server sends these packed files (server/infra/web-files.ts).
+const pack = (): Plugin => {
+  let out = ''
+  return { name: 'pack-web-files', apply: 'build', configResolved(c) { out = resolve(c.root, c.build.outDir) }, closeBundle: () => packWebFiles(out) }
+}
+
 export default defineConfig(({ mode }) => ({
   root: 'web',
-  plugins: [vue(), tailwindcss(), trangCongKhai(mode === 'mock')],
+  plugins: [vue(), tailwindcss(), trangCongKhai(mode === 'mock'), pack()],
   // `vite --mode mock` swaps the API client for sample data (web/dev/), so the UI runs without Keycloak or the BFF.
   resolve: mode === 'mock' ? { alias: [{ find: /^(\.{1,2}\/)+core\/api\.ts$/, replacement: resolve('web/dev/api.mock.ts') },
     { find: /^node:path$/, replacement: resolve('web/dev/path-shim.ts') },

@@ -7,7 +7,6 @@ import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import Fastify from 'fastify'
 import type { FastifyBaseLogger, FastifyError, FastifyInstance, FastifyRequest } from 'fastify'
-import fastifyStatic from '@fastify/static'
 import rateLimit from '@fastify/rate-limit'
 import { HttpError } from './errors.ts'
 import { MCP_CLIENT } from './mcp/auth.ts'
@@ -15,6 +14,7 @@ import { mcpRoutes } from './mcp/routes.ts'
 import * as platform from './infra/platform.ts'
 import { authKind } from './infra/platform.ts'
 import type { AuthPlugin, AuthUser } from './infra/platform.ts'
+import { serveWebFiles } from './infra/web-files.ts'
 import * as agent from './ai/agent.ts'
 import { startWorker } from './workflow/workers.ts'
 import { screenHandler, reviewContent as screenContent } from './requests/screening.ts'
@@ -22,7 +22,6 @@ import { issueHandler, reissue, reissueFields } from './documents/issuing.ts'
 import { DEMO_DATA } from './workflow/templates.ts'
 import { ORG_NAME } from './org/config.ts'
 import type { TermKey, Terms } from './org/types.ts'
-import { servesSample } from './org/public.ts'
 import { bundledDir, DEMO_ORG } from './org/demo.ts'
 import { seedMuaHang } from './ekg/demo-mua-hang.ts'
 import { documentLabels } from './documents/labels.ts'
@@ -475,8 +474,7 @@ app.decorate('troLyChat', troLyChat)
 app.decorate('chat', null)
 app.addHook('onClose', async () => { hopDenOutbox.stop() })
 
-// The landing's sample content names school words; a clean deployment must not serve it (spec: clean deployments).
-app.register(fastifyStatic, { root: join(ROOT, 'dist'), allowedPath: (pathname) => servesSample(pathname, DEMO_DATA) })
+serveWebFiles(app, join(ROOT, 'dist'), DEMO_DATA)
 return app
 }
 
