@@ -32,9 +32,7 @@ test('a row says what is asked: what came back first, with the words of the revi
 
 test('how long something waits reads as a length of time', async () => {
   const page = await mount({ tasks: list([task('t1', { createTime: new Date(Date.now() - 3 * 3600e3).toISOString() }), task('t2', { createTime: new Date(Date.now() - 24 * 3600e3).toISOString() })]) })
-  assert.match(page.text, /chờ 3 giờ/)
-  assert.doesNotMatch(page.text, /giờ trước/)
-  assert.match(page.text, /chờ từ hôm qua/)
+  assert.match(page.text, /Tờ trình t2[\s\S]*chờ 1 ngày[\s\S]*Tờ trình t1[\s\S]*chờ 3 giờ/, 'in the words and the order of Việc cần làm: the longest wait first')
 })
 
 test('five rows, then the way to all of them', async () => {

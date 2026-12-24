@@ -8,12 +8,12 @@ import type { WorkspaceSummary } from '../../../../server/workspaces/types.ts'
 import type { ProcessCatalogItem, RequestListItem } from '../../../../server/requests/types.ts'
 import type { Notice } from '../../../../server/registers/automation.ts'
 import DueRow from '../registers/DueRow.vue'
-import { ago, shortDateTime } from '../../core/format.ts'
+import { shortDateTime } from '../../core/format.ts'
 import { routeOf } from '../../core/router.ts'
 import { t, T } from '../../core/terms.ts'
 import { initials, pages, processTitle, shown, type NavContext } from '../../layout/nav.ts'
 import { requestStatus, toneOf } from '../../ui/status.ts'
-import { forMe, senderName, type WorkItem } from '../requests/inbox.ts'
+import { forMe, inboxOrder, senderName, waited, type WorkItem } from '../requests/inbox.ts'
 import { startHref } from '../requests/applications.ts'
 import { drafts, unfinished } from '../requests/start.ts'
 import ListProblem from '../../layout/ListProblem.vue'
@@ -44,12 +44,10 @@ const known = (list: { loaded: boolean; failed: string }) => list.loaded || !!li
 // What needs this person: what came back to them, then what they started to fill in, then the work of others.
 const ROWS = 5
 const requestOf = (row: WorkItem) => props.requests.value.find((r) => r.taskId === row.id)
-const waiting = computed(() => forMe(props.tasks.value).sort((a, b) => Number(b.mode === 'supplement') - Number(a.mode === 'supplement')))
-// "3 giờ trước" is how long ago it came, so it has waited 3 giờ.
-const waited = (at: string) => { const since = ago(at).toLocaleLowerCase('vi'); return /^\d.* trước$/.test(since) ? `chờ ${since.replace(/ trước$/, '')}` : `chờ từ ${since}` }
+const waiting = computed(() => inboxOrder(forMe(props.tasks.value)).sort((a, b) => Number(b.mode === 'supplement') - Number(a.mode === 'supplement')))
 const asked = (row: WorkItem): string => {
   if (row.mode === 'supplement') return `Cần bạn bổ sung: ${requestOf(row)?.comment || `mở ra để xem ${t('nguoiDuyet')} cần gì`}`
-  return [row.title && row.name, row.process !== row.title && row.process, row.initiator && `${senderName(row)} gửi`, row.createTime && waited(row.createTime)].filter(Boolean).join(' · ')
+  return [row.title && row.name, row.process !== row.title && row.process, row.initiator && `${senderName(row)} gửi`, waited(row.createTime).toLocaleLowerCase('vi')].filter(Boolean).join(' · ')
 }
 const app = (key: string) => props.apps.value.find((a) => a.key === key)
 const createHref = (p: { key: string; congKhai?: string | null }) => startHref(p, !!app(p.key)?.canStart)
