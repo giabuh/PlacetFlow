@@ -287,7 +287,7 @@ test('a step with one possible answer is sent by its one button', async () => {
   const posts: unknown[] = []
   const page = await mountSfc('features/requests/TaskDetail.vue', { ...props, busy: '', callApi: async (path: string, o: { method?: string; body?: { values: unknown } } = {}) => { if (o.method === 'POST') posts.push(o.body!.values); return path.endsWith('/lien-thong') ? proposal : {} } } as Parameters<typeof mountSfc>[1]) as MountedPage
   await page.settle()
-  await page.press('Đã sửa, chờ PlacetFlow đọc lại')
+  await page.press('Tôi đã sửa xong')
   for (let i = 0; i < 4; i++) await page.settle()
   assert.deepEqual(posts, [{ decision: 'da-sua' }])
   page.unmount()
@@ -324,6 +324,7 @@ test('a change of data that is agreed to offers to let the next ones through; on
   await page.click('quyet-dinh-ap-dung')
   await sendSheet(page)
   assert.deepEqual(done.value!.applyNow, { view: 'ngoai_van_phong_pham', ticket: 44 })
+  assert.match(`${done.value!.text} ${done.value!.detail}`, /dữ liệu chưa đổi.*Bạn cần tự sửa trong tệp “Văn phòng phẩm”/, 'the answer says who corrects it (D75)')
   page.unmount()
   done.value = null
   const no = await start()

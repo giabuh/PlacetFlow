@@ -36,7 +36,7 @@ export function stepSamples(): Sample[] {
       { id: 7, loai: 'gop', state: 'mo', subject: { department: 'Kho vận', name: 'Phan mem Van Khe', id: 'TS-003' }, candidates: [
         { key: 'Vendor:mst:9900100001', label: 'Công ty TNHH Phần mềm Vân Khê (mẫu)', reason: 'Trùng 4/4 từ sau khi bỏ dấu', members: [{ view: 'mh_ncc', id: 'NCC-01', department: 'Phòng Mua hàng', name: 'Công ty TNHH Phần mềm Vân Khê (mẫu)' }] },
         { key: 'Vendor:mst:9900100002', label: 'Công ty Vân Khê Media (mẫu)', reason: 'Trùng 2/4 từ', members: [{ view: 'kt_doi_tuong', id: 'DT-009', department: 'Phòng Kế toán', name: 'VAN KHE MEDIA' }] }] }),
-    confirm('task-mau-mot', 'applyOwn', 'Sửa trong phần mềm của phòng', 'Sửa số tài khoản của nhà cung cấp NCC-07', [decision(['da-sua', 'Đã sửa, chờ PlacetFlow đọc lại'])],
-      { id: 44, loai: 'phieu', state: 'dang-ap-dung', buoc: 'applyOwn', laChu: true, apNgay: false, phieu: { ...TICKET, trangThai: 'dang-ap-dung' } }),
+    confirm('task-mau-mot', 'applyOwn', 'Sửa trong phần mềm của phòng', 'Sửa số tài khoản của nhà cung cấp NCC-07', [decision(['da-sua', 'Tôi đã sửa xong'])],
+      { id: 44, loai: 'phieu', state: 'dang-ap-dung', buoc: 'applyOwn', laChu: true, apNgay: false, phieu: { ...TICKET, muc: 'tu-doc', trangThai: 'dang-ap-dung' } }),
   ]
 }

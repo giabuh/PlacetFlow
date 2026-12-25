@@ -161,7 +161,7 @@ const remove = () => run('Đang lưu…', async () => {
     <ul v-else class="divide-y divide-ash">
       <UiRow v-for="row in registry.sources" :key="row.view" :title="row.nhan" :meta="metaOf(row)">
         <template v-if="row.trang_thai !== 'hoat-dong'" #status><UiBadge :tone="sourceState(row).tone">{{ sourceState(row).label }}</UiBadge></template>
-        <p v-if="row.goc?.length" class="mt-0.5 text-small text-fog">Được tin khi ghi khác nhau: {{ row.goc.map(conceptLabel).join(', ') }}</p>
+        <p v-if="row.goc?.length" class="mt-0.5 text-small text-fog">Lấy làm chuẩn khi ghi khác nhau: {{ row.goc.map(conceptLabel).join(', ') }}</p>
         <p v-if="row.returned" class="mt-1 text-small text-steel wrap-anywhere">{{ row.returned.by }}: {{ row.returned.note }}</p>
         <template #action>
           <UiButton v-if="row.trang_thai !== 'hoat-dong'" :disabled="!!busy || !!form" :aria-label="`Sửa và gửi lại ${row.nhan}`" @click="openForm(row)">Sửa và gửi lại</UiButton>
@@ -215,7 +215,7 @@ const remove = () => run('Đang lưu…', async () => {
     <div v-if="master" class="flex flex-col gap-3">
       <UiAlert v-if="masterError" tone="error">{{ masterError }}</UiAlert>
       <fieldset class="flex flex-col gap-2">
-        <legend class="mb-1 text-small font-semibold">Tin nguồn này về</legend>
+        <legend class="mb-1 text-small font-semibold">Lấy nguồn này làm chuẩn cho</legend>
         <label v-for="v in Object.values(master.source.khai_niem ?? {})" :key="v" class="flex items-center gap-2">
           <input type="checkbox" :checked="master.goc.includes(v)" @change="toggleOwn(v, ($event.target as HTMLInputElement).checked)">
           {{ conceptLabel(v) }}

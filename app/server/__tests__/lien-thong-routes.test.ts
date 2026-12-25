@@ -251,6 +251,45 @@ test('the proposal behind a confirmation task is for whoever may handle the task
   assert.equal((await call('/api/tasks/t1/lien-thong', undefined, 'GET')).statusCode, 404)
 })
 
+test('a conflict tells how each value is corrected and when it was read; when that cannot be read the step still opens (D75, H39)', async (t) => {
+  let down = false
+  const extra = (path: string) => {
+    if (down && path.startsWith('/data/nguon_ghi')) throw new Error('down')
+    if (path === '/data/nguon_ngoai?slug=in.(doi_xe)&select=slug,kieu,doc_luc') return [{ slug: 'doi_xe', kieu: 'tep', doc_luc: '2026-11-08T03:00:00Z' }]
+    if (path === '/data/nguon_ghi?view=in.(kt_dt,ngoai_doi_xe,mh_ncc)&select=view,dia_chi') return [{ view: 'mh_ncc', dia_chi: 'https://mh.example/nhan' }]
+    if (path === '/data/rpc/ekg_state') return { version: 1, syncedAt: '2026-11-09T01:00:00Z' }
+    return undefined
+  }
+  const members = ['kt_dt', 'ngoai_doi_xe', 'mh_ncc'].map((view) => ({ view, value: view }))
+  const { call } = await fixture(t, { extra, proposal: { id: 9, loai: 'xung-dot', trang_thai: 'mo', noi_dung: { title: 'x', members } }, user: { username: 'tp.kho', roles: ['tp-kho'] } })
+  const res = await call('/api/tasks/t1/lien-thong', undefined, 'GET')
+  assert.deepEqual(res.json().members, [{ ...members[0], muc: 'tu-doc', docLuc: '2026-11-09T01:00:00Z' }, { ...members[1], muc: 'tep', docLuc: '2026-11-08T03:00:00Z' }, { ...members[2], muc: 'ghi', docLuc: '2026-11-09T01:00:00Z' }])
+  assert.doesNotMatch(res.body, /mh\.example/, 'the receive address never leaves')
+  down = true
+  assert.deepEqual((await call('/api/tasks/t1/lien-thong', undefined, 'GET')).json().members, members)
+})
+
+test('the rows of a unit\'s own software open for its head only, and never people\'s data (H40)', async (t) => {
+  let reg: Record<string, unknown> | null = { nhan: 'Tài sản', phong_ban: 'Kho vận', don_vi: 'kho', ca_nhan: false, khoa: 'ma_ts', thuc_the: 'Asset', khai_niem: { ten: 'Asset.name' } }
+  const extra = (path: string) => (path.startsWith('/data/ekg_nguon?view=eq.kho_tai_san&trang_thai=eq.hoat-dong') ? reg ? [reg] : [] : undefined)
+  const { state, call } = await fixture(t, { extra, user: { username: 'tp.kho', roles: ['tp-kho'] } })
+  const ask = () => call('/api/lien-thong/nguon/kho_tai_san/du-lieu', undefined, 'GET')
+  const res = await ask()
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual([res.json().ten, res.json().cotNhanRa, res.json().rows.length, res.json().rows[0][0]], ['Tài sản', 'ma_ts', 1, 'TS-1'])
+  for (const roles of [['nhan-vien'], ['ban-giam-doc'], ['quan-tri-he-thong'], ['tp-mh']]) {
+    state.user = { username: 'x', roles }
+    assert.equal((await ask()).statusCode, 403, roles[0])
+  }
+  state.user = { username: 'tp.kho', roles: ['tp-kho'] }
+  reg = { ...reg, ca_nhan: true }
+  assert.equal((await ask()).statusCode, 403, 'people\'s data stays in the software of the unit')
+  reg = null
+  assert.equal((await ask()).statusCode, 403, 'a source nobody confirmed')
+  assert.equal((await call('/api/lien-thong/nguon/ekg_ngan_sach/du-lieu', undefined, 'GET')).statusCode, 400)
+  assert.equal(state.paths.filter((x) => x.path === '/data/kho_tai_san?limit=5000').length, 1, 'nothing is read for a refusal')
+})
+
 test('a ticket proposal tells whether the caller heads the source owner and whether "áp ngay" is on', async (t) => {
   let on = false
   let owner = 'kho'

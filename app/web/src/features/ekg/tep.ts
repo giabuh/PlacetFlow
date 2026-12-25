@@ -51,11 +51,13 @@ export function meaningOf(form: SourceForm, columns: Column[], concepts: Concept
 // What the data is used for today, in sentences: only what the rules of the server do with a file of a unit (resolve.ts, impact.ts). Its
 // records are kept from everybody (ca_nhan), so no list, no difference between units and no warning about an asset comes from it.
 // meanings: "Vendor.taxCode", ... Empty: nothing reads it but this page.
-export function usesOf(meanings: string[]): string[] {
+// compared: a source of the unit's own software, whose values are held against those of other units (quality.ts).
+export function usesOf(meanings: string[], compared = false): string[] {
   const has = (...m: string[]) => m.some((x) => meanings.includes(x))
   const contact = (kind: string) => has(`${kind}.phone`, `${kind}.email`, `${kind}.bankAccount`)
   const same = 'trùng số điện thoại, email hoặc số tài khoản với một người'
   return [
+    compared && has('Vendor.taxCode', 'Vendor.bankAccount') && `So với danh sách nhà cung cấp của ${t('phongBan')} khác. Chỗ ghi khác nhau hiện ở Dữ liệu của phòng để hỏi lại.`,
     has('Vendor.taxCode') && has('Vendor.name') && `Khi ${t('deNghi')} ghi mã số thuế có trong dữ liệu này, ${t('nguoiDuyet')} thấy tên nhà cung cấp.`,
     has('Vendor.taxCode') && contact('Vendor') && `${T('nguoiDuyet')} được cảnh báo khi nhà cung cấp trong dữ liệu này ${same} của tổ chức.`,
     contact('Person') && `${T('nguoiDuyet')} được cảnh báo khi nhà cung cấp ${same} trong dữ liệu này.`,

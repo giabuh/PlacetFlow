@@ -19,7 +19,7 @@ import { LIMITS, parseCsv } from './nguon-ngoai.ts'
 import type { createNguonNgoai } from './nguon-ngoai.ts'
 import { viewerOf } from './ban-tin.ts'
 import { ADMIN_UNIT } from './quality.ts'
-import { maPhieu, quaHan } from './phieu.ts'
+import { maPhieu, mucOf, quaHan } from './phieu.ts'
 import type { PhieuService } from './phieu.ts'
 import type { LienThongService } from './lien-thong.ts'
 import type { createSync } from './sync.ts'
@@ -50,6 +50,7 @@ import type {
   SetApNgayResponse,
   SetDichResponse,
   SetPhuTrachResponse,
+  SourceWay,
   TaskLienThongResponse,
   TepDuLieuResponse,
   TepPreviewResponse,
@@ -145,6 +146,24 @@ async function requireRegistrar(user: AuthUser, svc: string, view: unknown): Pro
   const head = unit && (await unitsOf(svc)).find((u) => u.ma_dv === unit)?.nhom_truong
   if (!head || !user.roles.includes(head)) throw new HttpError(403, 'Chỉ quản trị hệ thống, hoặc trưởng phòng với nguồn tệp của phòng mình, được đăng ký nguồn')
   return unit
+}
+// Only words on the page hang on it, so a read that fails leaves them out instead of closing the step.
+async function waysOf(svc: string, views: string[], log: { warn: (o: object, m: string) => void }): Promise<Map<string, SourceWay>> {
+  const known = [...new Set(views)].filter((v) => VIEW.test(v)), slugs = known.filter((v) => v.startsWith('ngoai_')).map((v) => v.slice('ngoai_'.length))
+  try {
+    const [files, dich, state] = await Promise.all([
+      slugs.length ? gw<Array<{ slug: string; kieu?: string; doc_luc?: string | null }>>(svc, `/data/nguon_ngoai?slug=in.(${slugs.join(',')})&select=slug,kieu,doc_luc`) : [],
+      known.length ? gw<Array<{ view: string; dia_chi?: string | null }>>(svc, `/data/nguon_ghi?view=in.(${known.join(',')})&select=view,dia_chi`) : [],
+      gw<{ syncedAt?: string | null } | null>(svc, '/data/rpc/ekg_state', { method: 'POST', body: {} }),
+    ])
+    return new Map(known.map((view) => {
+      const file = files.find((f) => `ngoai_${f.slug}` === view)
+      return [view, { muc: mucOf(file?.kieu === 'tep', dich.find((d) => d.view === view)?.dia_chi), docLuc: (file ? file.doc_luc : state?.syncedAt) ?? null }]
+    }))
+  } catch (err) {
+    log.warn({ err }, 'how the sources of a confirmation are corrected could not be read')
+    return new Map()
+  }
 }
 const SLUG = /^[a-z][a-z0-9_]{0,39}$/
 const slugParam = (slug: unknown): string => { if (!SLUG.test(String(slug ?? ''))) throw new HttpError(400, 'Tên nguồn không hợp lệ'); return slug as string }
@@ -426,14 +445,36 @@ app.get('/api/lien-thong/tep/:slug/du-lieu', async (req): Promise<TepDuLieuRespo
   const slug = slugParam((req.params as { slug: string }).slug)
   const svc = await bffToken()
   const { taiBoi, ...file } = await nguonNgoai.rowsOf(slug, req.user, await unitsOf(svc))
-  let quyTrinh: string[] | null = null
+  return { ...file, cotNhanRa: file.entry?.khoa ?? null, quyTrinh: await readersOf(svc, `ngoai_${slug}`, req.log), nguoiTai: taiBoi && taiBoi !== req.user.username ? await ctx.recordName(taiBoi) : null }
+})
+// The processes that look a row up, whose approvers then see it; null when they could not be read.
+async function readersOf(svc: string, view: string, log: { warn: (o: object, m: string) => void }): Promise<string[] | null> {
   try {
     const all = await Promise.all((await latestDefinitions(gw, svc) as ProcessDef[]).map(async (d) => processOf(d, await ctx.rawXml(svc, d.id))))
-    quyTrinh = all.filter((p) => p.lookups.includes(`ngoai_${slug}`)).map((p) => p.name)
+    return all.filter((p) => p.lookups.includes(view)).map((p) => p.name)
   } catch (err) {
-    req.log.warn({ err, slug }, 'the processes that read a file could not be listed')
+    log.warn({ err, view }, 'the processes that read a source could not be listed')
+    return null
   }
-  return { ...file, cotNhanRa: file.entry?.khoa ?? null, quyTrinh, nguoiTai: taiBoi && taiBoi !== req.user.username ? await ctx.recordName(taiBoi) : null }
+}
+
+// The rows the software of a unit gave, read only (H40): for the head of the unit that owns them and nobody else, never people's data.
+app.get('/api/lien-thong/nguon/:view/du-lieu', async (req): Promise<TepDuLieuResponse> => {
+  const { view } = req.params as { view: string }
+  if (!VIEW.test(view) || view.startsWith('ekg_')) throw new HttpError(400, 'Tên nguồn không hợp lệ')
+  const svc = await bffToken()
+  const [[reg], units, fileOf] = await Promise.all([
+    gw<Array<{ nhan: string; phong_ban: string; don_vi: string; ca_nhan: boolean; khoa: string; thuc_the: string; khai_niem: Record<string, string> }>>(svc,
+      `/data/ekg_nguon?view=eq.${enc(view)}&trang_thai=eq.hoat-dong&select=nhan,phong_ban,don_vi,ca_nhan,khoa,thuc_the,khai_niem`),
+    unitsOf(svc), fileUnit(svc, view)])
+  const head = units.find((u) => u.ma_dv === reg?.don_vi)?.nhom_truong
+  if (!reg || fileOf || !head || !req.user.roles.includes(head)) throw new HttpError(403, 'Chỉ trưởng phòng giữ dữ liệu này xem được các dòng.')
+  if (reg.ca_nhan !== false) throw new HttpError(403, 'Dữ liệu này có thông tin cá nhân nên chỉ xem được trong phần mềm của phòng.')
+  const [cat, rows, ways, quyTrinh] = await Promise.all([catalogRow(svc, view),
+    gw<Array<Record<string, unknown>>>(svc, `/data/${view}?limit=${LIMITS.rows}`), waysOf(svc, [view], req.log), readersOf(svc, view, req.log)])
+  const columns = columnsOf(cat.cot), way = ways.get(view)
+  return { muc: way?.muc ?? 'tu-doc', ten: reg.nhan, phongBan: reg.phong_ban, docLuc: way?.docLuc ?? null, dangKy: 'hoat-dong', columns, rows: rows.map((r) => columns.map((c) => String(r[c.name] ?? ''))),
+    entry: { thuc_the: reg.thuc_the, khoa: reg.khoa, khai_niem: reg.khai_niem }, cotNhanRa: reg.khoa, laTruong: true, nguoiTai: null, quyTrinh }
 })
 
 app.get('/api/lien-thong/tep/:slug/mau', async (req, reply): Promise<string> => {
@@ -482,18 +523,25 @@ app.get('/api/tasks/:id/lien-thong', async (req): Promise<TaskLienThongResponse>
   const task = await allowedTask(svc, req.user, (req.params as { id: string }).id) as FlowableTask
   if (!isSystemProcess(task.processDefinitionId)) throw new HttpError(404, 'Việc này không phải xác nhận dữ liệu của phòng')
   const d = await lienThong.proposalOf(svc, task)
+  if (d.loai === 'xung-dot') {
+    const members = (d.noi_dung.members ?? []) as Array<{ view: string }>, ways = await waysOf(svc, members.map((m) => m.view), req.log)
+    return { ...d.noi_dung, members: members.map((m) => ({ ...m, ...ways.get(m.view) })), id: d.id, loai: d.loai, state: d.trang_thai }
+  }
   const view = d.loai === 'phieu' ? d.noi_dung.phieu?.view : null
   if (!VIEW.test(String(view ?? ''))) return { ...d.noi_dung, id: d.id, loai: d.loai, state: d.trang_thai }
   // Same ownership rule as PUT .../ap-ngay, so the panel only offers the switch to the head who may flip it.
-  const [[reg], [dich], [cat], units] = await Promise.all([
+  const [[reg], [dich], [cat], units, ways] = await Promise.all([
     gw<Array<{ don_vi?: string | null }>>(svc, `/data/ekg_nguon?view=eq.${enc(view!)}&select=don_vi`),
     gw<Array<{ ap_ngay?: boolean }>>(svc, `/data/nguon_ghi?view=eq.${enc(view!)}&select=ap_ngay`),
     gw<Array<{ cot?: Record<string, CatalogColumnDef> | null }>>(svc, `/data/nguon_du_lieu?view=eq.${enc(view!)}&select=cot`),
     unitsOf(svc),
+    waysOf(svc, [view!], req.log),
   ])
   const head = units.find((u) => u.ma_dv === reg?.don_vi)?.nhom_truong
   const key = d.noi_dung.phieu?.khoa
-  const phieuView = key ? { ...d.noi_dung.phieu, khoa: { ...key, nhan: cat?.cot?.[key.cot]?.nhan ?? key.nhan ?? key.cot } } : d.noi_dung.phieu
+  // A ticket nobody agreed to yet has no way of its own: the page says what agreeing will ask for.
+  const muc = d.noi_dung.phieu?.muc ?? ways.get(view!)?.muc
+  const phieuView = key ? { ...d.noi_dung.phieu, muc, khoa: { ...key, nhan: cat?.cot?.[key.cot]?.nhan ?? key.nhan ?? key.cot } } : d.noi_dung.phieu
   return { ...d.noi_dung, phieu: phieuView, laChu: Boolean(head && req.user.roles.includes(head)), apNgay: dich?.ap_ngay === true, id: d.id, loai: d.loai, state: d.trang_thai }
 })
 }

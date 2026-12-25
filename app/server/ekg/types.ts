@@ -260,6 +260,7 @@ export type NguonNgoaiMineItem = {
 // The current rows of a file, read only. entry: what its columns mean, null before it is registered. quyTrinh: the processes that look
 // a row up, whose approvers then see it; null when that could not be read.
 export type TepDuLieuResponse = {
+  muc?: SourceWay['muc'] // of a source that is no file
   ten: string
   phongBan: string
   docLuc: string | null
@@ -431,6 +432,9 @@ export type ConflictMember = ConflictSourceInfo & {
   value: string
   master: boolean
 }
+// How a value of a source is corrected (phieu.ts mucOf), and when the source was last read: a file when it was sent, a link when it was
+// fetched, the software of a unit at the last sync. Nobody records who wrote one value, or when.
+export type SourceWay = { muc: 'tep' | 'ghi' | 'tu-doc'; docLuc: string | null }
 
 export type DataConflict = {
   entity: string
@@ -921,6 +925,7 @@ export type PhieuSourceGroup = {
   apNgay: boolean
   coDiaChi: boolean
   laChu: boolean
+  xemDuoc: boolean // the reader may open its rows (GET /api/lien-thong/nguon/:view/du-lieu)
   phieu: PhieuView[]
 }
 

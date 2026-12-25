@@ -1119,6 +1119,6 @@ test('mock tickets of Liên thông are the BFF ones for each viewer', async () =
       else assert.deepEqual(res.json(), mock, who)
     } finally { await app.close() }
   }
-  assert.deepEqual((await F.lienThongPhieu('tp')).nguon.map((s) => s.view), ['ngoai_van_phong_pham'])
+  assert.deepEqual((await F.lienThongPhieu('tp')).nguon.map((s) => [s.view, s.xemDuoc]), [['ngoai_van_phong_pham', false], ['hc_doi_tac', true]])
   assert.ok(!JSON.stringify(await F.lienThongPhieu('ht')).includes('qtvt.example'), 'the receive address never leaves')
 })

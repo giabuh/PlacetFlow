@@ -641,7 +641,9 @@ export const phieuHistory = () => phieuRows().flatMap((r) => [{ phieu_id: r.id, 
     boi: r.trang_thai === 'da-khop' || (r.trang_thai === 'tu-choi' && r.loi_nhan) ? 'he-thong' : 'tp.qtvt',
     luc: r.doi_luc, ghi_chu: r.gui_loi }])])
 // What GET /api/lien-thong/phieu reads besides the tickets: the active sources, how each takes changes (never the secret), the file sources.
-export const PHIEU_SOURCES = [{ view: NCC.view, nhan: NCC.nguon_nhan, phong_ban: NCC.phong_ban, don_vi: NCC.don_vi }, { view: VPP.view, nhan: VPP.nguon_nhan, phong_ban: VPP.phong_ban, don_vi: VPP.don_vi }]
+// DOI_TAC comes from the software of HCTH: PlacetFlow reads it and cannot write it (D75), and its head opens the rows (H40).
+const DOI_TAC = { view: 'hc_doi_tac', nguon_nhan: 'Đối tác thanh toán', phong_ban: 'Phòng Hành chính - Tổng hợp', don_vi: 'hcth' }
+export const PHIEU_SOURCES = [NCC, VPP, DOI_TAC].map((s) => ({ view: s.view, nhan: s.nguon_nhan, phong_ban: s.phong_ban, don_vi: s.don_vi, ca_nhan: s !== DOI_TAC }))
 export const PHIEU_CATALOG = [
   { view: NCC.view, cot: { ma_so_thue: { nhan: 'Mã số thuế' }, ten: { nhan: 'Tên nhà cung cấp' }, so_tk: { nhan: 'Số tài khoản' }, dien_thoai: { nhan: 'Điện thoại' } } },
   { view: VPP.view, cot: { ma_ncc: { nhan: 'Mã nhà cung cấp' }, so_tk: { nhan: 'Số tài khoản' } } },
@@ -670,12 +672,13 @@ const headsHcth = (who: string) => (USERS[who]?.realm_access.roles ?? []).includ
 // The map with the conflict of the bulletin (id 1) and the ticket its decision made, one that waits for its head and a vendor to confirm.
 export const lienThongBanDo = (who = 'tp') => ({
   sources: [{ key: 'DataSource:ngoai_nha_cung_cap', view: 'ngoai_nha_cung_cap', label: 'Nhà cung cấp', department: 'Phòng Quản trị vật tư', unit: 'qtvt', records: 12, linked: 9, tep: false },
-    { key: 'DataSource:ngoai_van_phong_pham', view: 'ngoai_van_phong_pham', label: 'Văn phòng phẩm', department: 'Phòng Hành chính - Tổng hợp', unit: 'hcth', records: 40, linked: 31, tep: true }],
+    { key: 'DataSource:ngoai_van_phong_pham', view: 'ngoai_van_phong_pham', label: 'Văn phòng phẩm', department: 'Phòng Hành chính - Tổng hợp', unit: 'hcth', records: 40, linked: 31, tep: true },
+    { key: 'DataSource:hc_doi_tac', view: DOI_TAC.view, label: DOI_TAC.nguon_nhan, department: DOI_TAC.phong_ban, unit: 'hcth', records: 3, linked: 2, tep: false }],
   links: [{ a: 'DataSource:ngoai_nha_cung_cap', b: 'DataSource:ngoai_van_phong_pham', shared: 6 }],
   open: [{ id: 1, loai: 'xung-dot', state: 'mo', unit: 'hcth', unitName: 'Phòng Hành chính - Tổng hợp', title: 'Dữ liệu lệch giữa các bên', view: 'ngoai_van_phong_pham',
     taoLuc: ago(72), nguoiXuLy: 'Trưởng Phòng Hành chính - Tổng hợp', ...(headsHcth(who) && { viecId: 'lt-1' }),
     phieu: { id: 44, ma: maPhieu(44), trangThai: 'cho-xac-nhan' } },
-  { id: 2, loai: 'xung-dot', state: 'mo', unit: 'hcth', unitName: 'Phòng Hành chính - Tổng hợp', title: 'Dữ liệu lệch', view: 'ngoai_van_phong_pham', taoLuc: ago(30), nguoiXuLy: 'Trưởng Phòng Hành chính - Tổng hợp', ...(headsHcth(who) && { viecId: 'lt-2' }), phieu: null },
+  { id: 2, loai: 'xung-dot', state: 'mo', unit: 'hcth', unitName: 'Phòng Hành chính - Tổng hợp', title: 'Dữ liệu lệch', view: DOI_TAC.view, taoLuc: ago(30), nguoiXuLy: 'Trưởng Phòng Hành chính - Tổng hợp', ...(headsHcth(who) && { viecId: 'lt-2' }), phieu: null },
   { id: 3, loai: 'gop', state: 'mo', unit: 'qtvt', unitName: 'Phòng Quản trị vật tư', title: 'Xác nhận nhà cung cấp', view: 'ngoai_nha_cung_cap', taoLuc: ago(5), nguoiXuLy: 'Trưởng Phòng Quản trị vật tư', phieu: null }],
   state: { version: 7, syncedAt: ago(0.05), error: null, errorAt: null },
 })

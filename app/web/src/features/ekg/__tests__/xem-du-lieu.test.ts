@@ -12,10 +12,10 @@ register('./api-feed-hook.mts', import.meta.url) // after mount-sfc's hook, so i
 const col = (name: string, label: string) => ({ name, label, kieu: 'text' })
 const FILE = { ten: 'Tồn kho', phongBan: 'Kho vận', docLuc: new Date().toISOString(), dangKy: 'hoat-dong', columns: [col('ten', 'Tên hàng'), col('ma', 'Mã'), col('sl', 'Số lượng')],
   rows: [['Giấy A4', 'G1', '1.250']], entry: { thuc_the: 'Asset', khai_niem: { ten: 'Asset.name' } }, cotNhanRa: 'ma', laTruong: true, nguoiTai: null as string | null, quyTrinh: [] as string[] | null }
-async function mount(answer: unknown) {
-  const box = { answer }
-  ;(globalThis as Record<string, unknown>).__api = async () => { if (box.answer instanceof Error) throw box.answer; return structuredClone(box.answer) }
-  const page = await mountSfc('features/ekg/XemDuLieu.vue', { slug: 'ton_kho' })
+async function mount(answer: unknown, props: Record<string, unknown> = {}) {
+  const box = { answer, asked: [] as string[] }
+  ;(globalThis as Record<string, unknown>).__api = async (path: string) => { box.asked.push(path); if (box.answer instanceof Error) throw box.answer; return structuredClone(box.answer) }
+  const page = await mountSfc('features/ekg/XemDuLieu.vue', { slug: 'ton_kho', ...props })
   for (let i = 0; i < 4; i++) await page.settle()
   return { page, box }
 }
@@ -35,6 +35,14 @@ test('a version somebody else sent names them; a process that looks a row up say
   assert.match(page.text, /Quy trình “Mua sắm” tra dữ liệu này: người duyệt thấy dòng khớp/)
   assert.match((await mount({ ...FILE, laTruong: false })).page.need('ai-xem').text, /trưởng Kho vận và bạn, người đã tải/)
   assert.match((await mount({ ...FILE, quyTrinh: null })).page.text, /Chưa kiểm tra được quy trình nào/)
+})
+
+test('the rows the software of the unit gave: read here, corrected there, no file to send', async () => {
+  const { page, box } = await mount({ ...FILE, entry: { thuc_the: 'Vendor', khai_niem: { sl: 'Vendor.bankAccount' } } }, { slug: 'kt_dt', phanMem: true })
+  assert.deepEqual(box.asked, ['/lien-thong/nguon/kt_dt/du-lieu'])
+  assert.match(page.text, /Sửa trong phần mềm của Kho vận/)
+  assert.match(page.text, /So với danh sách nhà cung cấp của phòng ban khác/)
+  assert.equal(page.el('tai-ban-moi'), null)
 })
 
 test('a refusal says why and leads back; a failure can be tried again', async () => {
