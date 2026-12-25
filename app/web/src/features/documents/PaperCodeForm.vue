@@ -22,7 +22,7 @@ function check() {
 
 <template>
   <form class="flex flex-col gap-2.5" novalidate @submit.prevent="check">
-    <p>Nhập dòng “Mã {{ t('vanBan') }}” dài 36 ký tự in cạnh mã QR, không phải mã rút gọn bắt đầu bằng VB. Dán cả đường dẫn cũng được.</p>
+    <p>Cách dễ nhất là mở máy ảnh của điện thoại và quét mã QR trên giấy. Không quét được thì gõ dòng “Mã {{ t('vanBan') }}” in gần mã QR đó, gồm chữ và số. Mã ngắn bắt đầu bằng VB chưa đủ.</p>
     <UiField :id="id" v-slot="{ attrs }" :label="`Mã ${t('vanBan')}`" :error="problem">
       <div class="flex flex-col gap-2 sm:flex-row sm:items-start">
         <textarea :id="id" :value="code" rows="2" v-bind="attrs" :class="textarea" class="field-sizing-content min-h-10 min-w-0 resize-none font-mono break-all sm:flex-1" autocomplete="off" autocapitalize="off" spellcheck="false"

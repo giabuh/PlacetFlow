@@ -48,7 +48,7 @@
     box.className = 'pf-demo-accounts'
     var head = document.createElement('p')
     head.className = 'pf-demo-accounts__title'
-    head.textContent = 'Tài khoản mẫu: bấm một tên để điền, rồi nhập mật khẩu chung của bản dùng thử.'
+    head.textContent = 'Tài khoản mẫu: bấm một tên để điền, rồi nhập mật khẩu chung. Người đã gửi bạn trang này có mật khẩu đó.'
     box.appendChild(head)
     var grid = document.createElement('div')
     grid.className = 'pf-demo-accounts__grid'

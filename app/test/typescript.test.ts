@@ -38,6 +38,7 @@ const JS_EXCEPTIONS = {
     'platform/keycloak/themes/placetflow/login/resources/js/demo-accounts.js',
     'platform/keycloak/themes/placetflow/login/resources/js/forgot-password.js',
     'platform/keycloak/themes/placetflow/login/resources/js/frame.js',
+    'platform/keycloak/themes/placetflow/login/resources/js/no-account.js',
     'platform/keycloak/themes/placetflow/login/resources/js/oauth-switch.js',
   ]),
   prefixes: [

@@ -98,6 +98,9 @@ body, .pf-v5-c-login {
   line-height: 24px;
   font-weight: 600;
 }
+.pf-frame-org, .pf-frame-org:hover { color: var(--color-charcoal); text-decoration: none; }
+.pf-frame-org:hover p { text-decoration: underline; }
+.pf-frame-org:focus-visible { outline: 2px solid var(--color-blue); outline-offset: 4px; border-radius: var(--radius-input); }
 .pf-frame-org p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .pf-frame-mark {
   display: grid;
@@ -248,6 +251,10 @@ a:hover, .pf-v5-c-button.pf-m-link:hover { color: var(--color-blue-deep); text-d
 
 /* Whom to ask about a forgotten password (js/forgot-password.js). */
 #pf-forgot-password { margin: 0; font-size: var(--text-body); color: var(--color-fog); }
+
+/* The way out for whoever has no account (js/no-account.js). */
+#pf-no-account { margin: 16px 0 0; font-size: var(--text-body); color: var(--color-steel); }
+#pf-no-account a { display: inline-block; padding: 2px 0; font-weight: 600; text-decoration: underline; }
 
 /* Sample accounts under the form, demo deployments only (js/demo-accounts.js). */
 .pf-demo-accounts { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--color-ash); }
