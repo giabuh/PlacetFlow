@@ -24,7 +24,7 @@ import { card, textarea } from '../../ui/classes.ts'
 import { processTitle } from '../../layout/nav.ts'
 import { inline } from '../workspace/view.ts'
 import { toast } from '../../ui/toast.ts'
-import { matchingWarnings } from '../bai-hoc/lessons.ts'
+import { askedBefore } from '../bai-hoc/lessons.ts'
 import ListProblem from '../../layout/ListProblem.vue'
 import Fields from './Fields.vue'
 import { useFormSubmit } from './form-submit.ts'
@@ -98,9 +98,9 @@ const path = computed(() => pathOf(selected.value ?? {}))
 // A field is the assistant's until the person changes it.
 const byAi = computed(() => Object.entries(kept.value?.byAi ?? {}).filter(([id, value]) => values.value[id] === value).map(([id]) => id))
 
-// "Trước đây hay bị trả lại vì": loaded once when the form opens; a failed load shows nothing, and nothing blocks sending.
+// What such requests were often sent back for: loaded once when the form opens; a failed load shows nothing, and nothing blocks sending.
 const lessons = ref<BaiHocCanhBaoResponse | null>(null)
-const warnings = computed(() => (lessons.value ? matchingWarnings(lessons.value.items, values.value, lessons.value.fields) : []))
+const asked = computed(() => askedBefore(lessons.value?.items, selected.value?.fields ?? [], values.value, lessons.value?.fields))
 async function loadLessons(processId: string, key: string) {
   lessons.value = null
   try {
@@ -398,7 +398,7 @@ function leave() {
     </UiPanel>
 
     <form v-else :id="formId" novalidate class="flex flex-col gap-4" @submit.prevent="submit">
-      <p v-if="path.people || path.paper" class="text-body text-steel wrap-anywhere">Sau khi gửi: {{ path.people }}{{ path.paper ? `${path.people ? '. Khi được duyệt, bạn' : 'bạn'} nhận ${path.paper}` : '' }}.</p>
+      <p v-if="path.people || path.paper" class="text-body text-steel wrap-anywhere">Sau khi gửi: {{ path.people }}{{ path.paper ? `${path.people ? '. Khi được duyệt, bạn' : 'bạn'} nhận ${path.paper}` : '' }}.<template v-if="path.higher"> {{ path.higher }} Bạn không cần làm gì thêm.</template></p>
       <UiAlert v-if="kept?.notice" id="start-notice"><DauAi v-if="kept.ai" nhan="AI điền sẵn" class="mr-2" /><NhanAiNgoai v-if="kept.ai && kept.aiExternal" class="mr-2" />{{ kept.notice }}</UiAlert>
       <UiAlert v-if="kept?.from" class="wrap-anywhere">
         <p>Tạo từ “{{ kept.from.title }}”. {{ filled ? `Đã điền sẵn: ${filled}. Bạn sửa được trước khi gửi.` : 'Không có mục nào điền sẵn được.' }}</p>
@@ -416,19 +416,10 @@ function leave() {
       <p role="status" class="text-small text-steel wrap-anywhere" :class="!aiSaid && 'sr-only'">{{ aiSaid }}</p>
 
       <UiPanel>
-        <div class="flex flex-col gap-5"><Fields ref="fields" :key="`${selected.id} ${round}`" v-model="values" :fields="selected.fields" :definition="selected.id" :call-api="callApi" :by-ai="byAi" :notes="notes" :old-file="oldFile" @upload="upload" @leave="left">
+        <div class="flex flex-col gap-5"><Fields ref="fields" :key="`${selected.id} ${round}`" v-model="values" :fields="selected.fields" :definition="selected.id" :call-api="callApi" :by-ai="byAi" :notes="notes" :asked="asked" :old-file="oldFile" @upload="upload" @leave="left">
           <template #after="{ field }"><RegisterMatch v-if="record && field.id === record.code" ref="match" :record="record" :definition="selected.id" :fields="selected.fields" :values="values" :call-api="callApi" @choose="fillFrom" @close="toCode" /></template>
         </Fields></div>
       </UiPanel>
-
-      <!-- Under the form: it comes and goes with what is chosen, and must not move a box somebody is about to press. -->
-      <UiAlert v-if="warnings.length" tone="wait" aria-label="Trước đây hay bị trả lại vì">
-        <p class="font-semibold">Trước đây hay bị trả lại vì:</p>
-        <ul class="list-disc pl-5">
-          <li v-for="w in warnings" :key="w.text" class="wrap-anywhere">{{ w.text }} <span class="text-steel">({{ w.count }} lần)</span></li>
-        </ul>
-        <p class="mt-1">Đây không phải điều bắt buộc: bạn vẫn gửi được, nhưng có thể bị trả lại.</p>
-      </UiAlert>
 
       <div v-if="problem || earlier || unmet" ref="notice" class="flex flex-col gap-4">
         <UiAlert v-if="problem" tone="error"><p class="max-w-prose wrap-anywhere">{{ problem }}</p></UiAlert>
