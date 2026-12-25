@@ -803,11 +803,13 @@ async function fix(ops: GraphOp[] | null | undefined): Promise<void> {
   }
 }
 const ack = (key: string) => { acknowledged.value.add(key) }
-// A lone remark about a step on the list goes straight to its card, where the question and its buttons stand.
+// A lone remark about a step on the list goes straight to the question on its card, where the buttons that answer it stand.
 function openTodo() {
   const [only, ...more] = visibleFindings.value
-  if (!listOpen.value && view.value === 'steps' && only && !more.length && graph.value.nodes.some((n) => n.id === only.node && n.kind !== 'end')) return void pick(only)
-  listOpen.value = !listOpen.value
+  const ask = !listOpen.value && view.value === 'steps' && only?.node && !more.length ? document.getElementById?.(`step-${only.node}`)?.querySelector<HTMLElement>('[data-ask]') : null
+  if (!ask) return void (listOpen.value = !listOpen.value)
+  ask.scrollIntoView({ block: 'center' })
+  ask.focus({ preventScroll: true })
 }
 const closeList = () => { listOpen.value = false; fixStale.value = false; listNotice.value = '' }
 
@@ -1184,7 +1186,7 @@ const openNewer = () => run('Đang mở…', async () => {
       <UiButton id="c-back" variant="quiet" icon="arrow-left" :aria-label="back.label" @click="navigate(back.to)">{{ back.name }}</UiButton>
     </div>
 
-    <h1 v-if="held && !editable" class="font-display text-page font-extrabold tracking-page text-balance text-charcoal wrap-anywhere">{{ processName }}</h1>
+    <h2 v-if="held && !editable" class="font-display text-page font-extrabold tracking-page text-balance text-charcoal wrap-anywhere">{{ processName }}</h2>
     <UiAlert v-if="convertError" tone="error">{{ convertError }}</UiAlert>
     <UiAlert v-if="serverError" tone="error">{{ serverError }}</UiAlert>
     <UiAlert v-if="bundled" tone="info">{{ `Đây là ${t('quyTrinh')} có sẵn của hệ thống. Nếu bản cài đặt được cập nhật mà gói có sẵn này đổi, phiên bản có sẵn mới sẽ thay bản bạn sửa.` }}</UiAlert>
