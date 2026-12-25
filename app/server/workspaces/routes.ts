@@ -367,7 +367,7 @@ app.get('/api/workspaces/:key', async (req): Promise<WorkspaceView> => {
   return { ...summaryOf(d, def, facts), definition: d.id, open: (def.workspace ?? defaultWorkspace()).open,
     steps: def.flow.steps.map(({ id, name, kind }) => ({ id, name, kind })),
     pages: pagesFor(told ? { ...resolved, pages: resolved.pages.filter((p) => p.kind === 'record') } : resolved, def, { ...standing(def, user, manager, starts, tasks, taken), ...(told && { told: true as const }), roles: user.roles, canStart: start, registers: await registersOf(svc, resolved, user) }),
-    ...(start && link && { record: link }) }
+    ...(start && link && { record: link }), ...(d.closed && { stopped: true as const }) }
 })
 
 // Every case of an application the viewer may see, newest first, or a 404 for someone with no part in it. The list and the figures

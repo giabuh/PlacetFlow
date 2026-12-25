@@ -264,8 +264,9 @@ export function compatibleLookupFields(graph: CanvasGraph | null | undefined, ca
 }
 
 // Permission consequence explanation when a quick fix changes who can manage or submit once deployed.
-export function fixImpact(finding: Pick<CanvasFinding, 'code'> | null | undefined, fix: Pick<CanvasFix, 'id' | 'label'> | null | undefined): string {
+export function fixImpact(finding: Pick<CanvasFinding, 'code'> | null | undefined, fix: Pick<CanvasFix, 'id' | 'label' | 'note'> | null | undefined): string {
   if (!fix) return ''
+  if (fix.note) return fix.note
   if (finding?.code === 'starters-empty' || fix.id === 'starters') {
     return `Tác động quyền khi đưa vào sử dụng: chọn “${fix.label}” sẽ cho phép mọi tài khoản đã đăng nhập tạo ${t('deNghi')} này. Bạn có thể hoàn tác thay đổi này trong bản nháp.`
   }
@@ -608,6 +609,7 @@ export function describeFinding(finding: CanvasFinding, graph: CanvasGraph | nul
     const step = blockName || 'bước duyệt'
     if (nodeById(graph, finding.node)?.kind === 'end') return makeCard({ stepLabel: `Khi có kết quả: ${step}`, title: finding.message, shortTitle: `Kiểm tra nhóm được báo khi “${step}”`, summary: finding.message, actionLabel: 'Chọn nhóm được báo' }, technical)
     const isMissing = finding.code === 'approval-group-missing'
+    if (isMissing && nodeById(graph, finding.node)?.kind === 'staff') return makeCard({ stepLabel: `Bước: ${step}`, title: `Chọn ai làm bước “${step}”`, shortTitle: `Chọn ai làm bước “${step}”`, summary: 'Bước này chưa có nhóm nào nhận việc.', actionLabel: 'Chọn nhóm' }, technical)
     return makeCard({
       stepLabel: `Bước duyệt: ${step}`,
       title: isMissing ? `Chọn nhóm duyệt cho “${step}”` : finding.message,

@@ -153,7 +153,8 @@ watch(inject(RELOAD)!, load)
   <div class="flex flex-col gap-4">
     <UiPanel :title="T('quyTrinh')" flush>
       <template v-if="!noneYet" #actions>
-        <UiButton variant="primary" icon="plus" @click="create">Tạo {{ t('quyTrinh') }}</UiButton>
+        <UiButton variant="primary" icon="plus" class="max-md:hidden" @click="create">Tạo {{ t('quyTrinh') }}</UiButton>
+        <span class="text-small text-slate md:hidden">Tạo và sửa {{ t('quyTrinh') }} trên máy tính.</span>
       </template>
       <UiAlert v-if="failed" tone="error" class="m-4">
         <p>Chưa tải được danh sách {{ t('quyTrinh') }}: {{ failed }}</p>
@@ -177,7 +178,10 @@ watch(inject(RELOAD)!, load)
       </ul>
       <p v-else-if="!deployed && !failed" class="px-4.5 py-10 text-center text-fog" role="status">Đang tải…</p>
       <UiEmpty v-else-if="noneYet" :title="`Chưa có ${t('quyTrinh')} nào`" icon="workflow" :text="`Tạo ${t('quyTrinh')} đầu tiên: chọn một mẫu gần với việc của bạn, chọn ai duyệt, rồi đưa vào sử dụng.`">
-        <template #action><UiButton variant="primary" icon="plus" @click="create">Tạo {{ t('quyTrinh') }}</UiButton></template>
+        <template #action>
+          <UiButton variant="primary" icon="plus" class="max-md:hidden" @click="create">Tạo {{ t('quyTrinh') }}</UiButton>
+          <span class="text-small text-slate md:hidden">Tạo và sửa {{ t('quyTrinh') }} trên máy tính.</span>
+        </template>
       </UiEmpty>
     </UiPanel>
     <UiPanel v-if="serverDrafts.length" title="Bản nháp từ trợ lý AI" flush>

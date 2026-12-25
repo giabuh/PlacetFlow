@@ -325,6 +325,7 @@ export type CanvasFixOp =
 export type CanvasFix = {
   id: string
   label: string
+  note?: string // what will be added and for whom, where the label cannot say it: shown before the press
   ops: CanvasFixOp[]
 }
 

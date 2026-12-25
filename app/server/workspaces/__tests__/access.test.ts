@@ -67,6 +67,6 @@ test('a closed release keeps the application of people with cases, and nobody st
     assert.deepEqual(listed.map((a) => a.canStart), status === 200 ? [canStart] : [], why)
     if (status !== 200) continue
     const view = res.json<WorkspaceView>()
-    assert.deepEqual([view.canStart, view.pages.some((p) => p.kind === 'create')], [canStart, canStart], why)
+    assert.deepEqual([view.canStart, view.pages.some((p) => p.kind === 'create'), view.stopped], [canStart, canStart, closed || undefined], why)
   }
 })

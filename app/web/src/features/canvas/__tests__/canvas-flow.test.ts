@@ -362,7 +362,7 @@ test('a phone shows the steps of a process to read, and creating there asks for 
   phone.close()
   const creating = await open({ processKey: null, wide: false })
   assert.match(creating.text(), /Quản lý quy trình/)
-  assert.match(creating.text(), /Hãy mở trên máy tính để vẽ quy trình\./)
+  assert.match(creating.text(), /Tạo và sửa quy trình trên máy tính\./)
   assert.deepEqual(creating.calls, [])
 })
 
@@ -2435,7 +2435,6 @@ test('a leave request needs one answer: everyone may send and the head of the se
   const screen = await open({ processKey: null, routes: { '/admin/builder/catalog': () => ({ ...CATALOG, sources: HEAD_SOURCES }) } })
   screen.named('start-app-nghi-phep').props.onClick()
   await settle()
-  assert.equal(screen.button('Tạo bản nháp').props.disabled, true)
   await pickGroup(screen, 'app-step-1', 'hanh-chinh')
   await screen.confirm()
   const g = screen.board.props.graph, approve = g.nodes.find((n) => n.kind === 'approval')!
@@ -2457,12 +2456,17 @@ test('the template window says of a group that nobody is in it, before and after
   assert.match(screen.text(), /Ban Giám đốc\s*· chưa có ai/)
 })
 
-test('a template cannot be created while a group is missing', async () => {
+test('a template is made before every group is known: the steps left open are named, and have nobody until somebody is chosen', async () => {
   const screen = await open({ processKey: null })
   screen.named('start-app-ban-hang').props.onClick()
   await settle()
-  assert.equal(screen.button('Tạo bản nháp').props.disabled, true)
-  assert.match(screen.text(), /Còn thiếu: nhóm cho bước “Tư vấn”, nhóm cho bước “Báo giá”/)
+  assert.equal(screen.button('Tạo bản nháp').props.disabled, false)
+  assert.match(screen.text(), /Nhóm cho bước “Tư vấn”, “Báo giá”, “Ghi nhận kết quả”: chọn bây giờ, hoặc để trống và chọn sau/)
+  await pickGroup(screen, 'app-step-0', 'hanh-chinh')
+  assert.match(screen.text(), /Nhóm cho bước “Báo giá”, “Ghi nhận kết quả”/)
+  await screen.confirm()
+  const staff = screen.board.props.graph.nodes.filter((n) => n.kind === 'staff')
+  assert.deepEqual(staff.map((n) => n.props.groups), [['hanh-chinh'], null, null])
 })
 
 test('with no groups in the organization the template dialog leads to Vai trò', async () => {
