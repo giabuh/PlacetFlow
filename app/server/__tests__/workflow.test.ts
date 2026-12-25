@@ -1059,6 +1059,7 @@ test('public verification names the document template', async (t) => {
   const res = await app.inject({ method: 'GET', url: '/public/verify/1b4e28ba-2fa1-11d2-883f-0016d3cca427' })
   assert.equal(res.statusCode, 200, res.body)
   assert.equal(res.json().template_label, 'Giấy xác nhận sinh viên')
+  assert.equal(res.json().number_label, 'Mã số sinh viên', 'the line of the paper by its own name')
 })
 
 const VID = '1b4e28ba-2fa1-11d2-883f-0016d3cca427'

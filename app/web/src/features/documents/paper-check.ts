@@ -12,6 +12,7 @@ import { docCode } from './thu-hoi.ts'
 export type VerifyDoc = VerifyDocumentResponse & {
   template?: string
   template_label?: string | null
+  number_label?: string | null
   holder_name?: string | null
   name_short?: string | null
   student_tail?: string | null
@@ -47,10 +48,10 @@ export function stateOf(doc: VerifyDoc, moc: string | null): PaperState {
 // Staff holders are shown by name; students only by abbreviated name and the last digits of their id; any other recipient has no
 // public details.
 function holderOf(doc: VerifyDoc): Fact[] {
-  const [name, number] = doc.template === 'giay-xac-nhan' ? ['Họ và tên', 'Mã số sinh viên'] : [`Người ${t('deNghi')}`, 'Mã người nhận']
+  const name = doc.template === 'giay-xac-nhan' ? 'Họ và tên' : `Người ${t('deNghi')}`
   if (doc.holder_name) return [{ label: name, value: doc.holder_name }]
   if (!doc.name_short) return [{ label: name, value: 'Không có thông tin' }]
-  return [{ label: name, value: doc.name_short, note: 'Tên được viết tắt để giữ kín thông tin cá nhân.' }, { label: number, value: `******${doc.student_tail}` }]
+  return [{ label: name, value: doc.name_short, note: 'Tên được viết tắt để giữ kín thông tin cá nhân.' }, { label: doc.number_label ?? 'Mã người nhận', value: `******${doc.student_tail}` }]
 }
 
 // The lines of the paper (server/documents/documents.ts), by the same names and from its top to its bottom.

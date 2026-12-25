@@ -8,7 +8,7 @@ import fontkit from '@pdf-lib/fontkit'
 import QRCode from 'qrcode'
 import { formatAnchor } from './anchors.ts'
 import { docCode } from './code.ts'
-import { templateTitle } from '../workflow/templates.ts'
+import { templateNumber, templateTitle } from '../workflow/templates.ts'
 import { ORG_NAME } from '../org/config.ts'
 import { DEFAULT_TERMS, t, T } from '../org/terms.ts'
 import type { Terms } from '../org/types.ts'
@@ -118,7 +118,7 @@ export async function renderCertificate({ id, orgName = ORG_NAME, terms = DEFAUL
   page.drawText(`${orgName} xác nhận:`, { x: MARGIN, y: y + 6, size: 12, font: regular })
   y -= 22
   row('Họ và tên:', student.full_name)
-  row('Mã số sinh viên:', student.student_id)
+  row(`${templateNumber('giay-xac-nhan')}:`, student.student_id)
   row('Ngày sinh:', student.birth_date && formatDate(student.birth_date))
   row('Lớp:', student.class_name)
   row('Khoa:', student.faculty)

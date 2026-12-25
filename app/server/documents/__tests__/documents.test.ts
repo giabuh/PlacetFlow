@@ -237,7 +237,7 @@ test('the paper carries the short code of the lists beside the long one, by the 
 test('the public check names what it shows as the paper does, in the same order', { skip }, async () => {
   const { factsOf } = await import('../../../web/src/features/documents/paper-check.ts')
   const text = await paperText({ requester: { id: 'nv.a', name: 'Lê Bình' }, issuedAt: new Date(DAY), expiresAt: new Date(DAY) })
-  const facts = factsOf({ status: 'hop-le', template: 'phieu-phe-duyet', doc_type_label: 'X', template_label: 'Y', org_name: 'Z', holder_name: 'Lê Bình', issued_at: DAY, expires_at: DAY }, record.id)
+  const facts = factsOf({ status: 'hop-le', template: 'phieu-phe-duyet', doc_type_label: 'X', template_label: 'Y', number_label: null, org_name: 'Z', holder_name: 'Lê Bình', issued_at: DAY, expires_at: DAY }, record.id)
   const at = facts.slice(2).map((f) => text.indexOf(`${f.label}: ${f.value}`))
   assert.ok(at.every((n, i) => n > (at[i - 1] ?? 0)), JSON.stringify([facts, text]))
 })
