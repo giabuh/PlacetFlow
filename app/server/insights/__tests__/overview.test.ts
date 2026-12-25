@@ -240,8 +240,9 @@ test('summarize leader: approved and rejected by end time, average hours, AI war
   assert.deepEqual(labelled.quotas!.map((q) => q.unit), ['Phòng Hành chính - Tổng hợp', 'Mã “khoa-moi”, chưa có đơn vị nào mang mã này'])
   assert.deepEqual(labelled.quotas!.map((q) => q.noUnit), [undefined, true])
 
-  const admin = summarize(input({ view: 'admin', quotas: [{ don_vi: 'X', han_muc: 1, da_duyet: 0, con_lai: 1 }] }))
+  const admin = summarize(input({ view: 'admin' }))
   assert.equal(admin.quotas, null)
+  assert.equal('quota.used' in admin.explain, false)
   assert.equal(admin.chart!.kind, 'lines')
 })
 

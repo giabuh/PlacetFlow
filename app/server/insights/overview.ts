@@ -240,7 +240,7 @@ export function summarize(input: OverviewInput): OverviewResponse {
   const explain = Object.fromEntries([
     ...cards.map((c) => c.id),
     ...(view === 'requester' ? [] : ['process.running', 'process.overdue', 'process.completed', 'process.approved', 'process.rejected', 'process.avgHours', 'process.aiWarnRate']),
-    ...(view === 'leader' ? ['quota.used'] : []),
+    ...(view === 'leader' || input.quotas ? ['quota.used'] : []),
   ].filter((id) => RULES[id]).map((id) => [id, RULES[id](view, q)]))
 
   // Requests arriving per day against those handled: a reviewer's own decisions, or for the whole scope the requests that ended.
@@ -270,7 +270,7 @@ export function summarize(input: OverviewInput): OverviewResponse {
     view, days, limited: f.limited, cards, explain, chart,
     progress: view === 'requester' ? input.progress ?? null : null,
     table: view === 'requester' ? null : table,
-    quotas: view === 'leader' && Array.isArray(input.quotas)
+    quotas: Array.isArray(input.quotas)
       ? input.quotas.map((q) => ({ code: q.don_vi, unit: unitName(q.don_vi, input.unitLabels, terms), used: q.da_duyet, limit: q.han_muc, left: q.con_lai, ...(noUnit(q.don_vi, input.unitLabels) && { noUnit: true as const }) }))
       : null,
     activity: activityOf(view, f.instances, f.scopeDocuments, input.docEvents ?? [], f.names, terms),

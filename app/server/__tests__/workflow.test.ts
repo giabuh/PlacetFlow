@@ -1522,6 +1522,32 @@ test('a leader reads every process, the budgets, and hides trends when a query h
   assert.ok(Math.abs(Date.now() - since - 180 * DAY_MS) < 60 * 1000)
 })
 
+test('whoever keeps the budgets reads each unit\'s budget, by the rule of the database; who may read none learns nothing of them', async (t) => {
+  const quotas = [{ don_vi: 'hcth', nam: 2026, han_muc: 10, da_duyet: 1, con_lai: 9 }, { don_vi: 'qtvt', nam: 2026, han_muc: 20, da_duyet: 5, con_lai: 15 }]
+  const overview = async (readable: unknown) => {
+    const { state, call } = await fixture(t, { user: { username: 'ketoan', roles: ['ke-toan'], token: 'user' }, quotas })
+    const asked: unknown[] = []
+    state.route = (path, opts) => {
+      if (path === '/workflow/query/historic-process-instances') return { total: 0, data: [] }
+      if (path !== '/data/rpc/ekg_hoi_ngan_sach') return undefined
+      asked.push([state.paths.at(-1)!.token, Object.keys((opts.body as { p: object }).p)])
+      if (readable instanceof Error) throw readable
+      return readable
+    }
+    const res = await call('/api/overview?days=30', undefined, 'GET')
+    assert.equal(res.statusCode, 200, res.body)
+    assert.deepEqual(asked, [['user', ['year']]], 'asked with the reader\'s own token')
+    return { body: res.json(), text: res.body, read: state.paths.some((p) => p.path === '/data/dinh_muc_con_lai') }
+  }
+  const keeper = await overview([{ unit: 'hcth' }, { unit: 'qtvt' }])
+  assert.deepEqual(keeper.body.quotas.map((q: { unit: string; left: number }) => [q.unit, q.left]), [['Phòng Hành chính - Tổng hợp', 9], ['Phòng Quản trị - Vật tư', 15]])
+  assert.deepEqual((await overview([{ unit: 'qtvt' }])).body.quotas.map((q: { code: string }) => q.code), ['qtvt'], 'the head of a unit reads the one they could read before')
+  for (const none of [[], null, new Error('graph down')]) {
+    const other = await overview(none)
+    assert.deepEqual([other.body.quotas, other.read, /quota\.used|hcth/.test(other.text)], [null, false, false])
+  }
+})
+
 test('a leader overview still answers when the linked-data registry fails, naming the units by their codes', async (t) => {
   const { state, call } = await fixture(t, { user: { username: 'bgd.hieutruong', roles: ['ban-giam-doc'], token: 'user' },
     quotas: [{ don_vi: 'hcth', nam: 2026, han_muc: 10, da_duyet: 1, con_lai: 9 }], failSources: true })

@@ -110,6 +110,15 @@ test('budgets nearest to their limit come first; the weekly bars and the recent 
   assert.doesNotMatch(html, /<details[^>]* open/)
 })
 
+test('whoever keeps the budgets sees what each unit has left, without the list of what was spent; nobody else sees that there is one', async () => {
+  const { page } = await open({ '/overview': overview('kt', 30) })
+  assert.match(page.text, /Ngân sách năm theo đơn vị[\s\S]*Phòng Quản trị - Vật tư[\s\S]*còn lại 800\.000 đ[\s\S]*Còn lại 31\.500\.000 đ/)
+  assert.equal(page.find((p) => /mở danh sách/.test(String(p['aria-label'])) && /Vật tư/.test(String(p['aria-label']))), null)
+  const lead = await open({ '/overview': overview('lead', 30) })
+  assert.ok(lead.page.find((p) => /Vật tư: đã dùng .* mở danh sách/.test(String(p['aria-label']))))
+  assert.doesNotMatch((await open({ '/overview': overview('ctsv', 30) })).page.text, /Ngân sách|hạn mức/)
+})
+
 test('applications with late cases come first, those without any case are only named', async () => {
   const row = (key: string, more: object) => ({ key, name: key.toUpperCase(), running: 0, overdue: 0, completed: 0, approved: 0, rejected: 0, approvalRate: null, avgHours: null, aiWarnRate: null, ...more })
   const table = [row('a', { running: 9 }), row('b', { running: 2, overdue: 1 }), row('c', {})]

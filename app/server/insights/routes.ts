@@ -19,7 +19,7 @@ import { isSystemProcess } from '../workflow/system.ts'
 import { shownVariables, type ShownReader } from '../workspaces/shown.ts'
 import type { ApprovalTrailRow, FlowablePage, FlowableVariable, SourceRegistry } from '../workflow/types.ts'
 import type { FlowableHistoricInstance, FlowableTask } from '../requests/types.ts'
-import { summarize, lineageOf, LINEAGE_ITEMS, chooseView, periodBounds, DAYS } from './overview.ts'
+import { summarize, lineageOf, LINEAGE_ITEMS, chooseView, periodBounds, DAYS, vnDay } from './overview.ts'
 import { boardColumns, byWait, operationsBoard, standing } from './operations.ts'
 import { fixedReviewGroups } from './watch.ts'
 import { noticesFor, type Notice } from '../registers/automation.ts'
@@ -204,6 +204,23 @@ app.get('/api/operations/:key', async (req): Promise<OperationsBoardResponse> =>
   return { key: p.key, name: p.name, limited: cut(hist, tasks), ...board, columns: board.columns.map((c) => ({ ...c, cases: c.cases.map((x) => ({ ...x, initiatorName: names.get(x.initiator ?? '') ?? recorded.get(x.id) ?? null, href: links?.cases.get(x.id) ?? null, holder: holders.get(x.id) ?? null })) })) }
 })
 
+// This year's budgets this person may read (D72). The leadership follows all of them. For anybody else the database answers with their own
+// token which ones: the rule by which the assistant tells them the budget of one unit (sql/011, ekg.readable). Whoever may read none gets
+// null, never an empty table, and so does everybody else while that rule cannot be asked.
+async function budgetsFor(req: FastifyRequest, svc: string, all: boolean): Promise<OverviewQuotaRow[] | null> {
+  const read = () => gw<OverviewQuotaRow[]>(svc, '/data/dinh_muc_con_lai')
+  if (all) return read()
+  try {
+    const mine = await gw<{ unit: string }[] | null>(req.user.token, '/data/rpc/ekg_hoi_ngan_sach', { method: 'POST', body: { p: { year: Number(vnDay(new Date())!.slice(0, 4)) } } })
+    if (!mine?.length) return null
+    const units = new Set(mine.map((b) => b.unit)), rows = (await read()).filter((q) => units.has(q.don_vi))
+    return rows.length ? rows : null
+  } catch (err) {
+    req.log.warn({ err }, 'budgets this person may read are unavailable')
+    return null
+  }
+}
+
 // Overview by role (spec §5.3, §9.2, §9.3): the BFF reads the history, open tasks and documents of the user's scope
 // and filters them to that scope before summarize counts them. The lineage route reads the same, without the
 // requester's per-request progress reads.
@@ -354,12 +371,12 @@ async function loadOverview(req: FastifyRequest, { progress: withProgress = true
       .map((d) => ({ ...d, process_key: d.process_key ?? 'xac-nhan-sinh-vien', issuer_group: d.issuer_group ?? 'ctsv' }))
       .filter((d) => (view === 'reviewer' ? roles.includes(d.issuer_group) : scopeKeys.has(d.process_key)))
   }
-  // Leaders read the budgets per unit, each unit named as the linked-data registry labels it (as on the review card).
-  const [labels, quotas, sources] = await Promise.all([
+  // The budgets per unit, each unit named as the linked-data registry labels it (as on the review card).
+  const quotas = await budgetsFor(req, svc, view === 'leader')
+  const [labels, sources] = await Promise.all([
     docLabels(svc, documents.map((d) => d.process_key)),
-    view === 'leader' ? gw<OverviewQuotaRow[]>(svc, '/data/dinh_muc_con_lai') : null,
     // As on the review card: an unreachable registry must not hide the budgets; the units then show their codes.
-    view === 'leader' ? labelledSources(svc).catch((e: unknown) => { req.log.warn({ err: e }, 'unit labels unavailable'); return null }) : null,
+    quotas ? labelledSources(svc).catch((e: unknown) => { req.log.warn({ err: e }, 'unit labels unavailable'); return null }) : null,
   ])
   documents = documents.map((d) => ({ ...d, doc_type_label: labelOf(labels, d as { process_key: string; doc_type: string }) }))
   const ids = new Set(documents.map((d) => d.id))

@@ -53,6 +53,7 @@ export const USERS: Record<string, MockUser> = {
   qtdt: { name: 'Quản trị Đào tạo', preferred_username: 'qt.daotao', realm_access: { roles: ['quan-tri-quy-trinh', 'phong-dao-tao'] } },
   lead: { name: 'Nguyễn Hiệu Trưởng', preferred_username: 'bgd.hieutruong', realm_access: { roles: ['ban-giam-doc'] } },
   tp: { name: 'Phạm Trưởng Phòng', preferred_username: 'tp.hcth', realm_access: { roles: ['nhan-vien', 'tp-hcth'] } },
+  kt: { name: 'Đặng Thị Mai', preferred_username: 'ketoan', realm_access: { roles: ['nhan-vien', 'ke-toan'] } }, // keeps the budgets of every unit
   goi: { name: 'Quản trị hệ thống mẫu', preferred_username: 'qt.goi', realm_access: { roles: ['quan-tri-he-thong', 'ban-giam-doc', 'quan-tri-quy-trinh'] } }, // installs a pack
   ht: { sub: 'u-ht', name: 'Vũ Quản Trị', preferred_username: 'qt.hethong', realm_access: { roles: ['quan-tri-he-thong'] } },
 }
@@ -1000,7 +1001,9 @@ const dayLabels = (days: number): string[] => {
 const trendOf = (cur: number, prev: number): OverviewTrend => ({ prev, pct: prev > 0 ? Math.round(((cur - prev) / prev) * 100) || 0 : null })
 type MockStatCard = { id: string; label: string; value: number; note: string | null; trend: OverviewTrend | null }
 const statCard = (id: string, label: string, value: number, { note = null, trend = null }: { note?: string | null; trend?: OverviewTrend | null } = {}): MockStatCard => ({ id, label, value, note, trend })
-const REVIEWER_SCOPE: Record<string, string[]> = { ctsv: ['xac-nhan-sinh-vien'], tp: ['duyet-to-trinh', 'de-nghi-khac'] }
+const REVIEWER_SCOPE: Record<string, string[]> = { ctsv: ['xac-nhan-sinh-vien'], tp: ['duyet-to-trinh', 'de-nghi-khac'], kt: ['duyet-to-trinh'] }
+// Whose yearly budgets each may read: the leadership and Kế toán every unit's, a head their own.
+const BUDGETS_OF: Record<string, string[] | undefined> = { lead: ['hcth', 'qtvt', 'khoa-cntt'], goi: ['hcth', 'qtvt', 'khoa-cntt'], kt: ['hcth', 'qtvt', 'khoa-cntt'], tp: ['hcth'] }
 // Per process over 30 days: [running, approved, rejected, avgHours, aiWarnRate]. running covers the open review tasks of
 // tasks() (tờ trình: three at tp, two at lead). de-nghi-khac has ended nothing yet (no average time); its two running
 // requests are tp's task-hc1 (passed) and task-hc2 ("Cần xem kỹ"): 50% warnings.
@@ -1057,7 +1060,7 @@ function requesterActivity() {
 export function overview(who: string, days: OverviewDays, empty = false) {
   const o = overviewBody(who, days, empty)
   const ids = [...o.cards.map((c) => c.id), ...(o.view === 'requester' ? [] : ['process.running', 'process.overdue', 'process.completed', 'process.approved', 'process.rejected', 'process.avgHours', 'process.aiWarnRate']),
-    ...(o.view === 'leader' ? ['quota.used'] : [])]
+    ...(o.view === 'leader' || o.quotas ? ['quota.used'] : [])]
   return { ...o, explain: Object.fromEntries(ids.map((id) => [id, 'Đếm các mục thuộc phạm vi của bạn theo điều kiện của số liệu này.'])) }
 }
 
@@ -1089,7 +1092,9 @@ function overviewBody(who: string, days: OverviewDays, empty: boolean) {
     const series = (f: (i: number) => number) => labels.map((_, i) => (empty ? 0 : f(i)))
     return { kind: 'lines', labels, series: [{ id: 'incoming', label: 'Hồ sơ đến', values: series((i) => (i * 5 + 2) % 6) }, { id: 'finished', label: 'Kết thúc', values: series((i) => (i * 3 + 1) % 5) }] }
   }
-  const base = { view, days, limited: false, cards: [] as MockStatCard[], chart: null as MockOverviewChart | null, progress: null as MockOverviewProgress[] | null, table: null as MockOverviewTableRow[] | null, quotas: null as MockOverviewQuota[] | null, activity }
+  const readable = ([['hcth', 18500000, 50000000], ['qtvt', 29200000, 30000000], ['khoa-cntt', 7000000, 40000000]] as const).filter(([unit]) => !empty && BUDGETS_OF[who]?.includes(unit))
+    .map(([unit, used, limit]) => ({ code: unit, unit: codeLabel(unit, SOURCES.dinh_muc_con_lai.cot.don_vi.gia_tri), used, limit, left: limit - used }))
+  const base = { view, days, limited: false, cards: [] as MockStatCard[], chart: null as MockOverviewChart | null, progress: null as MockOverviewProgress[] | null, table: null as MockOverviewTableRow[] | null, quotas: (view === 'leader' || readable.length ? readable : null) as MockOverviewQuota[] | null, activity }
 
   if (view === 'requester') {
     const open = empty ? [] : requests().filter((r) => !r.done).sort((x, y) => Date.parse(y.created_at) - Date.parse(x.created_at))
@@ -1142,10 +1147,6 @@ function overviewBody(who: string, days: OverviewDays, empty: boolean) {
     ],
     chart: flow(),
     table,
-    quotas: view === 'leader'
-      ? (empty ? [] : [['hcth', 18500000, 50000000] as const, ['qtvt', 29200000, 30000000] as const, ['khoa-cntt', 7000000, 40000000] as const]
-        .map(([unit, used, limit]) => ({ code: unit, unit: codeLabel(unit, SOURCES.dinh_muc_con_lai.cot.don_vi.gia_tri), used, limit, left: limit - used })))
-      : null,
   }
 }
 
@@ -1167,7 +1168,7 @@ export function lineage(who: string, days: OverviewDays, so: string | null, { qu
   const card = o.cards.find((c) => c.id === so)
   const key = /^process\.(\w+)$/.exec(so as string)?.[1] as keyof MockOverviewTableRow | undefined
   const row = quyTrinh && o.table?.find((r) => r.key === quyTrinh)
-  const quota = so === 'quota.used' && o.quotas?.find((q) => q.code === donVi)
+  const quota = so === 'quota.used' && o.view === 'leader' && o.quotas?.find((q) => q.code === donVi)
   if (card) ({ label, value, trend } = card)
   else if (row && COLUMN[key!]) {
     label = `${row.name} · ${COLUMN[key!]}`
