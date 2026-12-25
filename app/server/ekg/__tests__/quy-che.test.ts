@@ -17,7 +17,7 @@ Quy chế này áp dụng cho mọi đơn vị.
 Mọi đề nghị chi phải được duyệt.
 1. Trưởng phòng duyệt đề nghị đến
 5 triệu đồng.
-2.   Vượt ngưỡng Trưởng phòng
+2.   Vượt mức Trưởng phòng
 thì chuyển Ban giám đốc.
 Điều 9
 Điều 10: Hồ sơ chứng từ
@@ -39,7 +39,7 @@ test('splitClauses: headings with and without title, khoản, preamble dropped, 
   assert.equal(c[0].noi_dung, 'Quy chế này áp dụng cho mọi đơn vị.')
   assert.equal(c[1].noi_dung, 'Mọi đề nghị chi phải được duyệt.') // only the text before the first khoản
   assert.equal(c[2].noi_dung, 'Trưởng phòng duyệt đề nghị đến 5 triệu đồng.')
-  assert.equal(c[3].noi_dung, 'Vượt ngưỡng Trưởng phòng thì chuyển Ban giám đốc.')
+  assert.equal(c[3].noi_dung, 'Vượt mức Trưởng phòng thì chuyển Ban giám đốc.')
   assert.equal(c[4].tieu_de, '')
   assert.equal(c[5].tieu_de, 'Hồ sơ chứng từ')
   assert.equal(c[5].noi_dung, 'Phải có hóa đơn.')
@@ -137,10 +137,10 @@ test('candidatesOf: rows of the real DMN with the unpinned key, and steps', () =
   const r4 = c.find((x) => x.id === 'luat:mua-sam:muaSam_capDuyet#r4')
   assert.ok(r4)
   assert.equal(r4.loai, 'luat'); assert.equal(r4.quyTrinh, 'mua-sam'); assert.equal(r4.dich, 'muaSam_capDuyet#r4')
-  assert.equal(r4.label, 'Đề nghị mua sắm: cấp duyệt · dòng 4 · Vượt ngưỡng Trưởng phòng được duyệt')
+  assert.equal(r4.label, 'Đề nghị mua sắm: cấp duyệt · dòng 4 · Vượt mức Trưởng phòng được duyệt')
   assert.match(r4.text, /Đề nghị mua sắm: cấp duyệt/)
   assert.match(r4.text, /nguong_truong_phong/)
-  assert.match(r4.text, /Vượt ngưỡng Trưởng phòng được duyệt/)
+  assert.match(r4.text, /Vượt mức Trưởng phòng được duyệt/)
   assert.doesNotMatch(r4.text, /&quot;|"/)
   assert.equal(r4.bam, bamOf(r4.text))
   const s = c.find((x) => x.id === 'buoc:mua-sam:truongPhongDuyet')!

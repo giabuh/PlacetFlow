@@ -68,8 +68,8 @@ test('summary: moved both ways, by month, money, over the limit, a capped list s
   const tp = { level: 'truong-phong', reason: '' }
   const bgd = (reason: string) => ({ level: 'ban-giam-doc', reason })
   const pairs = [
-    { case: kase('a', '2026-03-02', 35e6), now: tp, then: bgd('Vượt ngưỡng Trưởng phòng được duyệt') },
-    { case: kase('b', '2026-01-20', 40e6, 1e9, 10e6), now: tp, then: bgd('Vượt định mức còn lại của đơn vị') },
+    { case: kase('a', '2026-03-02', 35e6), now: tp, then: bgd('Vượt mức Trưởng phòng được duyệt') },
+    { case: kase('b', '2026-01-20', 40e6, 1e9, 10e6), now: tp, then: bgd('Vượt phần ngân sách còn lại của đơn vị') },
     { case: kase('c', '2026-03-09', 10e6), now: tp, then: tp },
     { case: kase('d', '2026-03-15', 45e6), now: bgd('x'), then: tp },
   ]
@@ -77,7 +77,7 @@ test('summary: moved both ways, by month, money, over the limit, a capped list s
   assert.deepEqual([s.soDeNghi, s.doiCap, s.len, s.ve, s.tien, s.vuotDinhMuc], [4, 3, 2, 1, 120e6, 1])
   assert.deepEqual(s.theoThang, [{ thang: '2026-01', len: 1, ve: 0 }, { thang: '2026-03', len: 1, ve: 1 }])
   assert.deepEqual(s.danhSach.map((x) => x.key), ['b', 'a', 'd'])
-  assert.deepEqual(s.danhSach[1], { key: 'a', ngay: '2026-03-02', donVi: 'Phòng Marketing', noiDung: 'Khoản a', soTien: 35e6, tu: 'truong-phong', den: 'ban-giam-doc', lyDo: 'Vượt ngưỡng Trưởng phòng được duyệt' })
+  assert.deepEqual(s.danhSach[1], { key: 'a', ngay: '2026-03-02', donVi: 'Phòng Marketing', noiDung: 'Khoản a', soTien: 35e6, tu: 'truong-phong', den: 'ban-giam-doc', lyDo: 'Vượt mức Trưởng phòng được duyệt' })
   const many = Array.from({ length: 205 }, (_, i) => ({ case: kase(`k${String(i).padStart(3, '0')}`, '2026-02-01', 1), now: tp, then: bgd('') }))
   const big = summarize(many)
   assert.equal(big.doiCap, 205)

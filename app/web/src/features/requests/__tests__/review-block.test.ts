@@ -49,7 +49,7 @@ test('where the data come from is not repeated on every line', async () => {
   const page = await mount([point('a', { proof: 'Đã duyệt 510 tr' }), point('b'), point('c', { source: 'Quy tắc' })])
   assert.doesNotMatch(page.text, /Dữ liệu tổ chức/)
   assert.match(page.text, /Điểm c[\s\S]*Quy tắc/)
-  assert.match(page.text, /Căn cứ\s*Đã duyệt 510 tr/)
+  assert.match(page.text, /Lấy từ đâu\s*Đã duyệt 510 tr/)
 })
 
 test('"nothing to see" waits for the figures, and is not said when they could not be read', async () => {

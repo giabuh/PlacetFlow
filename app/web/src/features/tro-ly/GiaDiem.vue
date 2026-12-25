@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Horizontal price strip for the reviewer's suggestion: past approved amounts as grey dots, this request's amount as a
-     larger coloured dot by diff (≥0.3 red, ≥0.1 amber, else green), with short money at both ends, the median named above the line
+     larger coloured dot by diff (≥0.3 red, ≥0.1 amber, else green), with short money at both ends, the usual price named above the line
      and this amount under it, so the two never meet, plus a spoken aria-label. -->
 <script setup lang="ts">
 import { computed, type CSSProperties, type PropType } from 'vue'
@@ -34,8 +34,10 @@ const tone = computed(() => {
 const ariaLabel = computed(() => {
   const { khoanNay, trungVi, chenh } = props.gia
   const pct = Math.round(Math.abs(chenh) * 100)
-  if (!pct) return `Khoản này ${gon(khoanNay)}, bằng trung vị ${gon(trungVi)}`
-  return `Khoản này ${gon(khoanNay)}, ${chenh > 0 ? 'cao hơn' : 'thấp hơn'} trung vị ${gon(trungVi)} ${pct}%`
+  if (!pct) return `Khoản này ${gon(khoanNay)}, bằng giá thường gặp ${gon(trungVi)}`
+  // From twice the usual on, "gấp 17 lần" is read at once and "1658%" is not.
+  if (chenh >= 1) return `Khoản này ${gon(khoanNay)}, gấp ${String(Math.round((1 + chenh) * 10) / 10).replace('.', ',')} lần giá thường gặp ${gon(trungVi)}`
+  return `Khoản này ${gon(khoanNay)}, ${chenh > 0 ? 'cao hơn' : 'thấp hơn'} giá thường gặp ${gon(trungVi)} ${pct}%`
 })
 </script>
 
@@ -44,7 +46,7 @@ const ariaLabel = computed(() => {
     <span class="shrink-0 text-micro text-fog">{{ gon(low) }}</span>
     <div class="min-w-0 flex-1">
       <div class="relative h-4 text-micro text-fog">
-        <span class="absolute bottom-0 whitespace-nowrap" :style="labelStyle(medianAt)">trung vị {{ gon(gia.trungVi) }}</span>
+        <span class="absolute bottom-0 whitespace-nowrap" :style="labelStyle(medianAt)">giá thường gặp {{ gon(gia.trungVi) }}</span>
       </div>
       <div class="relative flex h-4 items-center">
         <span class="h-1 w-full rounded-pill bg-paper" aria-hidden="true"></span>

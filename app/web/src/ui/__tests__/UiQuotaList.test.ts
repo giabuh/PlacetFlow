@@ -44,5 +44,5 @@ test('clickable number button emits source and carries the amounts in its aria-l
 })
 
 test('no quota: the empty line', async () => {
-  assert.ok((await render([])).includes('Chưa có định mức.'))
+  assert.ok((await render([])).includes('Chưa có ngân sách.'))
 })

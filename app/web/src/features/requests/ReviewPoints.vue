@@ -50,7 +50,7 @@ const TEXT: Record<string, string> = { bad: 'text-red-deep', wait: 'text-amber',
             <span v-if="p.source && !p.proof && p.source !== DATA" class="text-small text-fog">{{ p.source }}</span>
             <NhanAiNgoai v-if="p.aiNgoai" />
           </div>
-          <UiDisclosure v-if="p.proof" class="ml-6"><template #summary><span class="text-small font-normal text-steel">Căn cứ</span></template><p class="text-small text-steel wrap-anywhere">{{ p.proof }}</p></UiDisclosure>
+          <UiDisclosure v-if="p.proof" class="ml-6"><template #summary><span class="text-small font-normal text-steel">Lấy từ đâu</span></template><p class="text-small text-steel wrap-anywhere">{{ p.proof }}</p></UiDisclosure>
         </li>
       </ul>
     </component>

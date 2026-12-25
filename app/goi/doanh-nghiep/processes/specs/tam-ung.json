@@ -49,7 +49,7 @@
     }
   ],
   "department": "Kế toán",
-  "description": "Nhân viên xin tạm ứng tiền cho công tác hoặc chi phí của phòng. Trưởng phòng duyệt trong ngưỡng và định mức còn lại; vượt thì Ban Giám đốc duyệt. Duyệt xong có phiếu phê duyệt để kế toán chi.",
+  "description": "Nhân viên xin tạm ứng tiền cho công tác hoặc chi phí của phòng. Trưởng phòng duyệt trong mức được duyệt và ngân sách còn lại; vượt thì Ban Giám đốc duyệt. Duyệt xong có phiếu phê duyệt để kế toán chi.",
   "document": {
     "ledger": {
       "amount": "soTien",
@@ -139,7 +139,7 @@
         ]
       },
       {
-        "reason": "Đơn vị chưa có định mức năm nay",
+        "reason": "Đơn vị chưa có ngân sách năm nay",
         "value": "ban-giam-doc",
         "when": [
           {
@@ -150,7 +150,7 @@
         ]
       },
       {
-        "reason": "Vượt định mức còn lại của đơn vị",
+        "reason": "Vượt phần ngân sách còn lại của đơn vị",
         "value": "ban-giam-doc",
         "when": [
           {
@@ -161,7 +161,7 @@
         ]
       },
       {
-        "reason": "Vượt ngưỡng Trưởng phòng được duyệt",
+        "reason": "Vượt mức Trưởng phòng được duyệt",
         "value": "ban-giam-doc",
         "when": [
           {
@@ -196,7 +196,7 @@
       ]
     },
     {
-      "reason": "Phòng chưa có định mức chi năm nay",
+      "reason": "Phòng chưa có ngân sách năm nay",
       "when": [
         {
           "op": "==",

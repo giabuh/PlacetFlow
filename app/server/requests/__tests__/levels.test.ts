@@ -10,8 +10,8 @@ const XML = readFileSync(new URL('../../../processes/doanh-nghiep/mua-sam.bpmn20
 const doc = parseXml(XML)
 
 test('the higher level is asked when the request is above what the head decides, or above what is left', () => {
-  assert.equal(whenAsked(doc, 'bgdReview', { dm_nguong_truong_phong: 50_000_000, dm_con_lai: 1 }), 'khi vượt phần ngân sách còn lại của đơn vị hoặc vượt ngưỡng Trưởng phòng được duyệt (50.000.000 đ)')
-  assert.equal(whenAsked(doc, 'bgdReview', {}), 'khi vượt phần ngân sách còn lại của đơn vị hoặc vượt ngưỡng Trưởng phòng được duyệt')
+  assert.equal(whenAsked(doc, 'bgdReview', { dm_nguong_truong_phong: 50_000_000, dm_con_lai: 1 }), 'khi vượt phần ngân sách còn lại của đơn vị hoặc vượt mức Trưởng phòng được duyệt (50.000.000 đ)')
+  assert.equal(whenAsked(doc, 'bgdReview', {}), 'khi vượt phần ngân sách còn lại của đơn vị hoặc vượt mức Trưởng phòng được duyệt')
   assert.equal(whenAsked(doc, 'tpReview', {}), undefined)
 })
 

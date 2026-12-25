@@ -117,14 +117,14 @@ const totals = computed(() => {
   return [
     { id: 'units', label: capitalize(t('donVi')), value: p.units.length, hint: noteOf(p.units) },
     { id: 'people', label: 'Nhân sự', value: p.people.length, hint: noteOf(p.people) },
-    { id: 'budgets', label: 'Định mức', value: p.budgets.length, hint: 'cho năm nay' },
+    { id: 'budgets', label: 'Ngân sách', value: p.budgets.length, hint: 'cho năm nay' },
     { id: 'processes', label: capitalize(t('quyTrinh')), value: p.processes.length, hint: p.processes.length ? noteOf(p.processes) : config.value.ai ? 'AI đề xuất ở bước 3' : '' },
     { id: 'install', label: `${capitalize(t('quyTrinh'))} sẽ cài`, value: cards.value.length, hint: cards.value.map(nameOf).join(', ') || `Không có ${t('quyTrinh')} nào: chỉ cài tổ chức` },
   ]
 })
 const summary = computed(() => {
   const p = preview.value
-  return p ? ([[p.units.length, t('donVi')], [p.people.length, 'người'], [p.budgets.length, 'định mức'], [p.processes.length, t('quyTrinh')]] as const).filter(([n]) => n).map(([n, what]) => `${n} ${what}`).join(', ') : ''
+  return p ? ([[p.units.length, t('donVi')], [p.people.length, 'người'], [p.budgets.length, 'mức ngân sách'], [p.processes.length, t('quyTrinh')]] as const).filter(([n]) => n).map(([n, what]) => `${n} ${what}`).join(', ') : ''
 })
 const installedCount = computed(() => cards.value.filter((c) => c.status === 'installed').length)
 // The AI's catalog plus the groups the pack will create, so a card names them and Sửa offers them to start a process.

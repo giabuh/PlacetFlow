@@ -80,7 +80,7 @@ const stats = (m: OtMetric) => {
             <div v-if="open === `${d.id}/${m.chiSo}`" :id="`ot-${d.id}-${m.chiSo}`" class="grid gap-3 bg-paper-soft px-4.5 py-4">
               <h4 class="font-display text-title font-bold text-charcoal">Lịch sử {{ m.ten.toLowerCase() }} ({{ m.lichSu.length }} lần đo gần nhất)</h4>
               <svg viewBox="0 0 600 140" preserveAspectRatio="none" class="h-36 w-full rounded-md border border-ash bg-canvas" role="img"
-                :aria-label="stats(m) ? `${m.ten}: thấp nhất ${withUnit(stats(m)!.lo, m.donVi)}, cao nhất ${withUnit(stats(m)!.hi, m.donVi)}, ngưỡng ${threshold(m)}` : m.ten">
+                :aria-label="stats(m) ? `${m.ten}: thấp nhất ${withUnit(stats(m)!.lo, m.donVi)}, cao nhất ${withUnit(stats(m)!.hi, m.donVi)}, mức cho phép ${threshold(m)}` : m.ten">
                 <line v-for="(y, i) in big(m).ys" :key="i" x1="0" x2="600" :y1="y" :y2="y" class="stroke-red" stroke-dasharray="6 4" vector-effect="non-scaling-stroke" />
                 <path :d="big(m).d" fill="none" class="stroke-blue" stroke-width="2" vector-effect="non-scaling-stroke" />
               </svg>
@@ -91,8 +91,8 @@ const stats = (m: OtMetric) => {
                 <div><dt class="text-steel">Lần đo cuối</dt><dd class="font-semibold text-charcoal">{{ shortDateTime(m.luc) }}</dd></div>
               </dl>
               <div class="grid gap-1 text-body">
-                <p class="font-semibold text-charcoal">{{ T('deNghi') }} khi vượt ngưỡng</p>
-                <p v-if="!incidentOf(m.suCo)" class="text-steel">Chưa có lần vượt ngưỡng nào mở {{ t('deNghi') }}.</p>
+                <p class="font-semibold text-charcoal">{{ T('deNghi') }} khi vượt mức cho phép</p>
+                <p v-if="!incidentOf(m.suCo)" class="text-steel">Chưa có lần vượt mức nào mở {{ t('deNghi') }}.</p>
                 <p v-else class="flex flex-wrap items-center gap-2">
                   <UiBadge :tone="incidentOf(m.suCo)!.tone">{{ incidentOf(m.suCo)!.label }}</UiBadge>
                   <a v-if="incidentOf(m.suCo)!.href" :href="incidentOf(m.suCo)!.href!" class="min-w-0 font-medium text-blue wrap-anywhere hover:underline">{{ incidentOf(m.suCo)!.title }}</a>

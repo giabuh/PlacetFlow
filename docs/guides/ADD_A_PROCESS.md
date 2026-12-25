@@ -200,8 +200,8 @@ Ba dòng đầu của `duyetToTrinh_capDuyet` (đầu vào: `cb_found`, `dm_foun
 | `cb_found` | `dm_found` | `dm_con_lai` | `dm_nguong_truong_phong` | `capDuyet` | `lyDoChuyenCap` |
 |---|---|---|---|---|---|
 | `== false` | - | - | - | `"ban-giam-doc"` | `"Không xác định được đơn vị của người gửi"` |
-| - | `== false` | - | - | `"ban-giam-doc"` | `"Đơn vị chưa có định mức năm nay"` |
-| - | `== true` | `< soTien` | - | `"ban-giam-doc"` | `"Vượt định mức còn lại của đơn vị"` |
+| - | `== false` | - | - | `"ban-giam-doc"` | `"Đơn vị chưa có ngân sách năm nay"` |
+| - | `== true` | `< soTien` | - | `"ban-giam-doc"` | `"Vượt phần ngân sách còn lại của đơn vị"` |
 
 Khi một hồ sơ đã có người duyệt và lần kiểm tra lại chuyển nó lên cấp trên, giao diện hiện "Tự động chuyển cấp" kèm `lyDoChuyenCap`.
 

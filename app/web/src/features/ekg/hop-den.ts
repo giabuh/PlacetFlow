@@ -152,7 +152,7 @@ export const figureLine = (f: UnitFigures | null | undefined): string => (f ? `H
 // fields (Unit { label, head }, Budget { limit, headThreshold }, Process { label, version }) or null when it did not exist.
 const FIELDS: Record<string, Array<[string, string, boolean?]>> = {
   Unit: [['label', 'Tên'], ['head', 'Vai trò duyệt']],
-  Budget: [['limit', 'Hạn mức', true], ['headThreshold', 'Ngưỡng trưởng đơn vị', true]],
+  Budget: [['limit', 'Hạn mức', true], ['headThreshold', 'Mức trưởng phòng được duyệt', true]],
   Process: [['label', 'Tên'], ['version', 'Phiên bản']],
 }
 export function changeText(c: TheoNgayChange): string {

@@ -221,9 +221,9 @@ export const processes = [
   steps: planned(['tbmReview', 'Trưởng bộ môn duyệt', 'maybe'], ['pdtReview', 'Phòng Đào tạo duyệt', 'next', 'Phòng Đào tạo'], ['issue', 'Ban hành đề cương', 'next']),
   document: 'Phiếu ban hành đề cương học phần', congKhai: null },
   { id: 'duyet-to-trinh:1:3', key: 'duyet-to-trinh', name: 'Duyệt tờ trình', fields: START_FORM['duyet-to-trinh'],
-  description: 'Nhân viên gửi tờ trình chi. Cấp duyệt được chọn theo ngưỡng và định mức còn lại của đơn vị; phiếu phê duyệt có mã QR.',
+  description: 'Nhân viên gửi tờ trình chi. Cấp duyệt được chọn theo số tiền và ngân sách còn lại của đơn vị; phiếu phê duyệt có mã QR.',
   department: 'Phòng Kế hoạch - Tài chính', starters: ['nhan-vien'],
-  steps: planned(['tpReview', 'Trưởng phòng duyệt', 'maybe', 'Trưởng đơn vị của bạn'], ['bgdReview', 'Ban Giám đốc duyệt', 'maybe', 'Ban Giám đốc', 'khi vượt phần ngân sách còn lại của đơn vị hoặc vượt ngưỡng Trưởng phòng được duyệt'], ['issue', 'Cấp phiếu phê duyệt', 'next']),
+  steps: planned(['tpReview', 'Trưởng phòng duyệt', 'maybe', 'Trưởng đơn vị của bạn'], ['bgdReview', 'Ban Giám đốc duyệt', 'maybe', 'Ban Giám đốc', 'khi vượt phần ngân sách còn lại của đơn vị hoặc vượt mức Trưởng phòng được duyệt'], ['issue', 'Cấp phiếu phê duyệt', 'next']),
   document: 'Phiếu phê duyệt', congKhai: null },
   { id: 'de-nghi-khac:1:4', key: 'de-nghi-khac', name: 'Đề nghị khác gửi Phòng Hành chính - Tổng hợp', fields: START_FORM['de-nghi-khac'],
   description: 'Đề nghị chung gửi Phòng Hành chính - Tổng hợp xem xét khi chưa có quy trình riêng; không cấp văn bản.',
@@ -727,8 +727,8 @@ function inboxOf(who: string): MockTask[] {
   if (who === 'lead') {
     const base = { processKey: 'duyet-to-trinh', process: NAME['duyet-to-trinh'] }
     return [
-      reviewTask('task-bgd1', 'Ban Giám đốc duyệt', 'bgdReview', 5, { ...base, title: 'Tờ trình xây dựng phòng thực hành mạng', initiator: 'nv.hcth', aiVerdict: 'hop-le', escalation: 'Số tiền vượt ngưỡng Trưởng phòng duyệt.' }),
-      reviewTask('task-bgd2', 'Ban Giám đốc duyệt', 'bgdReview', 29, { ...base, title: 'Tờ trình thuê đơn vị bảo trì thang máy', initiator: 'nv.qtvt', aiVerdict: 'khong-du-dieu-kien', escalation: 'Số tiền vượt định mức còn lại của đơn vị.' }),
+      reviewTask('task-bgd1', 'Ban Giám đốc duyệt', 'bgdReview', 5, { ...base, title: 'Tờ trình xây dựng phòng thực hành mạng', initiator: 'nv.hcth', aiVerdict: 'hop-le', escalation: 'Số tiền vượt mức Trưởng phòng duyệt.' }),
+      reviewTask('task-bgd2', 'Ban Giám đốc duyệt', 'bgdReview', 29, { ...base, title: 'Tờ trình thuê đơn vị bảo trì thang máy', initiator: 'nv.qtvt', aiVerdict: 'khong-du-dieu-kien', escalation: 'Số tiền vượt phần ngân sách còn lại của đơn vị.' }),
     ].map(leveled)
   }
   return CTSV_QUEUE.map((_, i) => reviewTask(`task-${i + 1}`, 'Phòng CTSV duyệt', 'ctsvReview', TASK_AGES[i], {
@@ -739,7 +739,7 @@ function inboxOf(who: string): MockTask[] {
 }
 
 export const handled = () => [
-  { processInstanceId: 'pi-h1', process: NAME['duyet-to-trinh'], title: 'Tờ trình mua máy chiếu phòng B2.04', initiatorName: 'Đỗ Minh Hải' as string | null, amount: 12_500_000 as number | null, decision: 'duyet', decidedAt: ago(5), waitingFor: 'Ban Giám đốc duyệt' as string | null, holder: { name: 'Ban Giám đốc' } as Holder | null, withSender: false, ahead: [] as { name: string; maybe?: true }[], ending: null as string | null, endedAt: null as string | null, escalation: 'Số tiền vượt định mức còn lại của đơn vị.', issueError: null, paper: null as 'issuing' | 'issued' | null, href: null as string | null },
+  { processInstanceId: 'pi-h1', process: NAME['duyet-to-trinh'], title: 'Tờ trình mua máy chiếu phòng B2.04', initiatorName: 'Đỗ Minh Hải' as string | null, amount: 12_500_000 as number | null, decision: 'duyet', decidedAt: ago(5), waitingFor: 'Ban Giám đốc duyệt' as string | null, holder: { name: 'Ban Giám đốc' } as Holder | null, withSender: false, ahead: [] as { name: string; maybe?: true }[], ending: null as string | null, endedAt: null as string | null, escalation: 'Số tiền vượt phần ngân sách còn lại của đơn vị.', issueError: null, paper: null as 'issuing' | 'issued' | null, href: null as string | null },
   { processInstanceId: 'pi-h2', process: NAME['xac-nhan-sinh-vien'], title: 'Giấy xác nhận vay vốn', initiatorName: 'Nguyễn Văn An', amount: null, decision: 'duyet', decidedAt: ago(30), waitingFor: 'Kiểm tra lại trước khi cấp', holder: { name: 'Phòng CTSV', work: true }, withSender: false, ahead: [] as { name: string; maybe?: true }[], ending: null, endedAt: null, href: null, escalation: null, issueError: 'Chưa cấp được văn bản: hồ sơ sinh viên vừa thay đổi.', paper: null },
   { processInstanceId: 'pi-h3', process: NAME['duyet-to-trinh'], title: 'Tờ trình thuê xe đưa đón đoàn khảo sát', initiatorName: 'Đỗ Minh Hải', amount: 18_000_000, decision: 'tu-choi', decidedAt: ago(75), waitingFor: null, holder: null, withSender: false, ahead: [] as { name: string; maybe?: true }[], ending: 'Từ chối', endedAt: ago(75), escalation: null, issueError: null, paper: null, href: null },
 ]
@@ -792,13 +792,13 @@ function instanceVars(row: MockTask): Record<string, unknown> {
     return { ...own, ...round, hangMuc: ok ? 'thiet-bi' : 'dich-vu', soTien: ok ? 12500000 : 36000000,
       // task-tp3 was sent without a word on why and without its quotation.
       ...(row.id === 'task-tp3' ? { note: '' } : { note: 'Thay máy chiếu hỏng không sửa được.', attachment: 'f2/bao-gia.pdf' }),
-      ...staff('nv.hcth', 'hcth', null, 'Chuyên viên', 'tp-hcth'), ...budget('hcth'), ...rule(ok ? null : 'Số tiền vượt định mức còn lại của đơn vị') }
+      ...staff('nv.hcth', 'hcth', null, 'Chuyên viên', 'tp-hcth'), ...budget('hcth'), ...rule(ok ? null : 'Số tiền vượt phần ngân sách còn lại của đơn vị') }
   }
   if (row.taskDefinitionKey === 'bgdReview') {
     const unit = row.initiator === 'nv.qtvt' ? 'qtvt' : 'hcth'
     // task-bgd2 was approved once and came back, because its paper could not be issued.
-    return { ...own, ...(row.id === 'task-bgd2' && { issueError: 'Đơn vị chưa có định mức năm nay. Muốn vẫn cấp, hãy ghi vì sao vẫn duyệt.', approvedAt: ago(1) }), hangMuc: 'dich-vu', soTien: 84000000, note: '', attachment: 'f3/bao-gia.pdf',
-      ...staff(row.initiator, unit, null, 'Chuyên viên', `tp-${unit}`), ...budget(unit), ...rule(row.aiVerdict === 'hop-le' ? null : 'Số tiền vượt định mức còn lại của đơn vị') }
+    return { ...own, ...(row.id === 'task-bgd2' && { issueError: 'Đơn vị chưa có ngân sách năm nay. Muốn vẫn cấp, hãy ghi vì sao vẫn duyệt.', approvedAt: ago(1) }), hangMuc: 'dich-vu', soTien: 84000000, note: '', attachment: 'f3/bao-gia.pdf',
+      ...staff(row.initiator, unit, null, 'Chuyên viên', `tp-${unit}`), ...budget(unit), ...rule(row.aiVerdict === 'hop-le' ? null : 'Số tiền vượt phần ngân sách còn lại của đơn vị') }
   }
   if (row.taskDefinitionKey === 'hcthReview') {
     // de-nghi-khac declares no lookup and no screening rule: the reviewer reads the request and the AI opinion only.
@@ -1678,7 +1678,7 @@ const cand = (loai: string, quyTrinh: string, dich: string, label: string, text:
 export const quyCheCandidates = (quyTrinh: string) => {
   const name = PROCESS_NAME[quyTrinh] ?? quyTrinh
   return [
-    cand('luat', quyTrinh, 'cap-duyet#r4', `${name}: cấp duyệt · dòng 4 · Vượt ngưỡng Trưởng phòng được duyệt`, 'cap duyet vuot nguong truong phong duoc duyet'),
+    cand('luat', quyTrinh, 'cap-duyet#r4', `${name}: cấp duyệt · dòng 4 · Vượt mức Trưởng phòng được duyệt`, 'cap duyet vuot nguong truong phong duoc duyet'),
     cand('luat', quyTrinh, 'dinh-muc#r1', `${name}: định mức · dòng 1 · Trong định mức năm`, 'dinh muc trong dinh muc nam'),
     cand('buoc', quyTrinh, 'tpReview', 'Bước Trưởng phòng duyệt', 'buoc truong phong duyet'),
   ]
@@ -1731,8 +1731,8 @@ export const quyCheMoPhongForm = (who: string, store: MockQuyCheStore, ma: strin
     donVi: SIM_UNITS.map((u) => ({ ...u, goiY: goiY && u[levers[0]] === goiY.cu ? { [levers[0]]: goiY.moi } : {} })) }
 }
 const SIM_MOVES = [
-  { key: 'Request:import:TC-0412', ngay: '2026-03-12', donVi: 'Phòng Marketing', noiDung: 'Quảng cáo · 12/03/2026', soTien: 4_500_000, tu: 'truong-phong', den: 'ban-giam-doc', lyDo: 'Vượt ngưỡng Trưởng phòng được duyệt' },
-  { key: 'Request:import:TC-0518', ngay: '2026-05-18', donVi: 'Phòng Marketing', noiDung: 'Sự kiện · 18/05/2026', soTien: 3_800_000, tu: 'truong-phong', den: 'ban-giam-doc', lyDo: 'Vượt ngưỡng Trưởng phòng được duyệt' },
+  { key: 'Request:import:TC-0412', ngay: '2026-03-12', donVi: 'Phòng Marketing', noiDung: 'Quảng cáo · 12/03/2026', soTien: 4_500_000, tu: 'truong-phong', den: 'ban-giam-doc', lyDo: 'Vượt mức Trưởng phòng được duyệt' },
+  { key: 'Request:import:TC-0518', ngay: '2026-05-18', donVi: 'Phòng Marketing', noiDung: 'Sự kiện · 18/05/2026', soTien: 3_800_000, tu: 'truong-phong', den: 'ban-giam-doc', lyDo: 'Vượt mức Trưởng phòng được duyệt' },
 ]
 export const quyCheMoPhong = (who: string, store: MockQuyCheStore, ma: string, body: { ref?: string; thayDoi?: { donVi: string; nguong?: number; hanMuc?: number }[] }) => {
   simNeed(who, store, ma, body?.ref)
@@ -1878,7 +1878,7 @@ const tdImpact = (draft: boolean, limited?: boolean) => {
     donVi: [{ ma: 'mkt', ten: 'Phòng Marketing', so: 2, taiBuocDoi: draft ? 0 : 1 }, { ma: 'kd', ten: 'Phòng Kinh doanh', so: 1, taiBuocDoi: draft ? 0 : 1 }],
     quyChe: {
       lienKet: [
-        { ma: 'quy-che-chi-tieu', ten: 'Quy chế chi tiêu nội bộ', ref: 'Điều 4', tieuDe: 'Thẩm quyền phê duyệt', loai: 'luat', dich: 'cap-duyet#r4', nhan: 'Đề nghị mua sắm: cấp duyệt · dòng 4 · Vượt ngưỡng Trưởng phòng được duyệt', truoc: 'ok', sau: 'xem-lai', dichMoi: null },
+        { ma: 'quy-che-chi-tieu', ten: 'Quy chế chi tiêu nội bộ', ref: 'Điều 4', tieuDe: 'Thẩm quyền phê duyệt', loai: 'luat', dich: 'cap-duyet#r4', nhan: 'Đề nghị mua sắm: cấp duyệt · dòng 4 · Vượt mức Trưởng phòng được duyệt', truoc: 'ok', sau: 'xem-lai', dichMoi: null },
         ...(draft ? [] : [{ ma: 'quy-che-chi-tieu', ten: 'Quy chế chi tiêu nội bộ', ref: 'Điều 3', tieuDe: 'Chia nhỏ đề nghị', loai: 'buoc', dich: 'tpReview', nhan: 'Bước Trưởng phòng duyệt', truoc: 'ok', sau: 'mat', dichMoi: 'tpReview' }]),
       ],
       chuaCoDieu: draft ? [] : [{ loai: 'luat', dich: 'cap-duyet#r6', nhan: 'Đề nghị mua sắm: cấp duyệt · dòng 6 · Khoản lớn' }],

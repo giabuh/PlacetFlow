@@ -54,7 +54,7 @@
     }
   ],
   "department": "Phòng Kế hoạch - Tài chính",
-  "description": "Nhân viên gửi tờ trình chi. Cấp duyệt được chọn theo ngưỡng và định mức còn lại của đơn vị; phiếu phê duyệt có mã QR.",
+  "description": "Nhân viên gửi tờ trình chi. Cấp duyệt được chọn theo số tiền và ngân sách còn lại của đơn vị; phiếu phê duyệt có mã QR.",
   "document": {
     "ledger": {
       "amount": "soTien",
@@ -148,7 +148,7 @@
         ]
       },
       {
-        "reason": "Đơn vị chưa có định mức năm nay",
+        "reason": "Đơn vị chưa có ngân sách năm nay",
         "value": "ban-giam-doc",
         "when": [
           {
@@ -159,7 +159,7 @@
         ]
       },
       {
-        "reason": "Vượt định mức còn lại của đơn vị",
+        "reason": "Vượt phần ngân sách còn lại của đơn vị",
         "value": "ban-giam-doc",
         "when": [
           {
@@ -170,7 +170,7 @@
         ]
       },
       {
-        "reason": "Vượt ngưỡng Trưởng phòng được duyệt",
+        "reason": "Vượt mức Trưởng phòng được duyệt",
         "value": "ban-giam-doc",
         "when": [
           {
@@ -195,7 +195,7 @@
       ]
     },
     {
-      "reason": "Đơn vị chưa có định mức ngân sách năm nay",
+      "reason": "Đơn vị chưa có ngân sách năm nay",
       "when": [
         {
           "op": "==",

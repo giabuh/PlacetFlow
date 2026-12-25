@@ -39,8 +39,8 @@ test('pathSummary', () => {
   const s = pathSummary(p)
   assert.match(s, /5 hồ sơ: 2 đã xong, 1 đang xử lý, 1 đã rút lại, 1 đã hủy;/)
   assert.match(pathSummary({ ...p, soHoSo: 2, dangMo: 0, daRut: 0, daHuy: 0 }), /2 hồ sơ: 2 đã xong;/)
-  assert.match(s, /2 lối đi ngoài thiết kế/)
-  assert.match(s, /1 lối thiết kế chưa ai đi/)
+  assert.match(s, /2 đường đi khác với quy trình/)
+  assert.match(s, /1 đường của quy trình chưa ai đi/)
   assert.match(pathSummary({ ...p, soHoSo: 0, canh: [], chuaDi: [], lapLai: [] }), /Chưa có hồ sơ nào/)
 })
 

@@ -41,7 +41,7 @@ test('a good pack has no problems, gives everyone the base role, and warns about
   assert.equal(pack.people[0].firstName, 'Hải')
   assert.equal(pack.people[0].lastName, 'Đỗ Minh')
   assert.ok(pack.warnings.some((w) => w.includes('Ban Giám đốc: chưa có trưởng')))
-  assert.ok(pack.warnings.some((w) => w.includes('Ban Giám đốc: chưa có định mức')))
+  assert.ok(pack.warnings.some((w) => w.includes('Ban Giám đốc: chưa có ngân sách')))
 })
 
 test('each wrong reference is reported with its file and line', () => {
