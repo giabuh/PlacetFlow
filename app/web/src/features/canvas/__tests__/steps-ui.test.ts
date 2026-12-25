@@ -172,7 +172,8 @@ test('a step says its rules one per line, three of them at first, and not a seco
   assert.doesNotMatch(page.text, /Cấp 1;/)
   assert.match(page.text, /và 2 quy tắc khác/)
   await page.click('step-edit-rule1')
-  assert.doesNotMatch(page.text, /thì Cấp duyệt là|quy tắc khác/)
+  assert.doesNotMatch(page.text, /thì Cấp duyệt là/)
+  assert.match(page.text, /và 2 quy tắc khác, xem trong “Sửa quy tắc”/, 'the open step says that it does not list all of them')
 })
 
 test('a phone reads the steps and changes nothing', async () => {

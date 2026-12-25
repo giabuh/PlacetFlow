@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- A rule table as short sentence cards for the side panel: the first `limit` rules, "Còn lại" for the fallback. -->
+<!-- A rule table as short sentence cards for the side panel: the first `limit` rules and how many more there are, "Còn lại" for the fallback. -->
 <script setup lang="ts">
 import { computed, type PropType } from 'vue'
 import { rulesOf, sentenceOf } from '../model/sentences.ts'
@@ -39,5 +39,6 @@ const when = (rule: PlainRule) => rule.when.map((c) => ('raw' in c ? `${props.la
         <p v-for="(o, k) in outs" :key="k" class="mt-0.5 line-clamp-2 text-steel wrap-anywhere"><b class="font-semibold text-charcoal">{{ reasons ? 'Lý do' : outLabel(o) }}</b> = {{ result(rule, o) }}</p>
       </div>
     </div>
+    <p v-if="rules.length > limit" class="text-small text-slate">và {{ rules.length - limit }} quy tắc khác, xem trong “Sửa quy tắc”.</p>
   </section>
 </template>
