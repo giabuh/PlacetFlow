@@ -36,7 +36,7 @@ import type { ConfigResponse, RoleAdminResponse, RoleStep, Terms, UnitApprover, 
 import type { FlowGraph, FormProperty, PlannedStep, StepState } from '../../server/workflow/types.ts'
 import type { BanTinGiaoTamListResponse, BulletinData, HienThi, ImpactLevel, PhieuField, PhieuRow, UsuallySlow } from '../../server/ekg/types.ts'
 import { byWait } from '../../server/insights/operations.ts'
-import type { BoardColumnKind, OperationsBoardResponse, OverviewDays, OverviewTrend, ProgressResponse, ProgressRow } from '../../server/insights/types.ts'
+import type { BoardColumnKind, OperationsBoardResponse, OverviewDays, OverviewSpeed, OverviewTrend, ProgressResponse, ProgressRow } from '../../server/insights/types.ts'
 import type { PluginManifest } from '../../server/plugins/types.ts'
 import type { CanvasGraph } from '../../server/canvas/types.ts'
 
@@ -1094,7 +1094,7 @@ function overviewBody(who: string, days: OverviewDays, empty: boolean) {
   }
   const readable = ([['hcth', 18500000, 50000000], ['qtvt', 29200000, 30000000], ['khoa-cntt', 7000000, 40000000]] as const).filter(([unit]) => !empty && BUDGETS_OF[who]?.includes(unit))
     .map(([unit, used, limit]) => ({ code: unit, unit: codeLabel(unit, SOURCES.dinh_muc_con_lai.cot.don_vi.gia_tri), used, limit, left: limit - used }))
-  const base = { view, days, limited: false, cards: [] as MockStatCard[], chart: null as MockOverviewChart | null, progress: null as MockOverviewProgress[] | null, table: null as MockOverviewTableRow[] | null, quotas: (view === 'leader' || readable.length ? readable : null) as MockOverviewQuota[] | null, activity }
+  const base = { view, days, limited: false, cards: [] as MockStatCard[], chart: null as MockOverviewChart | null, progress: null as MockOverviewProgress[] | null, table: null as MockOverviewTableRow[] | null, speed: null as OverviewSpeed | null, passedOver: who === 'tp' ? now(1) : 0, quotas: (view === 'leader' || readable.length ? readable : null) as MockOverviewQuota[] | null, activity }
 
   if (view === 'requester') {
     const open = empty ? [] : requests().filter((r) => !r.done).sort((x, y) => Date.parse(y.created_at) - Date.parse(x.created_at))
@@ -1139,6 +1139,7 @@ function overviewBody(who: string, days: OverviewDays, empty: boolean) {
   const issued = table.reduce((n, r) => n + r.approved, 0)
   return {
     ...base,
+    speed: view === 'leader' ? { avgHours: finished ? 27.4 : null, before: period(62) ? 29.9 : null, count: finished, countBefore: period(62) } : null,
     cards: [
       statCard('running', 'Đang xử lý', table.reduce((n, r) => n + r.running, 0)),
       statCard('stale', 'Hồ sơ chờ quá 3 ngày', stale),

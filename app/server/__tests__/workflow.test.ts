@@ -1464,6 +1464,33 @@ test('a reviewer reached only through approvers sees the requests they approved 
   assert.equal(waiting.cards.find((c: { id: string }) => c.id === 'waiting').value, 1)
 })
 
+test('a head reads how many open requests of their unit went past them, never which; nobody else reads that', async (t) => {
+  const one = (id: string, more: Record<string, unknown> = {}) => ({ id, processDefinitionId: 'duyet-to-trinh:1:1', processDefinitionKey: 'duyet-to-trinh', startTime: daysAgo(2), endTime: null,
+    variables: vars({ title: 'Bí mật ' + id, initiator: 'nv1', ledgerUnit: 'cb_don_vi', cb_don_vi: 'hcth', capDuyet: 'ban-giam-doc', lyDoChuyenCap: 'Vượt ngưỡng', ...more }) })
+  const asked = async (roles: string[], units: unknown = [{ ma_dv: 'hcth', nhom_truong: 'tp-hcth' }, { ma_dv: 'qtvt', nhom_truong: 'tp-qtvt' }]) => {
+    const { state, call } = await fixture(t, { user: { username: 'tp.hcth', roles, token: 'user' } })
+    const seen = one('p1', { approvers: ',tp.hcth,', lyDoChuyenCap: '' })
+    // Away: two went past the head, one of them is with its sender again. Not: another unit's, one the head decided, one that asked them.
+    const back = JSON.stringify([{ step: 'Ban Giám đốc duyệt', by: 'bgd', at: daysAgo(1), decision: 'bo-sung' }])
+    const open = [one('p2'), one('p3', { approvalTrail: back }), one('p4', { cb_don_vi: 'qtvt' }), one('p5', { approvers: ',tp.hcth,' }), one('p6')]
+    const at: Record<string, string> = { p2: 'bgdReview', p3: 'supplement', p4: 'bgdReview', p5: 'bgdReview', p6: 'tpReview' }
+    state.route = definitions(['duyet-to-trinh'], (path, opts) => {
+      if (path === '/data/ns_don_vi?select=ma_dv,nhom_truong') { if (units instanceof Error) throw units; return units }
+      if (path.startsWith('/workflow/runtime/tasks?processInstanceId=')) return { data: [{ id: 't', taskDefinitionKey: at[path.split('=')[1]!] }] }
+      if (path !== '/workflow/query/historic-process-instances') return undefined
+      const name = (opts.body!.variables as { name: string }[] | undefined)?.[0]?.name
+      return { total: 1, data: name === 'approvers' ? [seen] : name === 'lyDoChuyenCap' ? open : [seen, ...open] }
+    })
+    const res = await call('/api/overview?days=30', undefined, 'GET')
+    assert.equal(res.statusCode, 200, res.body)
+    assert.doesNotMatch(res.body, /Bí mật p[2346]/)
+    return res.json().passedOver
+  }
+  assert.equal(await asked(['nhan-vien', 'tp-hcth']), 2)
+  assert.equal(await asked(['nhan-vien']), 0)
+  assert.equal(await asked(['nhan-vien', 'tp-hcth'], new Error('down')), 0, 'an outage costs only the sentence')
+})
+
 test('the requester sees their own requests with progress and all their valid documents', async (t) => {
   const { state, call } = await fixture(t, {
     currentTasks: [{ id: 't1', taskDefinitionKey: 'ctsvReview', name: 'Phòng CTSV duyệt', assignee: null }],

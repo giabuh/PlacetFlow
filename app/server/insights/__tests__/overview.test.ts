@@ -258,6 +258,9 @@ test('the average of the period before stands beside this one; not all of it rea
   const inp = input({ instances: [ended('a', 2, 18), ended('b', 40, 20), ended('c', 41, 24), ended('d', 70, 900)] })
   assert.deepEqual([summarize(inp).table![0]!.avgHours, summarize(inp).table![0]!.avgHoursBefore], [18, 22])
   assert.equal(summarize({ ...inp, limited: true }).table![0]!.avgHoursBefore, null)
+  assert.deepEqual(summarize(inp).speed, { avgHours: 18, before: 22, count: 1, countBefore: 2 })
+  assert.deepEqual(summarize({ ...inp, limited: true }).speed, { avgHours: 18, before: null, count: 1, countBefore: null })
+  assert.equal(summarize({ ...inp, view: 'admin' }).speed, null, 'one sentence for the whole organization, for who leads it')
 })
 
 test('summarize: average hours keeps one decimal', () => {

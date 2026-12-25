@@ -105,6 +105,8 @@ type Figure = {
   period: boolean
   trend: OverviewTrend | null
 }
+const mean = (hours: number[]): number | null => (hours.length ? Math.round((hours.reduce((a, h) => a + h, 0) / hours.length) * 10) / 10 : null)
+
 type ProcessFigureData = {
   key: string
   name: string
@@ -112,6 +114,7 @@ type ProcessFigureData = {
   lists: { running: OverviewInstance[]; completed: OverviewInstance[]; approved: OverviewInstance[]; rejected: OverviewInstance[] }
   timed: OverviewInstance[]
   hoursOf: Map<OverviewInstance, number>
+  hoursBefore: Map<OverviewInstance, number> // of the period before
   warned: OverviewInstance[]
   started: OverviewInstance[]
   values: { running: number; overdue: number; completed: number; approved: number; rejected: number; approvalRate: number | null; avgHours: number | null; avgHoursBefore: number | null; aiWarnRate: number | null }
@@ -205,8 +208,8 @@ function figures(input: OverviewInput) {
     // A negative duration (an end before its start: clock skew, an imported row) is no duration at all.
     // One its sender took back was never handled, so it says nothing about how long handling takes.
     const hoursIn = (list: OverviewInstance[]) => new Map<OverviewInstance, number>(list.filter((i) => !withdrawn(i)).map((i): [OverviewInstance, number] => [i, (msOf(i.endTime) - msOf(i.startTime)) / HOUR]).filter(([, h]) => Number.isFinite(h) && h >= 0))
-    const average = (hours: Map<OverviewInstance, number>) => (hours.size ? Math.round(([...hours.values()].reduce((a, h) => a + h, 0) / hours.size) * 10) / 10 : null)
-    const hoursOf = hoursIn(ended), timed = [...hoursOf.keys()]
+    const average = (hours: Map<OverviewInstance, number>) => mean([...hours.values()])
+    const hoursOf = hoursIn(ended), hoursBefore = hoursIn(own.filter((i) => inPrevious(i.endTime))), timed = [...hoursOf.keys()]
     const warned = started.filter((i) => AI_WARNING.has(i.aiVerdict))
     const completed = ended.filter((i) => outcomeOf(i.endActivityId) === 'approved')
     const lists = {
@@ -218,11 +221,11 @@ function figures(input: OverviewInput) {
     const late = staleReviews.filter((t) => t.processKey === p.key)
     const decided = lists.approved.length + count(lists.rejected, (i) => Boolean(i.reviewed))
     return {
-      key: p.key, name: p.name, late, lists, timed, hoursOf, warned, started,
+      key: p.key, name: p.name, late, lists, timed, hoursOf, hoursBefore, warned, started,
       values: {
         running: lists.running.length, overdue: late.length, completed: completed.length, approved: lists.approved.length, rejected: lists.rejected.length,
         approvalRate: decided ? Math.round((100 * lists.approved.length) / decided) : null,
-        avgHours: average(hoursOf), avgHoursBefore: limited ? null : average(hoursIn(own.filter((i) => inPrevious(i.endTime)))),
+        avgHours: average(hoursOf), avgHoursBefore: limited ? null : average(hoursBefore),
         aiWarnRate: started.length ? Math.round((100 * warned.length) / started.length) : null,
       },
     }
@@ -271,11 +274,15 @@ export function summarize(input: OverviewInput): OverviewResponse {
     }
   }
 
+  const all = (of: 'hoursOf' | 'hoursBefore') => f.perProcess.flatMap((p) => [...p[of].values()])
+
   // unitLabels: the registry's labels of the quota view's don_vi codes; a unit without one shows its code.
   return {
     view, days, limited: f.limited, cards, explain, chart,
     progress: view === 'requester' ? input.progress ?? null : null,
     table: view === 'requester' ? null : table,
+    speed: view === 'leader' ? { avgHours: mean(all('hoursOf')), before: f.limited ? null : mean(all('hoursBefore')), count: all('hoursOf').length, countBefore: f.limited ? null : all('hoursBefore').length } : null,
+    passedOver: input.passedOver ?? 0,
     quotas: Array.isArray(input.quotas)
       ? input.quotas.map((q) => ({ code: q.don_vi, unit: unitName(q.don_vi, input.unitLabels, terms), used: q.da_duyet, limit: q.han_muc, left: q.con_lai, ...(noUnit(q.don_vi, input.unitLabels) && { noUnit: true as const }) }))
       : null,

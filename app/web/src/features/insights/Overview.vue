@@ -22,7 +22,7 @@ import { RUN, RELOAD, NAVIGATE, ROUTE } from '../../core/run.ts'
 import { ago, dateTime, hours, number, personName, type PersonClaims } from '../../core/format.ts'
 import { itemTime, sourceQuery, sourceText, type SourceParams, type SourceText } from './source.ts'
 import { routeOf } from '../../core/router.ts'
-import { speed } from './compare.ts'
+import { overallSpeed, speed } from './compare.ts'
 import { WHO_OPENS } from './operations-view.ts'
 import { standsAt } from '../../ui/status.ts'
 import { appOf, listBehind, nounOf, OPEN, type AppRef } from './app-lists.ts'
@@ -48,7 +48,7 @@ import UiSegment from '../../ui/UiSegment.vue'
 type ApiCall = <T = unknown>(path: string) => Promise<T>
 type StripCard = Omit<OverviewCard, 'note'> & { note?: string; shortLabel?: string; mobileLabel?: string }
 type QuotaRow = { code?: string; noUnit?: true; unit: string; used: number; limit: number; left: number }
-type ActivityIcon = { icon: string; cls: string }
+type ActivityIcon = { icon: string; cls: string; does?: string }
 type ActivityRow = OverviewActivityItem & { index: number; item: { icon: ActivityIcon | null; line: string } }
 type SourceLoaded = { label: string; loading: false; error: null; answer: LineageResponse; text: SourceText }
 type SourceState = { params: SourceParams } & (
@@ -218,9 +218,10 @@ const stripItems = computed(() => (data.value?.cards ?? []).map((c) => ({ ...c, 
 const before = computed(() => `${data.value?.days} ngày trước`)
 const during = computed(() => `${data.value?.days} ngày`)
 // A period without one before it: said once, instead of a growth from zero.
+const allSpeed = computed(() => (data.value?.speed ? overallSpeed(data.value.speed, data.value.days) : ''))
 const nothingBefore = computed(() => { const c = (data.value?.cards ?? []).filter((x) => x.trend && x.value); return c.length > 0 && c.every((x) => !x.trend!.prev) })
 const noSpeedBefore = computed(() => !data.value?.limited && active.value.some((r) => r.avgHours !== null) && active.value.every((r) => r.avgHoursBefore === null))
-const perApp = computed(() => `Hoàn thành, từ chối và thời gian xử lý tính trong ${during.value}.${noSpeedBefore.value ? ` ${before.value} chưa có ${t('hoSo')} nào xong, nên chưa so được nhanh hay chậm.` : ''}`)
+const perApp = computed(() => `Hoàn thành, từ chối và thời gian xử lý tính trong ${during.value}.${noSpeedBefore.value && !allSpeed.value ? ` ${before.value} chưa có ${t('hoSo')} nào xong, nên chưa so được nhanh hay chậm.` : ''}`)
 
 const chart = computed(() => data.value?.chart ?? null)
 
@@ -230,15 +231,15 @@ const quotas = computed(() => (data.value?.quotas ? [...data.value.quotas].sort(
 // Recent activity: max 5 rows initially, consecutive rows with the same ago() string grouped under one micro heading.
 const ACTIVITY_PAGE = 5
 const DECISION_ICON: Record<string, ActivityIcon> = {
-  duyet: { icon: 'check', cls: 'bg-green-tint text-green' },
-  'dong-y': { icon: 'check', cls: 'bg-green-tint text-green' },
-  'chap-nhan': { icon: 'check', cls: 'bg-green-tint text-green' },
-  'ap-dung': { icon: 'check', cls: 'bg-green-tint text-green' },
-  'tu-choi': { icon: 'x', cls: 'bg-red-tint text-red-deep' },
-  'khong-phai': { icon: 'x', cls: 'bg-red-tint text-red-deep' },
-  'bo-sung': { icon: 'undo-2', cls: 'bg-amber-tint text-amber' },
-  'tra-lai': { icon: 'undo-2', cls: 'bg-amber-tint text-amber' },
-  'da-sua': { icon: 'pencil', cls: 'bg-paper text-steel' },
+  duyet: { icon: 'check', cls: 'bg-green-tint text-green', does: 'duyệt' },
+  'dong-y': { icon: 'check', cls: 'bg-green-tint text-green', does: 'xác nhận' },
+  'chap-nhan': { icon: 'check', cls: 'bg-green-tint text-green', does: 'giữ nguyên' },
+  'ap-dung': { icon: 'check', cls: 'bg-green-tint text-green', does: 'đồng ý' },
+  'tu-choi': { icon: 'x', cls: 'bg-red-tint text-red-deep', does: 'từ chối' },
+  'khong-phai': { icon: 'x', cls: 'bg-red-tint text-red-deep', does: 'bác' },
+  'bo-sung': { icon: 'undo-2', cls: 'bg-amber-tint text-amber', does: 'yêu cầu bổ sung' },
+  'tra-lai': { icon: 'undo-2', cls: 'bg-amber-tint text-amber', does: 'trả lại' },
+  'da-sua': { icon: 'pencil', cls: 'bg-paper text-steel', does: 'sửa theo giá trị đúng' },
 }
 const KIND_ICON: Record<string, ActivityIcon> = {
   cap: { icon: 'file-text', cls: 'bg-blue-tint text-blue' },
@@ -257,8 +258,8 @@ function whoShort(who: string | null | undefined) {
 function activityView(a: OverviewActivityItem): { icon: ActivityIcon | null; line: string } {
   if (a.kind === 'quyet-dinh') {
     const icon = DECISION_ICON[a.decision!]
-    if (!icon || (!a.who && !a.title)) return { icon: null, line: a.text }
-    return { icon, line: [whoShort(a.who), a.title].filter(Boolean).join(' · ') }
+    if (!icon || !a.who) return { icon: null, line: a.text }
+    return { icon, line: [`${whoShort(a.who)} ${icon.does}`, a.title].filter(Boolean).join(' · ') }
   }
   if (a.kind === 'cap' || a.kind === 'thu-hoi') {
     const verb = a.kind === 'cap' ? 'Cấp' : 'Thu hồi'
@@ -361,6 +362,8 @@ function onBulletinOpen(l: BulletinLink) {
       <div v-else-if="!data" role="status" aria-label="Đang tải số liệu" class="h-24 rounded-card border border-ash bg-canvas"></div>
       <template v-else>
         <UiStatStrip :items="stripItems" :on-source="(c) => openSource({ so: c.id }, c.label)" />
+        <p v-if="allSpeed" id="nhanh-hay-cham" class="text-body text-charcoal">{{ allSpeed }}</p>
+        <p v-if="data.passedOver" id="chua-gom" class="text-body text-charcoal">Chưa gồm {{ number(data.passedOver) }} {{ t('hoSo') }} đang xử lý của {{ t('donVi') }} bạn đã chuyển thẳng lên cấp trên duyệt, không qua bạn.</p>
         <p v-if="nothingBefore" id="chua-co-ky-truoc" class="text-small text-fog">Chưa có số liệu của {{ before }} để so.</p>
         <p v-if="data.limited" id="tong-quan-gioi-han" class="text-small text-fog">Số liệu tính trên 1000 {{ t('hoSo') }} gần nhất.</p>
       </template>
@@ -420,10 +423,10 @@ function onBulletinOpen(l: BulletinLink) {
                 <ul class="flex flex-col gap-1.5">
                   <li v-for="row in g.rows" :key="row.index" :title="dateTime(row.at)" class="flex items-start gap-2 text-small">
                     <template v-if="row.item.icon">
-                      <span role="img" :aria-label="row.text"
+                      <span aria-hidden="true"
                         class="mt-0.5 inline-flex size-4.5 shrink-0 items-center justify-center rounded-pill text-micro font-bold"
                         :class="row.item.icon.cls"><UiIcon :name="row.item.icon.icon" class="size-3" /></span>
-                      <span class="min-w-0 flex-1 text-charcoal wrap-anywhere" aria-hidden="true">{{ row.item.line }}</span>
+                      <span class="min-w-0 flex-1 text-charcoal wrap-anywhere">{{ row.item.line }}</span>
                     </template>
                     <span v-else class="min-w-0 flex-1 text-charcoal wrap-anywhere">{{ row.item.line }}</span>
                     <time :datetime="row.at" :title="dateTime(row.at)" class="sr-only">{{ dateTime(row.at) }}</time>

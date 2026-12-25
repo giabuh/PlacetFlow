@@ -6,12 +6,13 @@ import type { AuthUser, bffToken as platformBffToken, gw as platformGw } from '.
 import type { TermKey } from '../org/types.ts'
 import type { DocLabelsMap } from '../documents/types.ts'
 import { processName } from '../workflow/forms.ts'
-import { flowGraph, planSteps, progressOf, reviewed } from '../workflow/progress.ts'
+import { flowGraph, passedOver, planSteps, progressOf, reviewed } from '../workflow/progress.ts'
 import { manages } from '../workflow/ownership.ts'
 import { loadConfig } from '../org/config.ts'
 import { T } from '../org/terms.ts'
 import { parseRevisions } from '../requests/assistance.ts'
 import { UNDONE } from '../requests/access.ts'
+import { levelUps } from '../requests/level-up.ts'
 import { varsOf, keyOf, hasApprover, parseTrail } from '../requests/instances.ts'
 import { UUID, labelOf } from '../documents/labels.ts'
 import { managersOf } from '../workflow/definitions.ts'
@@ -277,7 +278,25 @@ async function loadOverview(req: FastifyRequest, { progress: withProgress = true
   const perProcess = async <T>(scope: AnalyzableProcess[], read: (filter: { processDefinitionKey: string }) => Promise<T[]>): Promise<T[]> => (await Promise.all(scope.map((p) => read({ processDefinitionKey: p.key })))).flat()
 
   let view = chooseView(roles, 0)
-  let scope: AnalyzableProcess[] = [], instances: OverviewInstance[], tasks: OverviewTask[], dues: Notice[] = []
+  // Open requests on a budget of a unit this person heads that went to the next level without asking them. They may not read those (D69), so
+  // the page tells only how many are missing from its figures. An outage costs only that sentence.
+  const pastHead = async (seen: OverviewInstance[]): Promise<number> => {
+    const headed = new Set((await gw<{ ma_dv: string; nhom_truong: string | null }[]>(svc, '/data/ns_don_vi?select=ma_dv,nhom_truong')).filter((u) => u.nhom_truong && roles.includes(u.nhom_truong)).map((u) => u.ma_dv))
+    if (!headed.size) return 0
+    const known = new Set(seen.map((i) => i.id))
+    const { data } = await historicPage({ finished: false, variables: [{ name: 'lyDoChuyenCap', value: '_%', operation: 'like', type: 'string' }] })
+    const past = await Promise.all(data.map(async (h) => {
+      const v = varsOf(h.variables)
+      if (known.has(h.id!) || !v.lyDoChuyenCap || v.initiator === username || levelUps(v).length || !headed.has(String(v[String(v.ledgerUnit ?? 'cb_don_vi')]))) return false
+      const [doc, open] = await Promise.all([xmlOf(h.processDefinitionId!), gw<FlowablePage<FlowableTask>>(svc, `/workflow/runtime/tasks?processInstanceId=${enc(h.id!)}`)])
+      const graph = flowGraph(doc), at = open.data[0]?.taskDefinitionKey
+      // With its sender again it stands where it was sent back from.
+      return passedOver(graph, planSteps(graph, { trail: parseTrail(v.approvalTrail), current: at && graph.nodes.get(at)?.review ? at : null })).length > 0
+    }))
+    return past.filter(Boolean).length
+  }
+
+  let scope: AnalyzableProcess[] = [], instances: OverviewInstance[], tasks: OverviewTask[], dues: Notice[] = [], missing = 0
   if (view === 'admin' || view === 'leader') {
     scope = view === 'admin' ? catalog.filter((p) => manages(roles, p.managers)) : catalog
     ;[instances, tasks] = await Promise.all([perProcess(scope, instancesWhere), perProcess(scope, taskQuery).then((list) => Promise.all(list.map(taskOf)))])
@@ -308,6 +327,7 @@ async function loadOverview(req: FastifyRequest, { progress: withProgress = true
       scope = [...keys].filter((key) => !isSystemProcess(key)).map((key) => ({ key, name: nameOf.get(key) ?? found.find((i) => i.processKey === key)?.process ?? `${T(terms, 'quyTrinh')} không còn dùng` }))
       // Their own requests too, as the application lists them.
       instances = found.filter((i) => whole.has(i.processKey) || hasApprover(i.approvers, username) || waitingOn.has(i.id) || i.initiator === username)
+      missing = await pastHead(instances).catch((err: unknown) => { req.log.warn({ err }, 'requests that went past this head are unavailable'); return 0 })
     } else {
       // The requester's own requests: initiator is set by the BFF at start, as /api/requests and the timeline rely on.
       // Re-checked here as well: another person's request must never reach a requester's overview.
@@ -386,7 +406,7 @@ async function loadOverview(req: FastifyRequest, { progress: withProgress = true
 
   return { terms, view, username, roles, days, now, limited, processes: scope.map(({ key, name }) => ({ key, name })),
     instances, tasks, dues, documents, docEvents: events.filter((e) => ids.has(e.document_id)), quotas,
-    unitLabels: sources?.dinh_muc_con_lai?.cot?.don_vi?.gia_tri as Record<string, string> | undefined, progress }
+    unitLabels: sources?.dinh_muc_con_lai?.cot?.don_vi?.gia_tri as Record<string, string> | undefined, progress, passedOver: missing }
 }
 
 // Behind a figure of open cases: who has each now, and since when. An outage costs only that.

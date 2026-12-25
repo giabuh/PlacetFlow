@@ -227,6 +227,7 @@ export type OverviewInput = {
   quotas?: OverviewQuotaRow[] | null
   unitLabels?: Record<string, string>
   progress?: OverviewProgressItem[] | null
+  passedOver?: number // open requests on a budget of a unit the viewer heads that went past them, and are in no figure here
 }
 
 export type OverviewTrend = {
@@ -255,6 +256,10 @@ export type OverviewTableRow = {
   avgHoursBefore: number | null // the same for the period before; null when nothing ended then, or not all of it was read
   aiWarnRate: number | null
 }
+
+// How long a finished case took, over every application together, against the period before. count: how many each average is of; those of
+// the period before are null when not all of it was read.
+export type OverviewSpeed = { avgHours: number | null; before: number | null; count: number; countBefore: number | null }
 
 export type OverviewChart = {
   kind: 'lines'
@@ -290,6 +295,8 @@ export type OverviewResponse = {
   chart: OverviewChart | null
   progress: OverviewProgressItem[] | null
   table: OverviewTableRow[] | null
+  speed: OverviewSpeed | null // of the whole organization, for the leadership
+  passedOver: number
   quotas: OverviewQuota[] | null
   activity: OverviewActivityItem[]
 }
