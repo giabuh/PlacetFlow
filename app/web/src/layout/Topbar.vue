@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Sticky top bar, the same on every page: the menu, the way into the quick search, what is loading, refresh, the assistant. The page
-     says its own name and has its own way back (UiPageHeader). Good news (ui/toast.ts) takes the place of the search field for a moment,
-     on a phone of the buttons beside it too: nothing moves, and it lies over no control. -->
+     says its own name and has its own way back (UiPageHeader). Good news (ui/toast.ts) takes the place of the search field for a moment: nothing moves, and it
+     lies over no control. On a phone there is no room for it here: it stands above the daily places (AppShell.vue). -->
 <script setup lang="ts">
 import { computed } from 'vue'
 import UiButton from '../ui/UiButton.vue'
@@ -27,14 +27,14 @@ const told = computed(() => news().length > 0)
       aria-controls="sidebar" :aria-expanded="!sidebarCollapsed" aria-keyshortcuts="Control+B Meta+B" @click="emit('toggle-sidebar')" />
     <div class="relative flex min-w-0 flex-1 items-center self-stretch">
       <button id="open-search" type="button" aria-label="Tìm nhanh" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K"
-        class="flex h-10 w-full max-w-verify cursor-text items-center gap-2.5 rounded-input border border-field bg-canvas px-3 text-left text-body text-fog hover:border-steel" :class="{ invisible: told }" @click="emit('search')">
+        class="flex h-10 w-full max-w-verify cursor-text items-center gap-2.5 rounded-input border border-field bg-canvas px-3 text-left text-body text-fog hover:border-steel" :class="{ 'sm:invisible': told }" @click="emit('search')">
         <UiIcon name="search" />
         <span class="min-w-0 flex-1 truncate">Tìm<span class="max-sm:hidden"> việc, {{ t('deNghi') }}, trang…</span></span>
         <kbd class="rounded-input border border-ash px-1.5 font-mono text-label font-semibold text-slate max-lg:hidden" aria-hidden="true">Ctrl K</kbd>
       </button>
-      <UiNotice class="absolute inset-0" :class="{ 'pointer-events-none': !told }" />
+      <UiNotice class="absolute inset-0 max-sm:hidden" :class="{ 'pointer-events-none': !told }" />
     </div>
-    <div class="flex shrink-0 items-center gap-2" :class="{ 'max-sm:hidden': told }">
+    <div class="flex shrink-0 items-center gap-2">
       <span role="status" class="text-small text-fog max-lg:sr-only">{{ busy }}</span>
       <UiIconButton icon="refresh-cw" label="Làm mới" :disabled="!!busy" @click="emit('refresh')" />
       <span v-if="assistant !== undefined" class="relative">

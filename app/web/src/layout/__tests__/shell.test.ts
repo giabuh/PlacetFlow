@@ -24,17 +24,19 @@ test('a normal page keeps its heading, description and padding', async () => {
   assert.match(html, /max-w-wide/)
 })
 
-test('good news takes the place of the search field in the top bar; only failures stay in the corner', async (t) => {
+test('good news takes the place of the search field in the top bar, on a phone a row above the daily places; only failures stay in the corner', async (t) => {
   t.after(() => { toasts.length = 0 })
   toasts.push({ id: 1, tone: 'good', title: 'Đã lưu', message: '' }, { id: 2, tone: 'bad', title: 'Chưa gửi được', message: '' })
   const html = await renderSfc('layout/AppShell.vue', props)
   const bar = html.slice(html.indexOf('<header'), html.indexOf('</header>'))
   assert.match(bar, /Đã lưu/)
   assert.doesNotMatch(bar, /Chưa gửi được/)
-  assert.match(bar, /id="open-search"[^>]*\binvisible\b/, 'nothing lies over a control')
+  assert.match(bar, /id="open-search"[^>]*\bsm:invisible\b/, 'nothing lies over a control')
+  assert.match(bar, /aria-live="polite" class="[^"]*max-sm:hidden/, 'on a phone the search and the assistant stay')
   const rest = html.slice(html.indexOf('</header>'))
   assert.match(rest, /Chưa gửi được/)
-  assert.doesNotMatch(rest, /Đã lưu/)
+  assert.match(rest, /class="action-bar"><div class="relative"><div aria-live="polite" class="[^"]*pointer-events-none absolute[^"]*sm:hidden[^"]*">[\s\S]*Đã lưu/)
+  assert.doesNotMatch(rest.slice(rest.lastIndexOf('aria-live')), /Đã lưu/)
 })
 
 test('Topbar exposes the desktop sidebar toggle with matching aria-label, expanded state, and shortcut', async () => {

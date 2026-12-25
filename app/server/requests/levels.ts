@@ -10,22 +10,28 @@ const specOf = (doc: Document): Partial<ProcessSpec> => { try { return JSON.pars
 // Up to which amount the head of a unit decides: the column every budget list has. What is left of a budget is compared the same way, and its
 // figure is not told to the sender.
 const HEAD_LIMIT = /_nguong_truong_phong$/
-const withLimit = (c: SpecRoutingCase, vars: Record<string, unknown>): string => {
+type Spec = Partial<ProcessSpec>
+// Nobody outside the office of accounts calls it by the word of the rule.
+const BUDGET = 'Vượt phần ngân sách còn lại của đơn vị'
+const isBudget = ({ lookups = [] }: Spec, c: SpecRoutingCase): boolean =>
+  c.when.some((w) => w.ref && !HEAD_LIMIT.test(w.var) && lookups.some((l) => l.view === 'dinh_muc_con_lai' && w.var.startsWith(`${l.name}_`)))
+const withLimit = (spec: Spec, c: SpecRoutingCase, vars: Record<string, unknown>): string => {
+  if (isBudget(spec, c)) return BUDGET
   const limit = Number(vars[c.when.find((w) => w.ref && HEAD_LIMIT.test(w.var))?.var ?? ''])
   return limit > 0 ? `${c.reason} (${vnd(limit)})` : c.reason
 }
 
 // The reason a case went past a level, with the limit it is about.
 export function reasonWithLimit(doc: Document, reason: string, vars: Record<string, unknown>): string {
-  const found = specOf(doc).routing?.cases?.find((c) => c.reason === reason)
-  return found ? withLimit(found, vars) : reason
+  const spec = specOf(doc), found = spec.routing?.cases?.find((c) => c.reason === reason)
+  return found ? withLimit(spec, found, vars) : reason
 }
 
 // When a review that only some requests reach is asked: "khi vượt ngưỡng … hoặc vượt định mức …". Only what depends on the request; a row about
 // missing data is no news for its sender.
 export function whenAsked(doc: Document, step: string, vars: Record<string, unknown>): string | undefined {
-  const { approvals = [], routing } = specOf(doc), at = approvals.findIndex((a) => a.id === step)
+  const spec = specOf(doc), { approvals = [], routing } = spec, at = approvals.findIndex((a) => a.id === step)
   const level = approvals[at]?.onlyIf ?? approvals[at - 1]?.escalateIf
-  const reasons = (routing?.cases ?? []).filter((c) => c.value === level?.value && c.when.some((w) => w.ref)).map((c) => withLimit(c, vars))
+  const reasons = (routing?.cases ?? []).filter((c) => c.value === level?.value && c.when.some((w) => w.ref)).map((c) => withLimit(spec, c, vars))
   return reasons.length ? `khi ${reasons.map((r) => r.charAt(0).toLowerCase() + r.slice(1)).join(' hoặc ')}` : undefined
 }

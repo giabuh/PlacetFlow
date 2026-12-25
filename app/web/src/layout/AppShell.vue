@@ -7,6 +7,7 @@ import BottomNav from './BottomNav.vue'
 import Sidebar from './Sidebar.vue'
 import Topbar from './Topbar.vue'
 import UiAlert from '../ui/UiAlert.vue'
+import UiNotice from '../ui/UiNotice.vue'
 import UiToastStack from '../ui/UiToastStack.vue'
 import UiPageHeader from '../ui/UiPageHeader.vue'
 
@@ -119,7 +120,7 @@ onBeforeUnmount(() => {
       <Topbar :busy="busy" :assistant="assistant" :unread="unread" :menu-open="drawer" :sidebar-collapsed="rail"
         @menu="openDrawer" @toggle-sidebar="toggleSidebar" @search="emit('search')" @refresh="emit('refresh')" @assistant="emit('assistant')" />
       <!-- The page name is the one h1, here, with the way back above it. -->
-      <main ref="main" tabindex="-1" class="scroll-mt-16 flex-1 focus:outline-none" :class="bleed ? 'flex min-h-0 flex-col' : 'mx-auto w-full max-w-wide px-4 py-5 sm:px-6 lg:px-8 lg:py-6'">
+      <main ref="main" tabindex="-1" class="scroll-mt-16 flex-1 focus:outline-none" :class="bleed ? 'flex min-h-0 flex-col' : 'mx-auto w-full max-w-wide px-4 py-5 max-sm:pb-24 sm:px-6 lg:px-8 lg:py-6'">
         <h1 v-if="bleed" ref="plain" tabindex="-1" class="sr-only">{{ heading || title }}</h1>
         <UiPageHeader v-else-if="!ownHeader" ref="header" :title="heading || title || ''" :description="desc" :back="back" class="mb-5">
           <template v-if="$slots['page-actions']" #actions><slot name="page-actions" /></template>
@@ -127,9 +128,14 @@ onBeforeUnmount(() => {
         <UiAlert v-if="error" tone="error" :class="bleed ? 'm-4' : 'mb-5'">{{ error }}</UiAlert>
         <slot />
       </main>
-      <!-- Where UiActionBar puts the bar of a page: the last row of the column, so it follows the sidebar and covers nothing. -->
-      <div id="action-bar" class="action-bar"></div>
-      <BottomNav v-if="!bleed && daily.length" :items="daily" :current="current" @navigate="navigate" />
+      <!-- The last rows of the column, so they follow the sidebar and cover nothing: the bar of a page (UiActionBar puts it there), or the
+           daily places. On a phone what was just done stands above them, outside the height of the page: nothing moves when it goes, and the
+           page ends with room for it (max-sm:pb-24). -->
+      <div class="action-bar">
+        <div class="relative"><UiNotice class="pointer-events-none absolute inset-x-0 bottom-0 px-3 pb-2 sm:hidden" /></div>
+        <div id="action-bar"></div>
+        <BottomNav v-if="!bleed && daily.length" :items="daily" :current="current" @navigate="navigate" />
+      </div>
     </div>
     <UiToastStack top-bar :class="assistant && 'dock:right-beside-assistant'" />
   </div>

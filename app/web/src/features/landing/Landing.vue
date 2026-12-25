@@ -48,7 +48,7 @@ const WRAP = 'mx-auto w-full max-w-portal px-4'
           </div>
           <div class="flex min-w-0 flex-col gap-3 max-lg:border-t max-lg:border-ash max-lg:pt-8">
             <h2 class="text-title font-bold">{{ TEXT.example }}</h2>
-            <UiFilterTabs v-model="example" wrap :items="sample.examples" :label="TEXT.examples" />
+            <UiFilterTabs v-model="example" :items="sample.examples" :label="TEXT.examples" />
             <article class="rounded-card border border-ash bg-canvas p-5.5" aria-live="polite">
               <header class="flex items-start justify-between gap-3 border-b border-ash pb-4">
                 <div class="min-w-0">

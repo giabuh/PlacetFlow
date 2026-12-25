@@ -72,8 +72,8 @@ test('a lost answer stays in the dialog, and pressing again finishes it', async 
 
 test('beside taking back, one sentence says that this is how a sent request is corrected', async () => {
   const t = await track(() => ({}), () => ({ ...timeline(open)!, processKey: 'xac-nhan-sinh-vien' }))
-  assert.match(t.page.text, /Rút lại đề nghị[\s\S]*Muốn sửa\? Rút lại rồi gửi lại, nội dung được điền sẵn\./)
+  assert.match(t.page.text, /Rút lại đề nghị[\s\S]*Muốn sửa hoặc thêm gì\? Rút lại rồi gửi lại, nội dung được điền sẵn\./)
   const stopped = await track(() => ({}), () => ({ ...timeline(open)!, processKey: 'da-ngung' }))
   assert.ok(stopped.page.el('withdraw'))
-  assert.equal(stopped.page.el('correct-hint'), null, 'it cannot be sent again')
+  assert.match(stopped.page.text, /Muốn sửa hoặc thêm gì, hãy nhờ .* yêu cầu bổ sung\./, 'it cannot be sent again')
 })
