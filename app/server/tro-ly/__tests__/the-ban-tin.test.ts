@@ -28,7 +28,7 @@ test('late reviews that wait for the reader say so and lead to them; some of man
   const some = theOf(i, LEADER, { ...ALL, cuaToi: 1 })
   assert.match(some.ketLuan, /chờ ở bước/)
   assert.deepEqual(some.nut.map((n) => n.ma), ['xu-ly', 'nhac', 'giao-tam', 'xem'])
-  const keyless = theOf({ ...i, facts: { ...i.facts, processKey: '90981fba-e6df-11f1-8d32-46f659fe38c2' } }, HEAD, { ...ALL, cuaToi: 3 })
+  const keyless = theOf({ ...i, facts: { ...i.facts, processKey: '00000000-0000-1000-8000-000000000001' } }, HEAD, { ...ALL, cuaToi: 3 })
   assert.deepEqual(keyless.nut[0].link, { route: 'tasks', query: {} })
 })
 
