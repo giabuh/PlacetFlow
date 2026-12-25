@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // ?mua=1: a purchase, a payment and an advance of the sample enterprise, for whoever is signed in. Their suppliers are found by name as the server
 // finds them (server/sources/suppliers.ts). ?mua=hong: the list of suppliers does not load. An amount above 50 million goes past the head
-// of the unit; "ngân sách" in the title fails a rule about data the sender does not enter.
+// of the unit, above 90 million it is more than is left of the budget; "ngân sách" in the title fails a rule about data the sender does not enter.
 import { requestGuidance, validateDraft } from '../../server/requests/assistance.ts'
 import type { PreflightResponse, ProcessCatalogField, ProcessCatalogItem, RequestListItem, RequestTimelineResponse, SuppliersResponse } from '../../server/requests/types.ts'
 import { findSuppliers } from '../../server/sources/suppliers.ts'
@@ -14,7 +14,7 @@ const field = (id: string, name: string, over: Partial<ProcessCatalogField> = {}
 const KINDS = [['phan-mem', 'Phần mềm, bản quyền'], ['thiet-bi', 'Thiết bị'], ['van-phong-pham', 'Văn phòng phẩm'], ['quang-cao', 'Quảng cáo']].map(([id, name]) => ({ id: id!, name: name! }))
 const common = [field('loaiChi', 'Loại chi', { type: 'enum', required: true, enumValues: KINDS }), field('soTien', 'Số tiền (đồng)', { type: 'long', required: true })]
 const process = (key: string, name: string, description: string, fields: ProcessCatalogField[]): ProcessCatalogItem => ({ id: key + ':1:1', key, name, description, fields, department: 'Phòng Kế toán', starters: [], document: 'Phiếu phê duyệt', congKhai: null,
-  steps: [{ id: 'tpReview', name: 'Trưởng phòng duyệt', state: 'maybe', who: 'Trưởng đơn vị của bạn', review: true }, { id: 'bgdReview', name: 'Ban Giám đốc duyệt', state: 'maybe', who: 'Ban Giám đốc', review: true }, { id: 'issue', name: 'Cấp phiếu phê duyệt', state: 'next' }] })
+  steps: [{ id: 'tpReview', name: 'Trưởng phòng duyệt', state: 'maybe', who: 'Trưởng đơn vị của bạn', review: true }, { id: 'bgdReview', name: 'Ban Giám đốc duyệt', state: 'maybe', who: 'Ban Giám đốc', review: true, when: 'khi vượt phần ngân sách còn lại của đơn vị hoặc vượt ngưỡng Trưởng phòng được duyệt' }, { id: 'issue', name: 'Cấp phiếu phê duyệt', state: 'next' }] })
 const PROCESSES = [
   process('mua-sam', 'Đề nghị mua sắm', 'Nhân viên đề nghị mua hàng hóa, dịch vụ. Cấp duyệt theo ngưỡng và ngân sách còn lại của đơn vị; phiếu phê duyệt có mã QR.', [
     field('title', 'Nội dung đề nghị', { required: true }), ...common, field('mstNcc', 'Nhà cung cấp (mã số thuế)', { supplier: { department: 'Phòng Mua hàng', nameField: 'tenNcc' } }),
@@ -79,12 +79,12 @@ export function purchaseMock(params: URLSearchParams, user: { preferred_username
   function timeline(s: { row: RequestListItem; p: ProcessCatalogItem; values: Record<string, unknown>; looks: number }): RequestTimelineResponse {
     const { row, p, values } = s, [first, board, issue] = p.steps, open = high(values) ? board! : first!
     if (!row.done && s.looks++) Object.assign(row, { status: open.name, running: false, waitingSince: row.created_at, guidance: requestGuidance({}, { initiator: row.owner }, { name: open.name }, undefined, { holder: high(values) ? { name: 'Ban Giám đốc' } : head ? { name: 'Ban Giám đốc', instead: 'Trưởng phòng Hành chính - Tổng hợp' } : { name: 'Trưởng phòng Hành chính - Tổng hợp' } }) })
-    const later = { ...board!, state: 'maybe' as const, when: 'khi vượt định mức còn lại của đơn vị hoặc vượt ngưỡng Trưởng phòng được duyệt (50.000.000 đ)' }
+    const later = { ...board!, state: 'maybe' as const, when: 'khi vượt phần ngân sách còn lại của đơn vị hoặc vượt ngưỡng Trưởng phòng được duyệt (50.000.000 đ)' }
     const steps = row.done ? [] : [...(row.running ? [{ ...first!, state: 'maybe' as const, ...(head && { when: 'thay bạn' }) }, later] : [{ ...open, state: 'current' as const }, ...(high(values) ? [] : [later])]), { ...issue!, state: 'next' as const, issue: true as const }]
     const text = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== '').map(([id, v]) => [id, String(v)]))
     return { processInstanceId: row.process_instance_id, process: row.process ?? null, processKey: p.key, title: row.title ?? null, status: row.status, done: row.done, running: row.running, waitingSince: row.running ? null : row.created_at ?? null, overdue: false, taskId: null, documentId: null, paper: null,
       steps, progress: null, events: [{ at: row.created_at as string, text: 'Gửi đề nghị' }], seals: [], sent: describe(p.fields, Object.entries(text).map(([name, value]) => ({ name, value }))).map(named), guidance: row.guidance,
-      passedOver: !row.done && !row.running && high(values) ? { steps: [first!.name], reason: 'Vượt ngưỡng Trưởng phòng được duyệt (50.000.000 đ)' } : null,
-      resend: row.done ? { definition: p.id, fields: p.fields.map(({ id, name, type }) => ({ id, name: name!, type: type! })), values: text, again: [] } : null, canWithdraw: !row.done }
+      passedOver: !row.done && !row.running && high(values) ? { steps: [first!.name], reason: Number(values.soTien) > 90_000_000 ? 'Vượt phần ngân sách còn lại của đơn vị' : 'Vượt ngưỡng Trưởng phòng được duyệt (50.000.000 đ)' } : null,
+      resend: row.done ? { definition: p.id, fields: p.fields.map(({ id, name, type }) => ({ id, name: name!, type: type! })), values: text, again: [] } : null, canWithdraw: !row.done, asksMore: !row.done && !row.running }
   }
 }

@@ -8,7 +8,7 @@ import type { Reminder } from '../../server/requests/types.ts'
 import type { Holder } from '../../server/requests/holder.ts'
 import { paperNote, type PaperNews } from '../../server/documents/papers.ts'
 import { describe, leftEmpty, shownValue } from '../../server/workflow/forms.ts'
-import { progressOf as progressOfSteps } from '../../server/workflow/progress.ts'
+import { progressOf as progressOfSteps, withAnswers } from '../../server/workflow/progress.ts'
 import { linkedData, ruleOf, codeLabel } from '../../server/sources/linked.ts'
 import type { DangGoi, DichVuChiTiet, HangCho, PhieuMoi } from '../../server/dich-vu/types.ts'
 import type { WebCardResponse } from '../../server/mcp/types.ts'
@@ -208,7 +208,7 @@ const shownChanges = (key: string, changes: MockChange[]): MockChange[] => chang
 
 // description, department, starters, steps and document are what /api/processes derives from the BPMN (server/workflow/bpmn.ts,
 // server/workflow/progress.ts planSteps from the start). The fourth process declares no department: it lands in the "Khác" group.
-const planned = (...rows: [string, string, StepState, who?: string][]) => rows.map(([id, name, state, who]) => ({ id, name, state, ...(id !== 'issue' && { ...(who && { who }), review: true }) }))
+const planned = (...rows: [string, string, StepState, who?: string, when?: string][]) => rows.map(([id, name, state, who, when]) => ({ id, name, state, ...(id !== 'issue' && { ...(who && { who }), ...(when && { when }), review: true }) }))
 
 export const processes = [
   { id: 'xac-nhan-sinh-vien:3:1', key: 'xac-nhan-sinh-vien', name: 'Giấy xác nhận sinh viên', fields: START_FORM['xac-nhan-sinh-vien'],
@@ -223,7 +223,7 @@ export const processes = [
   { id: 'duyet-to-trinh:1:3', key: 'duyet-to-trinh', name: 'Duyệt tờ trình', fields: START_FORM['duyet-to-trinh'],
   description: 'Nhân viên gửi tờ trình chi. Cấp duyệt được chọn theo ngưỡng và định mức còn lại của đơn vị; phiếu phê duyệt có mã QR.',
   department: 'Phòng Kế hoạch - Tài chính', starters: ['nhan-vien'],
-  steps: planned(['tpReview', 'Trưởng phòng duyệt', 'maybe', 'Trưởng đơn vị của bạn'], ['bgdReview', 'Ban Giám đốc duyệt', 'maybe', 'Ban Giám đốc'], ['issue', 'Cấp phiếu phê duyệt', 'next']),
+  steps: planned(['tpReview', 'Trưởng phòng duyệt', 'maybe', 'Trưởng đơn vị của bạn'], ['bgdReview', 'Ban Giám đốc duyệt', 'maybe', 'Ban Giám đốc', 'khi vượt phần ngân sách còn lại của đơn vị hoặc vượt ngưỡng Trưởng phòng được duyệt'], ['issue', 'Cấp phiếu phê duyệt', 'next']),
   document: 'Phiếu phê duyệt', congKhai: null },
   { id: 'de-nghi-khac:1:4', key: 'de-nghi-khac', name: 'Đề nghị khác gửi Phòng Hành chính - Tổng hợp', fields: START_FORM['de-nghi-khac'],
   description: 'Đề nghị chung gửi Phòng Hành chính - Tổng hợp xem xét khi chưa có quy trình riêng; không cấp văn bản.',
@@ -370,6 +370,9 @@ export const TRACK_GRAPHS: Record<string, { start: string; nodes: ReturnType<typ
   },
 }
 
+// The sender's answer among the steps, as the server puts it there.
+export const answerAt = ({ at }: { at: string }): PlannedStep => ({ id: 'supplement', name: STEP.supplement, state: 'done', supplement: true, at, byName: 'Bạn' })
+
 export const resendOf = (key: string, values: Record<string, string>) => ({ definition: processes.find((x) => x.key === key)!.id, fields: START_FORM[key].map(({ id, name, type }) => ({ id, name, type: type! })), values, again: [] as string[] })
 
 export function timeline(pid: string) {
@@ -396,9 +399,9 @@ export function timeline(pid: string) {
   const again = r.done && (!p.approved || news?.revoked)
   return {
     processInstanceId: pid, process: r.process, processKey: r.process_key, title: r.title, status: r.status, done: r.done, running: r.running, taskId: r.taskId ?? null,
-    documentId, paper: news ? { revoked: news.revoked, note: paperNote(news, {}) } : null, steps, progress: progressOf(steps), events, seals,
+    documentId, paper: news ? { revoked: news.revoked, note: paperNote(news, {}) } : null, steps: withAnswers(steps, r.revisions.map(answerAt)), progress: progressOf(steps), events, seals,
     waitingSince: r.waitingSince, overdue: r.overdue,
-    sent, guidance: r.guidance, resend: again ? resendOf(r.process_key, vars) : null, passedOver: null, canWithdraw: !r.done && !p.trail.length,
+    sent, guidance: r.guidance, resend: again ? resendOf(r.process_key, vars) : null, passedOver: null, canWithdraw: !r.done && !p.trail.length, asksMore: steps.some((s) => s.state === 'current' && !s.supplement),
   }
 }
 
@@ -1393,7 +1396,7 @@ export const baiHocHoSo = (total: number) => ({ total, rows: ['Thay điều hòa
 // By definition id (`<key>:<n>:<id>`): the tờ trình process has the category and amount meanings (hangMuc, soTien), as in its form.
 export const canhBao = (processId = '') => processId.startsWith('duyet-to-trinh:')
   ? { fields: { category: 'hangMuc', amount: 'soTien' }, items: [{ text: 'Chưa có biên bản nghiệm thu', count: 11, categories: ['thiet-bi'] }, { text: 'Thiếu chữ ký người đề nghị', count: 5, categories: [] }] }
-  : { fields: null, items: [{ text: 'Thiếu chữ ký người đề nghị', count: 5, categories: [] }] }
+  : { fields: null, items: [{ text: 'Thiếu chữ ký người đề nghị', count: 5, categories: [] }, ...processId.startsWith('mua-sam:') ? [{ text: 'Thiếu báo giá', count: 9, categories: [] }, { text: 'Thuyết minh chưa rõ mục đích', count: 7, categories: [] }] : []] }
 
 // Spec 3 (hộp đen quyết định, tổ chức theo ngày), in the shapes of the BFF: GET /api/hop-den, /api/hop-den/:seq, /api/theo-ngay.
 type MockBlackBox = {

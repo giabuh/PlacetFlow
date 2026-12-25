@@ -41,7 +41,13 @@ test('UiStepCards says when the open step waits for the reader', async () => {
 
 test('a step ahead says who will be asked, and when', async () => {
   const html = await renderSfc('ui/UiStepCards.vue', { steps: [{ id: 'a', name: 'Trưởng phòng duyệt', state: 'maybe', who: 'Trưởng đơn vị của bạn' }, { id: 'b', name: 'Ban Giám đốc duyệt', state: 'maybe', who: 'Ban Giám đốc', when: 'khi vượt 50.000.000 đ' }, { id: 'c', name: 'Chi tiền', state: 'next', who: 'Phòng Kế toán' }] })
-  assert.match(html, /Trưởng đơn vị của bạn, chỉ khi cần[\s\S]*Ban Giám đốc, khi vượt 50\.000\.000 đ[\s\S]*Chưa tới · Phòng Kế toán/)
+  assert.match(html, /Trưởng đơn vị của bạn, chỉ khi cần[\s\S]*Ban Giám đốc duyệt[\s\S]*Khi vượt 50\.000\.000 đ[\s\S]*Chưa tới · Phòng Kế toán/)
+})
+
+test('what the sender answered is a step of its own, in their words', async () => {
+  const steps = [{ id: 's', name: 'Bổ sung đề nghị', state: 'done', supplement: true, byName: 'Bạn', at: '2026-11-04T09:00:00Z' }]
+  assert.match(await renderSfc('ui/UiStepCards.vue', { steps }), /Bổ sung đề nghị[\s\S]*Bạn đã bổ sung</)
+  assert.match(await renderSfc('ui/UiStepCards.vue', { steps: [{ ...steps[0], byName: undefined }] }), />Đã bổ sung</)
 })
 
 test('UiStepCards renders a red cross on a rejected step', async () => {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { countLine, evidenceLine, ruleState, matchingWarnings, SHOWN } from '../lessons.ts'
+import { countLine, evidenceLine, ruleState, askedBefore } from '../lessons.ts'
 
 test('countLine: how often, how it ended and where most, in one sentence', () => {
   const kho = { code: 'kho', label: 'Phòng Kho', count: 8 }, hc = { code: 'hc', label: 'Phòng Hành chính', count: 3 }
@@ -21,24 +21,24 @@ test('ruleState: applied rule, hidden, or nothing to say', () => {
   assert.equal(ruleState({ rule: null, hidden: false }), null)
 })
 
-test('matchingWarnings: what is said of the chosen category alone stands before the general reasons, however often those come', () => {
-  const items = [{ text: 'a', count: 48, categories: ['tb', 'vp'] }, { text: 'b', count: 21, categories: ['tb', 'vp'] }, { text: 'c', count: 19, categories: [] }, { text: 'd', count: 9, categories: ['tb'] }]
-  assert.deepEqual(matchingWarnings(items, { hangMuc: 'tb' }, { category: 'hangMuc', amount: 'soTien' }).map((i) => i.text), ['d', 'a', 'b'])
+const FORM = [{ id: 'hangMuc', name: 'Loại chi', writable: true, required: true }, { id: 'mstNcc', name: 'Nhà cung cấp (mã số thuế)', writable: true, required: true }, { id: 'note', name: 'Thuyết minh', writable: true }, { id: 'attachment', name: 'Báo giá', writable: true }]
+const F = { category: 'hangMuc', amount: 'soTien' }
+const GENERAL = [{ text: 'Thiếu báo giá', count: 48, categories: [] }, { text: 'Thuyết minh chưa rõ mục đích', count: 21, categories: [] }, { text: 'Hóa đơn ghi sai tên', count: 19, categories: [] }]
+
+test('a reason things came back stands at the field it names; one about something the form does not have is left out', () => {
+  assert.deepEqual(askedBefore(GENERAL, FORM, {}, F), { attachment: 'Không bắt buộc, nhưng người duyệt hay hỏi mục này: “Thiếu báo giá”.', note: 'Không bắt buộc, nhưng người duyệt hay hỏi mục này: “Thuyết minh chưa rõ mục đích”.' })
+  assert.deepEqual(askedBefore([{ text: 'Chưa chọn nhà cung cấp', count: 4, categories: [] }], FORM, {}, F), { mstNcc: 'Người duyệt hay hỏi mục này: “Chưa chọn nhà cung cấp”.' })
 })
 
-test('matchingWarnings: category match or no categories, at most 3, otherwise in the order given', () => {
-  const items = [{ text: 'a', count: 5, categories: ['tb'] }, { text: 'b', count: 4, categories: [] }, { text: 'c', count: 4, categories: ['vp'] }, { text: 'd', count: 3, categories: ['tb', 'vp'] }, { text: 'e', count: 3, categories: [] }]
-  const f = { category: 'hangMuc', amount: 'soTien' }
-  assert.deepEqual(matchingWarnings(items, { hangMuc: 'tb' }, f).map((i) => i.text), ['a', 'b', 'd'])
-  assert.deepEqual(matchingWarnings(items, {}, f).map((i) => i.text), ['b', 'e'])
-  assert.deepEqual(matchingWarnings(items, { hangMuc: 'vp' }, f).map((i) => i.text), ['c', 'b', 'd'])
-  assert.equal(SHOWN, 3)
+test('it goes away when the field is filled', () => {
+  assert.deepEqual(Object.keys(askedBefore(GENERAL, FORM, { attachment: 'a/bao-gia.pdf', note: '  ' }, F)), ['note'])
 })
 
-test('matchingWarnings: no category field means only lessons without categories; bad input is empty', () => {
-  const items = [{ text: 'a', count: 5, categories: ['tb'] }, { text: 'b', count: 4, categories: [] }]
-  assert.deepEqual(matchingWarnings(items, { x: 'tb' }, null).map((i) => i.text), ['b'])
-  assert.deepEqual(matchingWarnings(undefined, {}, null), [])
+test('what is said of the chosen category counts only for it, and before the general reason', () => {
+  const items = [...GENERAL, { text: 'Thiết bị cần có báo giá của hai nhà cung cấp', count: 9, categories: ['tb'] }]
+  assert.match(askedBefore(items, FORM, { hangMuc: 'tb' }, F).attachment!, /của hai nhà cung cấp/)
+  for (const [values, fields] of [[{ hangMuc: 'vp' }, F], [{}, F], [{ hangMuc: 'tb' }, null]] as const) assert.match(askedBefore(items, FORM, values, fields).attachment!, /“Thiếu báo giá”/)
+  assert.deepEqual(askedBefore(undefined, FORM, {}, null), {})
 })
 
 test('canhBao mock honours the process: category field only on the tờ trình definition', async () => {

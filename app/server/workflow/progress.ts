@@ -152,6 +152,8 @@ export function planSteps(graph: Pick<FlowGraph, 'start' | 'nodes' | 'next'>, { 
   const from = cur?.id ?? (last && nodes.has(last.id) ? last.id : null) ?? start
   const steps = [...done]
   if (cur) steps.push(stepOf(cur, 'current'))
+  // A question with no open step has been answered: whoever asked reads it again.
+  else if (last?.decision === 'bo-sung' && nodes.get(last.id)?.review) steps.push(stepOf(nodes.get(last.id)!, 'next'))
   if (from === null) return steps
 
   // Breadth first from `from`: never into a supplement task, never past the issuing task, never through an end event.
@@ -181,6 +183,17 @@ export function planSteps(graph: Pick<FlowGraph, 'start' | 'nodes' | 'next'>, { 
     steps.push(stepOf(n, must ? 'next' : 'maybe'))
   }
   return steps
+}
+
+// What the sender answered, each beside the question it answers. sender: the reader is the one who answered.
+export function answerSteps({ nodes }: Pick<FlowGraph, 'nodes'>, answers: readonly { at: string }[], sender: boolean): PlannedStep[] {
+  const node = [...nodes.values()].find((n) => n.supplement)
+  return node ? answers.map(({ at }) => ({ ...stepOf(node, 'done'), at, ...(sender && { byName: 'Bạn' }) })) : []
+}
+export function withAnswers(steps: readonly PlannedStep[], answers: readonly PlannedStep[]): PlannedStep[] {
+  const all = [...steps]
+  for (const a of answers) all.splice(all.findLastIndex((s) => s.state === 'done' && !s.issue && Date.parse(s.at ?? '') <= Date.parse(a.at!)) + 1, 0, a)
+  return all
 }
 
 // The reviews a case went past on its way to the open step, or to the last one that decided: they stand before it, and nobody was asked.

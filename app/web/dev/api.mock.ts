@@ -79,7 +79,7 @@ export const kc = {
   token: 'mock',
   init: async () => !new URLSearchParams(location.search).has('khach'), // ?khach opens the public landing page
   updateToken: async () => true,
-  logout: () => { location.search = '' },
+  logout: () => { location.href = location.pathname + '?khach' }, // the front door
   // Keycloak's page answers at once: the app starts again and is told how it ended (?dung = stopped half way).
   login: async ({ action }: { action?: string } = {}) => { sessionStorage.setItem('mock-kc-action', action ?? ''); location.reload() },
 }
@@ -114,6 +114,9 @@ let reads = 0
 const receiptEvents = new Map<string, { at: string; text: string }>()
 const sentNow = new Map<string, { sent: ReturnType<typeof F.details>; resend: ReturnType<typeof F.resendOf> }>()
 const looked = new Set<string>()
+// The steps of a request once its sender answered: whoever asked reads it again, or has it already.
+const answered = (steps: NonNullable<ReturnType<typeof F.timeline>>['steps'], at: string, state: 'next' | 'current') =>
+  steps.map((s, i, all) => (s.supplement && s.state === 'current' ? F.answerAt({ at }) : all[i - 1]?.supplement && s.state === 'next' ? { ...s, state } : s))
 const pause = () => new Promise((r) => setTimeout(r, params.has('slow') ? 1000 : params.has('instant') ? 0 : 150))
 const pdf = () => new Blob(['%PDF-1.7 mock'], { type: 'application/pdf' })
 
@@ -276,22 +279,22 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     if (current?.guidance.label === 'Đã rút lại') {
       const { sent, resend } = sentNow.get(id)!
       return { processInstanceId: id, process: current.process, processKey: current.process_key, title: current.title, status: current.status, done: true, running: false, taskId: null, documentId: null, paper: null, waitingSince: null, overdue: false, progress: null,
-        steps: [], events: [{ at: current.created_at, text: 'Gửi đề nghị' }, receipt], seals: [], sent, resend, guidance: current.guidance, passedOver: null, canWithdraw: false }
+        steps: [], events: [{ at: current.created_at, text: 'Gửi đề nghị' }, receipt], seals: [], sent, resend, guidance: current.guidance, passedOver: null, canWithdraw: false, asksMore: false }
     }
     if (current && receipt && current.owner === user.preferred_username) {
       // ?tiep=1: the system is done with it by the second look, and the first reviewer has it.
       if (params.has('tiep') && looked.has(id)) {
         const step = F.processes.find((p) => p.key === current.process_key)!.steps[0]!
-        Object.assign(current, { status: step.name, running: false, waitingSince: receipt.at, guidance: requestGuidance({}, { initiator: current.owner }, { name: step.name }) })
+        Object.assign(current, { status: step.name, running: false, waitingSince: receipt.at, guidance: requestGuidance({}, { initiator: current.owner }, { name: step.name }, undefined, { holder: { name: 'Phòng Công tác sinh viên' } }) })
         return { processInstanceId: id, process: current.process, processKey: current.process_key, title: current.title, status: step.name, done: false, running: false, taskId: null, documentId: null, waitingSince: receipt.at, overdue: false, progress: null,
-          steps: F.processes.find((p) => p.key === current.process_key)!.steps.map((s, i) => i ? s : { ...s, state: 'current' as const }), events: [receipt], seals: [], sent: sentNow.get(id)?.sent ?? [], guidance: current.guidance, resend: null, passedOver: null, canWithdraw: true }
+          steps: timeline ? answered(timeline.steps, receipt.at, 'current') : F.processes.find((p) => p.key === current.process_key)!.steps.map((s, i) => i ? s : { ...s, state: 'current' as const }), events: [receipt], seals: [], sent: sentNow.get(id)?.sent ?? [], guidance: current.guidance, resend: null, passedOver: null, canWithdraw: !timeline, asksMore: true }
       }
       looked.add(id)
       return {
         processInstanceId: id, process: current.process, processKey: current.process_key, title: current.title, status: current.status, done: false,
         running: true, taskId: null, documentId: null, paper: null, waitingSince: null, overdue: false, progress: null,
-        steps: timeline?.steps.filter(step => step.state === 'done') ?? F.processes.find((p) => p.key === current.process_key)?.steps ?? [],
-        events: [...(timeline?.events ?? []), receipt], seals: timeline?.seals ?? [], sent: timeline?.sent ?? sentNow.get(id)?.sent ?? [], guidance: current.guidance, resend: null, passedOver: null, canWithdraw: !timeline,
+        steps: timeline ? answered(timeline.steps, receipt.at, 'next') : F.processes.find((p) => p.key === current.process_key)?.steps ?? [],
+        events: [...(timeline?.events ?? []), receipt], seals: timeline?.seals ?? [], sent: timeline?.sent ?? sentNow.get(id)?.sent ?? [], guidance: current.guidance, resend: null, passedOver: null, canWithdraw: !timeline, asksMore: false,
       }
     }
     // As the BFF: an unknown id is a 404, someone else's request a 403.

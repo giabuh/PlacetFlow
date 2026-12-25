@@ -11,11 +11,13 @@ import type { IdentityLink } from './types.ts'
 
 const enc = encodeURIComponent
 const CHUNK = 100
-// The steps of a process as Held asks for them: the groups each is offered to, as the process writes them, and whether it decides.
-const steps = new WeakMap<Document, Map<string, { offered: string; review: boolean }>>()
-export function stepIn(doc: Document, step: string): { offered: string; review: boolean } {
-  if (!steps.has(doc)) steps.set(doc, new Map(byTag(doc, NS.bpmn, 'userTask').map((x) => [x.getAttribute('id') ?? '', { offered: x.getAttributeNS(NS.flowable, 'candidateGroups') ?? '', review: isReview(formRights(x)) }])))
-  return steps.get(doc)!.get(step) ?? { offered: '', review: false }
+// The steps of a process as Held asks for them: the groups each is offered to, as the process writes them, and whether it decides. asks: it
+// can send the case back for more.
+type StepIn = { offered: string; review: boolean; asks: boolean }
+const steps = new WeakMap<Document, Map<string, StepIn>>()
+export function stepIn(doc: Document, step: string): StepIn {
+  if (!steps.has(doc)) steps.set(doc, new Map(byTag(doc, NS.bpmn, 'userTask').map((x) => [x.getAttribute('id') ?? '', { offered: x.getAttributeNS(NS.flowable, 'candidateGroups') ?? '', review: isReview(formRights(x)), asks: byTag(x, NS.flowable, 'value').some((v) => v.getAttribute('id') === 'bo-sung') }])))
+  return steps.get(doc)!.get(step) ?? { offered: '', review: false, asks: false }
 }
 // A group that a value of the case names counts only for who may read that value.
 const FROM_CASE = /^\$\{\s*(\w+)\s*\}$/

@@ -40,7 +40,7 @@ test('the page says who asks for what, and holds the form; sending says so and s
   assert.equal(posts[0]!.values.note, 'Phường Bến Thành')
   assert.equal('reply' in posts[0]!, false)
   assert.match(page.text, /Đã gửi bổ sung\./)
-  assert.match(page.text, /Hệ thống đang kiểm tra/)
+  assert.match(page.text, /Đã nhận phần bổ sung, hệ thống đang kiểm tra.*Sau đó Trần Thị Bình xem lại\. Bạn chưa cần làm gì\./)
   assert.equal(page.el('f-note'), null)
   page.unmount()
 })
