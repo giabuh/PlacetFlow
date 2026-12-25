@@ -72,6 +72,8 @@ const narrowed = computed(() => Object.entries(filters).filter(([k, v]) => k !==
 const filtered = computed(() => Object.values(filters).some((v) => v.trim()))
 // How often the reviewers followed the suggestion, over the records this person may read; nothing shown when it fails.
 const followed = ref<HopDenTheoGoiYResponse | null>(null)
+// A share of a handful says nothing about how people decide.
+const followShown = computed(() => (followed.value?.coGoiY ?? 0) >= 10)
 const people = ref<HopDenNguoiResponse['nguoi']>([])
 // A box that holds no date says so itself; the list is asked without it.
 const day = (key: 'tu' | 'den') => (dateError(filters[key]) ? '' : filters[key])
@@ -151,9 +153,13 @@ const budget = computed(() => {
   return { bar, left, parts: [{ name: 'Đã duyệt trước đó', value: b.approved, width: bar.approved, fill: 'bg-steel' }, { name: 'Khoản này', value: b.amount, width: bar.amount, fill: bar.over ? 'bg-red' : 'bg-blue' },
     { name: 'Khoản khác đang chờ', value: b.pending, width: bar.pending, fill: 'bg-silver' }] , limit: b.limit }
 })
+// Each fact once: the bar tells the share of the budget, and a point listed above is no chip of the suggestion again.
+const usage = computed(() => (budget.value ? figures.value?.factors?.find((f) => f.code === 'budget.usage') ?? null : null))
+const points = computed(() => (figures.value?.factors ?? []).filter((f) => f !== usage.value))
 // What was decided about, and in whose words.
 const facts = computed(() => record.value ? recordFacts(record.value.body, record.value.decision) : [])
 const suggestion = computed(() => record.value?.body?.impact?.goiY ?? null)
+const reasons = computed(() => suggestion.value && { ...suggestion.value, chips: suggestion.value.chips.filter((c) => !figures.value?.factors?.some((f) => f.code === c.ma)) })
 const follows = computed(() => (suggestion.value ? theoGoiY(suggestion.value.muc, record.value!.decision) : null))
 const devices = computed(() => deviceLines(record.value?.body?.thietBi))
 const nothingSeen = computed(() => { const b = record.value?.body; return !figures.value && !suggestion.value && !b?.loi && !(b && hienThiText(b)) && !passkeyAt(b?.xacThuc) && !devices.value.length })
@@ -184,8 +190,8 @@ watch(inject(RELOAD)!, load)
           <UiField id="hop-den-den" label="Đến ngày"><UiDate id="hop-den-den" :min="day('tu') || undefined" :model-value="filters.den" @change="set('den', $event)" /></UiField>
         </div>
       </form>
-      <p v-if="filtered || followed?.coGoiY" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-ash px-4.5 py-2 text-small text-steel">
-        <span v-if="followed?.coGoiY">{{ T('nguoiDuyet') }} làm theo gợi ý {{ followed.theo }} trên {{ followed.coGoiY }} lần có gợi ý.</span>
+      <p v-if="filtered || followShown" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-ash px-4.5 py-2 text-small text-steel">
+        <span v-if="followShown">{{ T('nguoiDuyet') }} làm theo gợi ý {{ followed!.theo }} trên {{ followed!.coGoiY }} lần có gợi ý.</span>
         <UiButton v-if="filtered" id="hop-den-bo-loc" variant="quiet" size="sm" @click="clear">Bỏ lọc</UiButton>
       </p>
       <UiAlert v-if="listError" tone="error" class="m-4.5">
@@ -237,7 +243,7 @@ watch(inject(RELOAD)!, load)
           <UiAlert v-if="record.body?.loi" tone="wait">{{ record.body.loi }}</UiAlert>
           <p v-if="hienThiText(record.body)" id="hop-den-hien-thi" class="text-small" :class="record.body.hienThi === 'da-hien' ? 'text-steel' : 'font-semibold text-amber'">{{ hienThiText(record.body) }}</p>
           <div v-if="budget" class="flex flex-col gap-2 print:gap-1">
-            <p>Hạn mức năm {{ money(budget.limit) }}. <strong :class="budget.left < 0 && 'text-red-deep'">{{ budget.left < 0 ? `Khoản này làm vượt ${money(-budget.left)}.` : `Sau khoản này còn ${money(budget.left)}.` }}</strong></p>
+            <p><UiBadge v-if="usage" :tone="levelTone(usage.level)" class="mr-2">{{ levelText(usage.level) }}</UiBadge>Hạn mức năm {{ money(budget.limit) }}. <strong :class="budget.left < 0 && 'text-red-deep'">{{ budget.left < 0 ? `Khoản này làm vượt ${money(-budget.left)}.` : `Sau khoản này còn ${money(budget.left)}.` }}</strong></p>
             <div class="relative flex h-3 overflow-hidden rounded-pill bg-paper" aria-hidden="true">
               <span v-for="p in budget.parts" :key="p.name" :class="p.fill" :style="{ width: `${p.width}%` }"></span>
               <span v-if="budget.bar.limitAt < 100" class="absolute inset-y-0 w-0.5 bg-charcoal" :style="{ left: `${budget.bar.limitAt}%` }"></span>
@@ -247,9 +253,9 @@ watch(inject(RELOAD)!, load)
               <li v-if="budget.bar.limitAt < 100" class="flex items-center gap-2"><span class="h-3 w-0.5 bg-charcoal" aria-hidden="true"></span>Vạch hạn mức</li>
             </ul>
           </div>
-          <template v-if="figures?.factors?.length">
+          <template v-if="points.length">
             <p v-if="deciderNote(record.by, username)" class="text-small text-fog">{{ deciderNote(record.by, username) }}</p>
-            <section v-for="g in groupFactors(figures.factors)" :key="g.dimension" :aria-labelledby="`h-hd-${g.dimension}`">
+            <section v-for="g in groupFactors(points)" :key="g.dimension" :aria-labelledby="`h-hd-${g.dimension}`">
               <h3 :id="`h-hd-${g.dimension}`" class="text-small font-semibold">{{ g.title }}</h3>
               <ul class="mt-1.5 flex flex-col gap-1.5 print:mt-0.5 print:gap-0.5">
                 <li v-for="(f, k) in g.factors" :key="`${f.code}-${k}`" class="flex flex-wrap items-start gap-x-2.5 gap-y-1"><UiBadge :tone="levelTone(f.level)">{{ levelText(f.level) }}</UiBadge><span class="min-w-0 flex-1 basis-60 wrap-anywhere">{{ f.text }}</span></li>
@@ -257,7 +263,7 @@ watch(inject(RELOAD)!, load)
             </section>
           </template>
           <section v-if="suggestion" aria-label="Gợi ý lúc đó" class="flex flex-col gap-2 border-t border-ash pt-4 print:pt-1.5">
-            <GoiYTroLy :goi-y="suggestion" />
+            <GoiYTroLy :goi-y="reasons" />
             <p v-if="follows !== null" class="text-small font-semibold" :class="follows ? 'text-green' : 'text-amber'">{{ followText(suggestion.muc, record.decision, follows) }}</p>
           </section>
           <p v-if="troLyNote(record.body)" class="text-small text-steel">{{ troLyNote(record.body) }}</p>
