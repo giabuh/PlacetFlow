@@ -63,13 +63,15 @@ const rows = computed(() => [
   ...webhook.value ? [{ id: 'webhook', label: 'Báo tin sang phần mềm khác (webhook)', state: webhook.value.on ? 'Hoạt động' : 'Chưa bật', tone: webhook.value.on ? 'good' : 'neutral', ms: '', note: webhookLine.value }] : [],
 ])
 const columns = [{ key: 'label', label: 'Dịch vụ', primary: true, class: 'min-w-48' }, { key: 'state', label: 'Trạng thái' }, { key: 'ms', label: 'Trả lời sau', class: 'text-right whitespace-nowrap' }, { key: 'note', label: 'Ghi chú', class: 'w-1/2 min-w-40 wrap-anywhere' }]
+const mcpSetup = computed(() => (props.mcp ? '' : 'Đặt MCP_ENABLED=1 trong tệp .env trên máy chủ, cùng chỗ với docker-compose.yml, rồi khởi động lại ứng dụng.'))
 // Everything that can be joined to other software, in one place; each is set up on its own page.
 const links = computed(() => [
-  { id: 'assistant', title: 'Claude hoặc ChatGPT', meta: props.mcp ? 'Mỗi người tự nối bằng tài khoản của mình.' : 'Chưa bật trên máy chủ này.', href: props.mcp ? routeOf('ketNoiAI') : '' },
+  { id: 'assistant', title: 'Claude hoặc ChatGPT', meta: `Để hỏi và làm việc với PlacetFlow ngay trong Claude hoặc ChatGPT. ${props.mcp ? 'Mỗi người tự nối bằng tài khoản của mình.' : 'Chưa bật: người đã cài hệ thống bật trên máy chủ. Không bật thì mọi trang vẫn dùng như thường.'}`, href: props.mcp ? routeOf('ketNoiAI') : '' },
   { id: 'data', title: pages().cauHinhDuLieu.title, meta: 'Lấy dữ liệu từ phần mềm của từng phòng về, và gửi thay đổi đã duyệt sang.', href: routeOf('cauHinhDuLieu') },
-  { id: 'webhook', title: 'Báo tin sang phần mềm khác', meta: webhook.value?.on ? `Đang bật: ${webhookLine.value}.` : 'Chưa bật. Người cài đặt hệ thống bật trên máy chủ.', href: '' },
+  { id: 'webhook', title: 'Báo tin sang phần mềm khác', meta: webhook.value?.on ? `Đang bật: ${webhookLine.value}.` : 'Chưa bật: người đã cài hệ thống bật trên máy chủ.', href: '' },
   { id: 'plugins', title: pages().plugins.title, meta: pages().plugins.desc, href: routeOf('plugins') },
 ])
+const setup = computed<Record<string, string>>(() => ({ assistant: mcpSetup.value, webhook: webhookSetup.value }))
 async function copy(command: string) {
   try { await navigator.clipboard.writeText(command); toast({ title: 'Đã sao chép lệnh' }) } catch { toast({ title: 'Không sao chép được', message: 'Hãy chọn lệnh và sao chép bằng tay.', tone: 'bad' }) }
 }
@@ -126,7 +128,7 @@ watch(inject(RELOAD)!, load)
         <ul class="divide-y divide-ash">
           <UiRow v-for="l in links" :key="l.id" :title="l.title" :meta="l.meta" :href="l.href || undefined">
             <template v-if="l.href" #action><UiButton size="sm" :href="l.href">Mở<span class="sr-only"> {{ l.title }}</span></UiButton></template>
-            <UiDisclosure v-if="l.id === 'webhook' && webhookSetup" summary="Chi tiết kỹ thuật"><p class="text-small text-steel wrap-anywhere">{{ webhookSetup }}</p></UiDisclosure>
+            <UiDisclosure v-if="setup[l.id]" summary="Chi tiết kỹ thuật"><p class="text-small text-steel wrap-anywhere">{{ setup[l.id] }}</p></UiDisclosure>
           </UiRow>
         </ul>
       </UiPanel>
