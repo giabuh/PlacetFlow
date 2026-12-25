@@ -130,7 +130,7 @@ Xem từng cái ở mọi trạng thái trong trang trưng bày (mục Xem thử
 | `UiBadge`, `UiCount` | Trạng thái bằng chữ; số đếm |
 | `UiStatStrip` | Bốn hoặc năm con số trên một dải |
 | `UiBarList`, `UiQuotaList` | So sánh theo thanh; định mức theo đơn vị |
-| `UiStepCards` | Các bước của một hồ sơ, xếp dọc: ai đã làm gì, đang ở đâu, còn gì. Ý kiến và lý do ngoại lệ chỉ hiện cho người đã ghi |
+| `UiStepCards` | Các bước của một hồ sơ, xếp dọc: ai đã làm gì, đang ở đâu, còn gì. Ý kiến và lý do vẫn duyệt chỉ hiện cho người đã ghi |
 | `FlowDiagram` | Hình của một quy trình, chỉ để xem |
 
 Sơ đồ quan hệ ở **Tra cứu tổ chức** (`features/ban-sao/QuanHe.vue`) là hình tĩnh: một mục ở giữa và tối đa 12 mục quanh nó, đứng dưới danh sách. Tên dài được cắt theo bề rộng đo được (`cutToWidth` trong `ui/graph-draw.ts`).
@@ -141,6 +141,7 @@ Sơ đồ quan hệ ở **Tra cứu tổ chức** (`features/ban-sao/QuanHe.vue`
 |---|---|
 | `UiField` | Nhãn, gợi ý và lỗi quanh một ô có cùng `id`; cũng hiện lỗi do chính ô bên trong báo. Ô gốc dùng class `input`, `textarea` của `ui/classes.ts` |
 | `UiDate` | Mọi ngày người dùng nhập: gõ và đọc ngày/tháng/năm, giá trị là `YYYY-MM-DD`. Không dùng `type="date"`. Kiểm bằng `dateError()` trước khi gửi |
+| `UiTime` | Giờ trong ngày, chọn từng nửa giờ, luôn viết 08:00. Không dùng `type="time"` |
 | `UiSelect` | Danh sách chọn, gõ chữ đầu để tìm, không cần dấu |
 | `UiCombobox` | Ô gõ có gợi ý khi danh sách quá dài để chọn: gõ tên, chọn một dòng. Luôn có một lối ra khi không tìm thấy |
 | `UiFormSteps` | Các bước của một biểu mẫu dài |
