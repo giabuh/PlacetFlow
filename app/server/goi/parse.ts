@@ -236,7 +236,7 @@ export function parsePack(files: PackFile[], { roles, unitsNow = [] }: { roles: 
     if (u.truong && !names.has(u.truong)) problems.push(`don-vi.csv dòng ${u.line}: trưởng đơn vị "${u.truong}" không có trong nhan-vien.csv`)
     if (!u.truong) warnings.push(`${u.ten}: chưa có trưởng đơn vị, việc của đơn vị này sẽ do Ban Giám đốc duyệt`)
     if (!people.some((p) => p.donVi === u.ma)) warnings.push(`${u.ten}: chưa có nhân sự nào`)
-    if (budgets.length && !budgets.some((b) => b.donVi === u.ma)) warnings.push(`${u.ten}: chưa có định mức năm nay`)
+    if (budgets.length && !budgets.some((b) => b.donVi === u.ma)) warnings.push(`${u.ten}: chưa có ngân sách năm nay`)
   }
 
   const description = (byName.get('mo-ta.txt') ?? '').replace(/^﻿/, '').trim()

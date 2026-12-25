@@ -23,7 +23,7 @@ export const paperId = (input: string): string | null => paperPath(input)?.slice
 
 // Names the one character or the part that is wrong: nobody types 36 characters again to find it.
 export function codeProblem(input: string): string {
-  if (!input.trim()) return 'Hãy nhập mã hoặc dán đường dẫn của tờ giấy.'
+  if (!input.trim()) return 'Hãy nhập mã của tờ giấy.'
   if (isShortCode(input)) return `Đây là mã rút gọn, chưa đủ để kiểm tra. Hãy nhập dòng “Mã ${t('vanBan')}” dài 36 ký tự in cạnh mã QR của tờ giấy.`
   const typed = input.replace(/\s+/g, '').split('?')[0]!.split(/[/:]/).at(-1)!, code = asDigits(typed)
   const length = code.replaceAll('-', '').length

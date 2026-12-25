@@ -53,7 +53,7 @@ export type Fact = { label: string; value: string }
 export function factsOf(node: { kind: string; props: Record<string, unknown> }, figures?: Figures | null): Fact[] {
   if (figures) {
     const sums = [[`Hạn mức năm ${figures.nam}`, figures.han_muc], ['Đã duyệt', figures.da_duyet], ['Đang chờ duyệt', figures.dang_cho]] as const
-    return [...node.kind === 'Unit' ? [{ label: 'Người đứng đầu', value: figures.head_label || 'Chưa có' }] : [],
+    return [...node.kind === 'Unit' && figures.head_label ? [{ label: 'Vai trò duyệt', value: figures.head_label }] : [],
       ...sums.flatMap(([label, n]) => (n == null ? [] : [{ label, value: money(Number(n)) }])),
       ...figures.so_de_nghi == null ? [] : [{ label: `${T('deNghi')} trong năm`, value: number(Number(figures.so_de_nghi), 0) }]].slice(0, 4)
   }

@@ -31,8 +31,8 @@ const REQUESTS = [
   { key: 'Request:import:3', label: 'Thiết bị · 06/04/2026', unit: 'kd', process: 'mua-sam', amount: 25e6, status: 'rejected', submittedAt: '2026-04-06', decidedAt: '2026-04-06' },
 ]
 // The table as Flowable runs it (hit policy FIRST), for the fake gateway.
-const capDuyet = (v: { cb_found?: boolean; dm_found?: boolean; dm_con_lai: number; dm_nguong_truong_phong: number; soTien: number }): [string, string] => (!v.cb_found ? ['ban-giam-doc', 'Không xác định được đơn vị của người gửi'] : !v.dm_found ? ['ban-giam-doc', 'Đơn vị chưa có định mức năm nay']
-  : v.dm_con_lai < v.soTien ? ['ban-giam-doc', 'Vượt định mức còn lại của đơn vị'] : v.dm_nguong_truong_phong < v.soTien ? ['ban-giam-doc', 'Vượt ngưỡng Trưởng phòng được duyệt'] : ['truong-phong', ''])
+const capDuyet = (v: { cb_found?: boolean; dm_found?: boolean; dm_con_lai: number; dm_nguong_truong_phong: number; soTien: number }): [string, string] => (!v.cb_found ? ['ban-giam-doc', 'Không xác định được đơn vị của người gửi'] : !v.dm_found ? ['ban-giam-doc', 'Đơn vị chưa có ngân sách năm nay']
+  : v.dm_con_lai < v.soTien ? ['ban-giam-doc', 'Vượt phần ngân sách còn lại của đơn vị'] : v.dm_nguong_truong_phong < v.soTien ? ['ban-giam-doc', 'Vượt mức Trưởng phòng được duyệt'] : ['truong-phong', ''])
 
 type HarnessDb = {
   requests?: typeof REQUESTS
@@ -104,7 +104,7 @@ test('a run: each request twice through the deployed table, the moves summed, no
   const s = res.json<MoPhongRunResponse>()
   assert.deepEqual([s.nam, s.soDeNghi, s.doiCap, s.len, s.ve, s.tien], [2026, 3, 1, 1, 0, 35e6])
   assert.deepEqual(s.danhSach.map((x) => [x.key, x.tu, x.den, x.lyDo, x.donVi]),
-    [['Request:import:1', 'truong-phong', 'ban-giam-doc', 'Vượt ngưỡng Trưởng phòng được duyệt', 'Phòng Marketing']])
+    [['Request:import:1', 'truong-phong', 'ban-giam-doc', 'Vượt mức Trưởng phòng được duyệt', 'Phòng Marketing']])
   assert.equal(calls.execute.length, 6, 'two runs per request')
   assert.ok(calls.execute.every((b) => b.decisionKey === 'muaSam_capDuyet'))
   assert.deepEqual(calls.execute.filter((b) => b.inputVariables.soTien === 35e6).map((b) => b.inputVariables.dm_nguong_truong_phong).sort(), [30e6, 50e6])

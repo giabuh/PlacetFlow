@@ -17,6 +17,8 @@ const REPO = 'https://github.com/giabuh/PlacetFlow'
 export const TEXT = {
   follow: 'Xem từng bước',
   tryIt: 'Thử với tài khoản mẫu',
+  needsPassword: 'Tài khoản mẫu cần mật khẩu. Người đã gửi bạn trang này có mật khẩu đó.',
+  picture: 'Đây là ảnh chụp, bấm vào ảnh không mở gì.',
   example: 'Ví dụ minh họa',
   examples: 'Chọn một ví dụ',
   stepsTitle: 'Một đề nghị đi qua những ai',
@@ -26,7 +28,7 @@ export const TEXT = {
   checkLead: 'Người nhận quét mã QR trên giấy hoặc nhập mã của tờ giấy. Không cần tài khoản.',
   accountsTitle: 'Thử với bốn tài khoản mẫu',
   accountsLead: 'Mỗi người thấy đúng việc của mình. Gửi ở tài khoản đầu, rồi duyệt ở tài khoản sau.',
-  password: 'Bốn tài khoản dùng chung một mật khẩu. Hãy hỏi người đã gửi bạn trang này.',
+  password: 'Bốn tài khoản dùng chung một mật khẩu. Người đã gửi bạn trang này có mật khẩu đó; chưa có thì hãy hỏi họ trước.',
   passwordSource: 'Người cài đặt xem dòng DEMO_USER_PASSWORD trong tệp .env. Bản trực tuyến của cuộc thi dùng mật khẩu gửi kèm thư dự thi.',
   qr: 'Trên giấy thật, chỗ này là mã QR để ai cũng kiểm tra được.',
   about: 'PlacetFlow là phần mềm mã nguồn mở',

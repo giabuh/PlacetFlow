@@ -4,7 +4,7 @@
 import type { KhaiNiemEntry, NganSachSoSanh } from '../../../../server/ekg/types.ts'
 
 export type TuDienWarn = 'chua-co-goc' | 'nhieu-goc'
-const WARN: Record<TuDienWarn, string> = { 'chua-co-goc': 'Chưa có nguồn được tin', 'nhieu-goc': 'Nhiều nguồn cùng được tin' }
+const WARN: Record<TuDienWarn, string> = { 'chua-co-goc': 'Chưa có nguồn làm chuẩn', 'nhieu-goc': 'Nhiều nguồn cùng làm chuẩn' }
 
 export type TuDienInput<
   K extends { canhBao: TuDienWarn[] } = KhaiNiemEntry,

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { isLienThong, fetchProposal, shapeText, decisionValues } from '../lien-thong.ts'
+import { correction, isLienThong, fetchProposal, shapeText, decisionValues } from '../lien-thong.ts'
 
 test('a confirmation task is known by its process key; its proposal loads, a failure says so', async () => {
   assert.equal(isLienThong({ processKey: 'xac-nhan-lien-thong' }), true)
@@ -37,4 +37,14 @@ test('a conflict sends the chosen value only to fix by it, a reason only with th
   assert.deepEqual(decisionValues({ decision: 'tu-choi', lyDo: 'Sai mã' }, true), { decision: 'tu-choi', lyDo: 'Sai mã' })
   assert.deepEqual(decisionValues({ decision: 'ap-dung', lyDo: 'gõ nhầm' }, true), { decision: 'ap-dung', lyDo: undefined })
   assert.deepEqual(decisionValues({ decision: 'da-sua' }, true), { decision: 'da-sua' })
+})
+
+test('who corrects a value is said before the press and in the answer; only what the product sends settles by itself (D75)', () => {
+  const own = correction({ muc: 'tu-doc', nguon: 'Đối tượng thanh toán', phongBan: 'Phòng Kế toán' }), all = JSON.stringify(own)
+  assert.match(own.before, /không tự sửa được.*bạn sửa ở “Đối tượng thanh toán” trong phần mềm của Phòng Kế toán.*Việc cần làm/)
+  assert.deepEqual([own.press, own.said.title], ['Đồng ý, tôi sẽ sửa', 'Đã đồng ý, dữ liệu chưa đổi'])
+  assert.doesNotMatch(all, /tự xong/)
+  assert.match(correction({ muc: 'tep', nguon: 'Quà tặng', phongBan: 'x', them: true }).said.message, /tự thêm trong tệp “Quà tặng”, rồi tải bản mới lên/)
+  assert.deepEqual(correction({ nguon: 'Đối tượng thanh toán', phongBan: 'Phòng Kế toán' }), own, 'an unknown way promises nothing')
+  assert.match(correction({ muc: 'ghi', nguon: 'x', phongBan: 'Phòng Kế toán' }).before, /PlacetFlow gửi giá trị mới.*tự xong/)
 })

@@ -118,7 +118,7 @@ test('an amount above 90% of the same kind approved in the unit (at least 5): tr
 test('split: requests to the same vendor in the 14 days before, each under the threshold, together over it', () => {
   const i = run({ peers: [peer({ vendor: V, amount: 20e6, submittedAt: '2026-10-25' }), peer({ vendor: V, amount: 15e6, submittedAt: '2026-10-18', status: 'pending' })] }, { amount: 20e6 })
   assert.equal(factor(i, 'anomaly.split')!.level, 'cao')
-  assert.match(factor(i, 'anomaly.split')!.text, /cộng với 2 đề nghị khác trong 14 ngày là 55\.000\.000 đ, vượt mức trưởng đơn vị được tự duyệt \(50\.000\.000 đ\)/)
+  assert.match(factor(i, 'anomaly.split')!.text, /cộng với 2 đề nghị khác trong 14 ngày là 55\.000\.000 đ, vượt mức trưởng phòng được tự duyệt \(50\.000\.000 đ\)/)
   assert.equal(factor(run({ peers: [peer({ vendor: V, amount: 20e6, submittedAt: '2026-10-25' }), peer({ vendor: V, amount: 15e6, submittedAt: '2026-10-17' })] }, { amount: 20e6 }), 'anomaly.split'),
     undefined, '15 days before is outside the window')
   assert.equal(factor(run({ peers: [peer({ vendor: V, amount: 20e6, submittedAt: '2026-10-25' }), peer({ vendor: V, amount: 15e6, submittedAt: '2026-10-18', status: 'rejected' })] }, { amount: 20e6 }), 'anomaly.split'),
@@ -305,7 +305,7 @@ test('a limit of 0 keeps the head\'s threshold: split, first vendor and near-thr
   const near = run({ budget: zero }, { amount: 45e6 })
   assert.equal(factor(near, 'budget.nearThreshold')!.level, 'trung-binh')
   const node = near.graph.nodes.find((n) => n.id === B.key)!
-  assert.equal(node.facts, 'Ngưỡng của trưởng đơn vị 50.000.000 đ', 'the node the threshold factor points at says no limit')
+  assert.equal(node.facts, 'Mức trưởng phòng được duyệt 50.000.000 đ', 'the node the threshold factor points at says no limit')
   for (const i of [split, near]) assert.equal(JSON.stringify(i).includes('Infinity') || JSON.stringify(i).includes('Hạn mức 0'), false)
   // Precedents of the same unit and year, with no vendor: drawn against the category, not the budget node left out.
   const precedents = run({ budget: zero, peers: [1, 2, 3].map((m) => peer({ amount: 30e6, category: 'phan-mem', submittedAt: `2026-0${m}-01` })) }, { amount: 30e6 })

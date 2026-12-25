@@ -9,7 +9,7 @@ const at = '2026-11-03T02:00:00.000Z'
 const ticket = (o: Partial<PhieuView>): PhieuView => ({ id: 7, ma: 'PT-000007', view: 'ngoai_ncc', nguon: 'Nhà cung cấp', phongBan: 'Phòng Mua hàng', donVi: 'mh', thaoTac: 'sua', ['kh' + 'oa']: { cot: 'ma', nhan: 'Mã', giaTri: 'NCC-07' },
   truong: [{ cot: 'stk', nhan: 'Số tài khoản', cu: '1903', moi: '1904', khaiNiem: null }], lyDo: { loai: 'ho-so', tieuDe: 'Đổi tài khoản An Phát' }, hoSo: 'p1', trangThai: 'cho-xac-nhan', muc: 'tep',
   taoLuc: at, doiLuc: at, khopLuc: null, khopBan: null, loiNhan: null, guiLoi: null, quaHan: false, nhatKy: [], ...o }) as unknown as PhieuView
-const group = (...phieu: PhieuView[]): PhieuSourceGroup => ({ view: 'ngoai_ncc', nhan: 'Nhà cung cấp', phongBan: 'Phòng Mua hàng', donVi: 'mh', muc: 'tep', apNgay: false, coDiaChi: false, laChu: true, phieu })
+const group = (...phieu: PhieuView[]): PhieuSourceGroup => ({ view: 'ngoai_ncc', nhan: 'Nhà cung cấp', phongBan: 'Phòng Mua hàng', donVi: 'mh', muc: 'tep', apNgay: false, coDiaChi: false, laChu: true, xemDuoc: false, phieu })
 const open = (o: Partial<OpenItem>): OpenItem => ({ id: 1, loai: 'xung-dot', state: 'mo', unit: 'mh', unitName: 'Phòng Mua hàng', title: 'Dữ liệu lệch', view: 'ngoai_ncc', taoLuc: at, ...o })
 const one = (p: Partial<PhieuView>) => viecOf([], [], [group(ticket(p))])[0]!
 
@@ -29,7 +29,8 @@ test('a ticket says what changes and why, and its state to the one who has to ac
 test('a fix in a file is done by its new version; a refusal says who and why', () => {
   const fix = one({ trangThai: 'dang-ap-dung', viecId: 'tk-2' })
   assert.deepEqual([fix.state.label, fix.upload], ['Chờ bạn sửa', 'ncc'])
-  assert.equal(one({ trangThai: 'dang-ap-dung', viecId: 'tk-2', muc: 'tu-doc' }).upload, undefined, 'their own software: the step says so')
+  assert.equal(one({ trangThai: 'dang-ap-dung', viecId: 'tk-2', muc: 'tu-doc' }).upload, undefined, 'their own software: no file to send')
+  assert.equal(one({ trangThai: 'dang-ap-dung', viecId: 'tk-2', muc: 'tu-doc' }).note, 'Bạn cần tự sửa ở “Nhà cung cấp” trong phần mềm của Phòng Mua hàng. Yêu cầu tự đóng khi thấy giá trị mới.')
   assert.equal(one({ trangThai: 'dang-ap-dung' }).upload, undefined, 'somebody else fixes it')
   assert.equal(one({ trangThai: 'tu-choi', nhatKy: [{ trangThai: 'tu-choi', boi: 'tp.mh', luc: at, ghiChu: 'Số cũ đúng' }] }).note, 'Số cũ đúng · tp.mh')
   assert.equal(one({ trangThai: 'tu-choi', loiNhan: 'Mã không có', nhatKy: [{ trangThai: 'tu-choi', boi: 'he-thong', luc: at, ghiChu: null }] }).note, 'Mã không có')
@@ -49,8 +50,12 @@ test('what waits for the reader comes first, the oldest on top; what is over com
 })
 
 test('differing values: ours, theirs and whose; nothing when no department is to be followed', () => {
-  const p = { loai: 'xung-dot', conceptLabel: 'Số tài khoản', entityLabel: 'Công ty In Mẫu', master: { department: 'Phòng Vật tư' }, deviating: { view: 'a' }, members: [{ view: 'a', department: 'Phòng Hành chính', value: '190355550770' }, { view: 'b', department: 'Phòng Vật tư', value: '190355550777', master: true }] }
-  assert.deepEqual(differing(p), { title: 'Số tài khoản của Công ty In Mẫu', ours: '190355550770', theirs: '190355550777', other: 'Phòng Vật tư' })
+  const p = { loai: 'xung-dot', conceptLabel: 'Số tài khoản', entityLabel: 'Công ty In Mẫu', master: { department: 'Phòng Vật tư' }, deviating: { view: 'a' }, concept: 'bankAccount',
+    members: [{ view: 'a', label: 'Đối tác', department: 'Phòng Hành chính', value: '190355550770', muc: 'tu-doc', docLuc: at }, { view: 'b', department: 'Phòng Vật tư', value: '190355550777', master: true }] }
+  const d = differing(p)!
+  assert.deepEqual([d.title, d.ours, d.theirs, d.other], ['Số tài khoản của Công ty In Mẫu', '190355550770', '190355550777', 'Phòng Vật tư'])
+  assert.deepEqual([d.oursFrom, d.theirsFrom], ['Danh sách “Đối tác”, đọc lúc 03/11/2026 09:00', 'Phần mềm của phòng, không rõ đọc lúc nào'], 'what is not known is said')
+  assert.match(d.doubts.join(' '), /Không rõ ai đã ghi.*lấy làm chuẩn, chưa phải là đã kiểm tra.*gọi nhà cung cấp theo số điện thoại trên hợp đồng/)
   assert.equal(differing({ ...p, master: null }), null)
   assert.equal(differing({ loai: 'gop' }), null)
   assert.deepEqual([tail('190355550777'), tail('1904')], ['…0777', '1904'])

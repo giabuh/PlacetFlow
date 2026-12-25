@@ -169,6 +169,29 @@ test('who already administers is saved without that question, and the role of a 
   assert.deepEqual(sent()[0].body?.roles, ['quan-tri-he-thong'])
 })
 
+test('the account that may do everything is shown as that, and saving it sends nothing of it; nobody is offered it (K2.1)', async () => {
+  const { page, sent, settle } = await open('People', people([{ ...PERSON, roles: ['nhan-vien'], full: true }]), { roles: [...ROLES, { ma: 'admin', ten: 'Quản trị toàn quyền hệ thống' }] })
+  assert.match(page.text, /Toàn quyền, Nhân viên/)
+  await page.click('person-an')
+  assert.ok(page.el('person-full'))
+  assert.match(page.text, /Quyền quản trị: Toàn quyền.*Có mọi vai trò trong hệ thống/)
+  assert.equal(page.el('person-right-quan-tri-he-thong'), null, 'no box that says less than the line above it')
+  await (page.need('person-role').props.onClick as () => void)()
+  await settle()
+  const words = (n: { text: string; children: unknown[] }): string => n.text + (n.children as typeof n[]).map(words).join('|')
+  assert.doesNotMatch(words(page.find((p) => p.role === 'listbox')! as never), /toàn quyền/i)
+  await type(page, 'person-firstName', 'Ân')
+  await page.press('Lưu')
+  await settle()
+  assert.deepEqual([sent()[0].body?.roles, sent()[0].body?.had], [['nhan-vien'], ['nhan-vien']])
+})
+
+test('a locked person keeps their title only as what it was', async () => {
+  const { page } = await open('People', people([{ ...LOCKED, unit: 'kho', title: 'Trưởng Kho' }, { ...OTHER, unit: 'kho', title: 'Thủ kho' }]))
+  assert.match(page.text, /Trước khi khóa: Trưởng Kho/)
+  assert.doesNotMatch(page.text, /Trước khi khóa: Thủ kho/)
+})
+
 test('closing with something typed asks first; with nothing typed it closes', async () => {
   const { page } = await open('People', people([PERSON]))
   await page.click('person-an')
@@ -487,7 +510,7 @@ test('a saved role and a saved unit are announced, so the other screens read the
 
 test('a role says what it opens and which steps it does; a role that does nothing yet says that too', async () => {
   const role = (ma: string, more = {}) => ({ ma, ten: ma, phong_ban: '', kind: 'custom', holders: 1, steps: [], ...more })
-  const about = async (r: object) => (await open('Roles', () => ({ rows: [r], unlabeled: [] }))).page.text
+  const about = async (r: object) => (await open('Roles', (c) => (c.path === '/role-admin' ? { rows: [r], unlabeled: [] } : undefined))).page.text
   assert.match(await about(role('quan-tri-he-thong', { kind: 'system' })), /Mở được .*Người và đơn vị.*Trạng thái hệ thống, Tên tổ chức/)
   assert.match(await about(role('ke-toan', { steps: [1, 2, 3, 4].map((n) => ({ process: `Loại ${n}`, step: 'Kế toán kiểm tra' })) })), /Làm bước Kế toán kiểm tra \(Loại 1\), .* và 1 bước khác\./)
   assert.match(await about(role('truong-kho', { kind: 'unit', unit: 'kho', phong_ban: 'Kho' })), /Duyệt đề nghị của Kho ở các bước dành cho người đứng đầu đơn vị\. .*Dữ liệu của phòng/)
@@ -497,8 +520,24 @@ test('a role says what it opens and which steps it does; a role that does nothin
   assert.doesNotMatch(unread, /Chưa có bước nào/)
 })
 
+test('the unit of a role is chosen from the units; a name that is no unit stays for its own role only (K2.12)', async () => {
+  const { page, settle, sent } = await open('Roles', (c) => (c.path === '/role-admin' ? { rows: [{ ma: 'thu-ky', ten: 'Thư ký', phong_ban: 'Văn phòng cũ', kind: 'custom', holders: 0, steps: [] }], unlabeled: [] } : undefined))
+  const words = (n: { text: string; children: unknown[] }): string => n.text + (n.children as typeof n[]).map(words).join('|')
+  const choices = async () => { await (page.need('role-group').props.onClick as () => void)(); await settle(); return words(page.find((p) => p.role === 'listbox')! as never) }
+  await page.press('Đổi tên')
+  assert.match(await choices(), /Không thuộc đơn vị nào.*Văn phòng cũ.*Kho.*Xưởng/)
+  await page.press('Hủy')
+  await page.click('role-add')
+  const fresh = await choices()
+  assert.match(fresh, /Không thuộc đơn vị nào.*Kho.*Xưởng/)
+  assert.doesNotMatch(fresh, /Văn phòng cũ/)
+  await type(page, 'role-name', 'Thủ quỹ')
+  await submit(page)
+  assert.deepEqual(sent()[0]!.body, { ten: 'Thủ quỹ', phong_ban: '' })
+})
+
 test('the holders of a role lead to those people, and a role with no name yet is asked for one', async () => {
-  const { page } = await open('Roles', () => ({ rows: [{ ma: 'ke-toan', ten: 'Kế toán', phong_ban: '', kind: 'custom', holders: 4, steps: [] }, { ma: 'kho', ten: 'Kho', phong_ban: '', kind: 'custom', holders: 0, steps: [] }], unlabeled: ['khao-thi'] }))
+  const { page } = await open('Roles', (c) => (c.path !== '/role-admin' ? undefined : { rows: [{ ma: 'ke-toan', ten: 'Kế toán', phong_ban: '', kind: 'custom', holders: 4, steps: [] }, { ma: 'kho', ten: 'Kho', phong_ban: '', kind: 'custom', holders: 0, steps: [] }], unlabeled: ['khao-thi'] }))
   assert.equal(page.find((p) => String(p.href).includes('vai-tro='))!.props.href, '#/nguoi-dung?vai-tro=ke-toan')
   assert.match(page.text, /Chưa có ai/)
   assert.match(page.text, /khao-thi/)

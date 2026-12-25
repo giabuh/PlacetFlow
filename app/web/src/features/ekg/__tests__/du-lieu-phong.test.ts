@@ -42,6 +42,7 @@ test('nothing to do: no such part, the files with their age, and a head may uplo
   assert.equal(page.el('can-xu-ly'), null)
   assert.equal(page.el('yeu-cau-sua'), null)
   assert.match(page.text, /Quà tặng12 dòng · cập nhật/)
+  assert.doesNotMatch(page.text, /Tự cập nhật/)
   assert.doesNotMatch(page.text, /Tài sản/, 'the sources of other units are not this head\'s')
   assert.deepEqual(uploads, [true])
 })
@@ -59,6 +60,20 @@ test('the name of a data set opens its rows for whoever may read them, and stays
   const link = (page: { find: (test: (p: Record<string, unknown>) => unknown) => unknown }) => page.find((p) => p.href === '#/lien-thong/tep/qua')
   assert.ok(link((await mount({ '/lien-thong/cua-toi': MINE([file({ xemDuoc: true })]) })).page))
   assert.equal(link((await mount()).page), null)
+})
+
+test('the software of the unit opens its rows for the head; what stays shut has a lock and the list says who may open it (H40)', async () => {
+  const own = (o: Record<string, unknown> = {}) => ({ nguon: [...GROUPS().nguon, { view: 'kt_dt', nhan: 'Đối tượng', phongBan: 'Phòng Marketing', donVi: 'mkt', muc: 'tu-doc', apNgay: false, coDiaChi: false, laChu: true, xemDuoc: true, phieu: [], ...o }] })
+  const map = { ...MAP(), sources: [...MAP().sources, { key: 'c', view: 'kt_dt', label: 'Đối tượng', department: 'Phòng Marketing', records: 10, linked: 1, tep: false }] }
+  const mine = MINE([file({ xemDuoc: true })])
+  const { page } = await mount({ '/lien-thong/phieu': own(), '/lien-thong/ban-do': map, '/lien-thong/cua-toi': mine })
+  assert.ok(page.find((p) => p.href === '#/lien-thong/tep/kt_dt?tu=phan-mem'))
+  assert.match(page.text, /10 dòng · đọc từ phần mềm của phòng/)
+  assert.doesNotMatch(page.text, /hình khóa|Không mở được/)
+  const people = await mount({ '/lien-thong/phieu': own({ xemDuoc: false }), '/lien-thong/ban-do': map, '/lien-thong/cua-toi': mine })
+  assert.match(people.page.text, /có thông tin cá nhân chỉ xem được trong phần mềm của phòng.*Không mở được: .*Đối tượng/)
+  const board = await mount({ '/lien-thong/phieu': own({ laChu: false, xemDuoc: false }), '/lien-thong/ban-do': map, '/lien-thong/cua-toi': MINE([], []) })
+  assert.match(board.page.text, /Dòng có hình khóa: chỉ trưởng đơn vị giữ dữ liệu đó mở được/)
 })
 
 test('what another unit has to settle about data that is not here is left out for a head, and stays for who answers for no unit', async () => {
@@ -82,7 +97,8 @@ test('two values that differ stand in the row, and following the other departmen
   assert.match(page.text, /Cần bạn xử lý \(1\)/)
   assert.match(page.text, /Phòng bạn ghi 190355550770, Phòng Mua hàng ghi 190355550777/)
   await page.press('Sửa theo …0777')
-  await page.press('Sửa theo'); await page.settle(); await page.settle()
+  assert.match(page.need('ai-sua').text, /PlacetFlow không tự sửa được.*Việc cần làm/, 'who corrects it, before the press')
+  await page.press('Đồng ý, tôi sẽ sửa'); await page.settle(); await page.settle()
   assert.deepEqual(sent.find(([p, o]) => p === '/tasks/tk-3' && o?.method === 'POST')![1]!.body, { values: { decision: 'da-sua' } })
   assert.equal(sent.filter(([p]) => p === '/lien-thong/ban-do').length, 2, 'the list is read again')
   assert.equal(refreshed.length, 1, 'and the work of the whole page, which held this task')

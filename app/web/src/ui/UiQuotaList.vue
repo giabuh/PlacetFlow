@@ -11,7 +11,7 @@ type QuotaTone = 'current' | 'wait' | 'bad'
 
 const props = defineProps({
   quotas: { type: Array as PropType<QuotaItem[]>, required: true },
-  empty: { type: String, default: 'Chưa có định mức.' },
+  empty: { type: String, default: 'Chưa có ngân sách.' },
   onSource: { type: Function as PropType<((q: QuotaItem) => void) | null>, default: null },
 })
 

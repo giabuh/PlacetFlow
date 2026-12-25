@@ -101,7 +101,7 @@ test('the form says which field finds suppliers and where the name of an unliste
 
 test('before sending, the catalog names who may be asked: the head of the own unit, a group by its name, nobody guessed', async (t) => {
   const steps = async (xml?: string) => (await (await site(t, { xml })).call('GET', '/api/processes')).json()[0].steps
-  assert.deepEqual(await steps(), [{ id: 'tpReview', name: 'Trưởng phòng duyệt', state: 'maybe', who: 'Trưởng đơn vị của bạn', review: true }, { id: 'bgdReview', name: 'Ban Giám đốc duyệt', state: 'maybe', who: 'Ban Giám đốc', when: 'khi vượt phần ngân sách còn lại của đơn vị hoặc vượt ngưỡng Trưởng phòng được duyệt', review: true }, { id: 'issue', name: 'Cấp phiếu phê duyệt', state: 'next' }], 'the rule, and no figure of it')
+  assert.deepEqual(await steps(), [{ id: 'tpReview', name: 'Trưởng phòng duyệt', state: 'maybe', who: 'Trưởng đơn vị của bạn', review: true }, { id: 'bgdReview', name: 'Ban Giám đốc duyệt', state: 'maybe', who: 'Ban Giám đốc', when: 'khi vượt phần ngân sách còn lại của đơn vị hoặc vượt mức Trưởng phòng được duyệt', review: true }, { id: 'issue', name: 'Cấp phiếu phê duyệt', state: 'next' }], 'the rule, and no figure of it')
   const other = await steps(PURCHASE.replaceAll('can_bo:ma_cb=initiator', 'can_bo:ma_cb=title').replaceAll('candidateGroups="ban-giam-doc"', 'candidateGroups="nhom-la"'))
   assert.deepEqual(other.map((s: { who?: string }) => s.who), [undefined, undefined, undefined])
 })
@@ -114,7 +114,7 @@ test('a head who sends reads who decides instead of them; with a second head it 
 })
 
 test('a purchase without a supplier passes the check of its form, and the reason names the field it is about', async (t) => {
-  const missing = 'Nhà cung cấp chưa có trong danh sách của Phòng Mua hàng', budget = 'Đơn vị chưa có định mức ngân sách năm nay'
+  const missing = 'Nhà cung cấp chưa có trong danh sách của Phòng Mua hàng', budget = 'Đơn vị chưa có ngân sách năm nay'
   const ask = async (reasons: string[]) => (await (await site(t, { reasons })).call('POST', '/api/agent/preflight', { processId: 'mua-sam:1:1', values: { title: 'Máy tính', tenNcc: 'Cửa hàng Minh' }, rulesOnly: true })).json()
   const one = await ask([missing])
   assert.deepEqual([one.missing, one.rule.reasons, one.about], [[], [missing], { [missing]: 'mstNcc' }])

@@ -66,7 +66,7 @@ if (reload) watch(reload, load)
 const card = (key: string) => routeOf('mucToChuc', { key }, ngay.value ? { ngay: ngay.value } : {})
 type Unit = NonNullable<TheoNgayData['homNay']['don_vi']>[number]
 const rows = computed(() => units.value?.homNay.don_vi ?? [])
-const about = (u: Unit) => [u.head_label ? `Đứng đầu: ${u.head_label}` : 'Chưa có người đứng đầu', u.han_muc != null && `đã duyệt ${money(Number(u.da_duyet ?? 0))} trong hạn mức ${money(Number(u.han_muc))}`].filter(Boolean).join(' · ')
+const about = (u: Unit) => [u.head_label && `Vai trò duyệt: ${u.head_label}`, u.han_muc != null && `đã duyệt ${money(Number(u.da_duyet ?? 0))} trong hạn mức ${money(Number(u.han_muc))}`].filter(Boolean).join(' · ')
 
 const MENU = [{ id: 'jsonld', label: 'Tải dữ liệu JSON-LD' }, { id: 'ngsi', label: 'Tải dữ liệu NGSI-LD' }, { id: 'xem', label: 'Xem tệp đã xuất' }, { id: 'chieu', label: 'Màn hình trình chiếu' }]
 const saving = ref(false)

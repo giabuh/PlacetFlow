@@ -67,13 +67,13 @@ test('a unit line shows a dash for every figure the viewer may not read', () => 
 
 test('a change prints only the fields that changed', () => {
   assert.equal(changeText({ kind: 'Budget', truoc: { limit: 500_000_000, headThreshold: 10 }, sau: { limit: 600_000_000, headThreshold: 10 } }), 'Hạn mức: 500.000.000 đ → 600.000.000 đ')
-  assert.equal(changeText({ kind: 'Budget', truoc: { limit: 5, headThreshold: 10 }, sau: { limit: 5, headThreshold: 20 } }), 'Ngưỡng trưởng đơn vị: 10 đ → 20 đ')
+  assert.equal(changeText({ kind: 'Budget', truoc: { limit: 5, headThreshold: 10 }, sau: { limit: 5, headThreshold: 20 } }), 'Mức trưởng phòng được duyệt: 10 đ → 20 đ')
   assert.equal(changeText({ kind: 'Budget', truoc: { limit: null, headThreshold: 10 }, sau: { limit: 7, headThreshold: 10 } }), 'Hạn mức: — → 7 đ')
   assert.equal(changeText({ kind: 'Unit', truoc: { label: 'A', head: 'h' }, sau: { label: 'B', head: 'h' } }), 'Tên: A → B')
-  assert.equal(changeText({ kind: 'Unit', truoc: { label: 'A', head: 'tp-a' }, sau: { label: 'A', head: 'tp-b', head_label: 'Trưởng B' } }), 'Trưởng: tp-a → tp-b')
+  assert.equal(changeText({ kind: 'Unit', truoc: { label: 'A', head: 'tp-a' }, sau: { label: 'A', head: 'tp-b', head_label: 'Trưởng B' } }), 'Vai trò duyệt: tp-a → tp-b')
   assert.equal(changeText({ kind: 'Process', truoc: { label: 'X', version: 3 }, sau: { label: 'X', version: 4 } }), 'Phiên bản: 3 → 4')
   assert.equal(changeText({ kind: 'Process', truoc: { label: 'X', version: 3 }, sau: { label: 'Y', version: 4 } }), 'Tên: X → Y; Phiên bản: 3 → 4')
-  assert.equal(changeText({ kind: 'Unit', truoc: null, sau: { label: 'B', head: 'h' } }), 'Mới ghi nhận: Tên B; Trưởng h')
+  assert.equal(changeText({ kind: 'Unit', truoc: null, sau: { label: 'B', head: 'h' } }), 'Mới ghi nhận: Tên B; Vai trò duyệt h')
   assert.equal(changeText({ kind: 'Process', truoc: { label: 'X', version: 3 }, sau: null }), 'Đã gỡ')
 })
 

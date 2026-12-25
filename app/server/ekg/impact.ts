@@ -117,8 +117,8 @@ export function impactOf({ request: r, slice, viewer, today, held }: {
   // Budget: this request is judged by its own share on top of what is approved. What waits beside it is said as a factor of its own.
   let budget: ImpactBudget | null = null
   if (!b) {
-    add('budget.none', 'budget', null, `${unitName} chưa có định mức năm ${r.year}: chưa đủ dữ liệu về ngân sách.`, { unit: r.unit, year: r.year },
-      [here, { fact: 'không có định mức' }])
+    add('budget.none', 'budget', null, `${unitName} chưa có ngân sách năm ${r.year} trong dữ liệu, nên chưa biết còn lại bao nhiêu.`, { unit: r.unit, year: r.year },
+      [here, { fact: 'chưa có ngân sách' }])
   } else {
     // Budget year of spending: approved by the year it was decided (as api.dinh_muc_con_lai), pending by the year it was sent.
     const ofUnit = all.filter((p) => p.props.unit === r.unit)
@@ -158,8 +158,8 @@ export function impactOf({ request: r, slice, viewer, today, held }: {
   }
 
   if (head && r.amount >= T.nearThreshold * head && r.amount <= head) {
-    add('budget.nearThreshold', 'budget', 'trung-binh', `Số tiền ${vnd(r.amount)} sát mức trưởng đơn vị được tự duyệt (${vnd(head)}).`,
-      { amount: r.amount, headThreshold: head }, [here, { edge: 'chargedTo' }, { node: slice.budget!.key, label: slice.budget!.label }, { fact: `ngưỡng ${vnd(head)}` }])
+    add('budget.nearThreshold', 'budget', 'trung-binh', `Số tiền ${vnd(r.amount)} sát mức trưởng phòng được tự duyệt (${vnd(head)}).`,
+      { amount: r.amount, headThreshold: head }, [here, { edge: 'chargedTo' }, { node: slice.budget!.key, label: slice.budget!.label }, { fact: `mức trưởng phòng được duyệt ${vnd(head)}` }])
   }
 
   // Precedent: the same kind, the same unit or vendor, a close amount, decided in the 12 months before.
@@ -212,7 +212,7 @@ export function impactOf({ request: r, slice, viewer, today, held }: {
     })
     const total = sum(group) + r.amount
     if (group.length && total > head) {
-      add('anomaly.split', 'anomaly', 'cao', `Có thể là một khoản bị chia nhỏ: cộng với ${group.length} đề nghị khác trong 14 ngày là ${vnd(total)}, vượt mức trưởng đơn vị được tự duyệt (${vnd(head)}).`,
+      add('anomaly.split', 'anomaly', 'cao', `Có thể là một khoản bị chia nhỏ: cộng với ${group.length} đề nghị khác trong 14 ngày là ${vnd(total)}, vượt mức trưởng phòng được tự duyệt (${vnd(head)}).`,
         { count: group.length, total, headThreshold: head }, [here, ...atVendor, { fact: `cùng với: ${named(group, group.length)}` }], group.map((p) => p.key))
     }
   }
@@ -303,7 +303,7 @@ function graphOf(r: RequestFacts, slice: ImpactSlice, factors: ImpactFactor[], v
   // A budget with a limit of 0 is drawn only when a factor points at it (the head's threshold), and then without a limit.
   const limit = slice.budget?.props.limit
   if (slice.budget && (limit! > 0 || factors.some((f) => f.path.some((s) => (s as { node?: string }).node === slice.budget!.key)))) {
-    put(slice.budget.key, slice.budget.label, 1, 'Tài chính · tc_dinh_muc', limit! > 0 ? `Hạn mức ${vnd(limit!)}` : `Ngưỡng của trưởng đơn vị ${vnd(slice.budget.props.headThreshold)}`)
+    put(slice.budget.key, slice.budget.label, 1, 'Tài chính · tc_dinh_muc', limit! > 0 ? `Hạn mức ${vnd(limit!)}` : `Mức trưởng phòng được duyệt ${vnd(slice.budget.props.headThreshold)}`)
     link(r.key, slice.budget.key, 'chargedTo')
   }
   // The unit hangs off the budget node: without that node it would float unlinked.

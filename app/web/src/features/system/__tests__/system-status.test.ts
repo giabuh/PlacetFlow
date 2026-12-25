@@ -28,7 +28,7 @@ test('all well is one sentence with the time, and nothing to look at', async () 
   assert.match(page.text, /Đã kiểm tra lúc 11:40:00/)
   assert.doesNotMatch(page.text, /Cần xem/)
   // Somebody complained all the same: what to try, and what to pass on.
-  assert.match(page.text, /vẫn thấy trang chạy lạ\?.*tải lại trang.*gửi cho người hỗ trợ/)
+  assert.match(page.text, /vẫn thấy trang chạy lạ\?.*tải lại trang.*gửi cho người đã cài hệ thống/)
   let copied = ''
   Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { clipboard: { writeText: async (t: string) => { copied = t } } } })
   ;(globalThis as unknown as { location: unknown }).location = { origin: 'https://pf.congty.vn' }
@@ -79,10 +79,10 @@ test('a check that did not come through says so and is tried again', async () =>
 
 test('what can be joined to other software is in one place; without a model the assistant still answers', async () => {
   const page = await open(() => status(but('ai', { ok: true, off: true })))
-  assert.match(page.text, /Kết nối với phần mềm khác[\s\S]*Claude hoặc ChatGPT[\s\S]*Chưa bật trên máy chủ này[\s\S]*Cấu hình dữ liệu[\s\S]*phần mềm của từng phòng[\s\S]*Báo tin sang phần mềm khác[\s\S]*Chưa bật[\s\S]*Tiện ích mở rộng/)
+  assert.match(page.text, /Kết nối với phần mềm khác[\s\S]*Claude hoặc ChatGPT[\s\S]*ngay trong Claude hoặc ChatGPT[\s\S]*Chưa bật: người đã cài hệ thống bật trên máy chủ[\s\S]*mọi trang vẫn dùng như thường[\s\S]*Cấu hình dữ liệu[\s\S]*phần mềm của từng phòng[\s\S]*Báo tin sang phần mềm khác[\s\S]*Chưa bật[\s\S]*Tiện ích mở rộng/)
   assert.ok(page.find((p) => p.href === '#/lien-thong/cau-hinh') && page.find((p) => String(p.href).startsWith('#/tien-ich') || String(p.href).startsWith('#/plugin')))
   assert.match(page.text, /Trợ lý vẫn trả lời, theo quy tắc có sẵn/)
-  assert.match(page.text, /Người cài đặt hệ thống bật trên máy chủ\.Chi tiết kỹ thuật[^]*WEBHOOK_URL/)
+  assert.match(page.text, /người đã cài hệ thống bật trên máy chủ\.Chi tiết kỹ thuật[^]*WEBHOOK_URL/)
   assert.equal(page.text.match(/WEBHOOK_URL/g)!.length, 1, 'the names of settings stand behind Chi tiết kỹ thuật only')
   page.unmount()
 })

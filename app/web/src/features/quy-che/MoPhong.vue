@@ -96,7 +96,7 @@ const columns = [
     <div role="status" aria-live="polite">
       <div v-if="out" class="flex flex-col gap-3">
         <p class="text-body font-medium">{{ simHeadline(out) }}</p>
-        <p v-if="out.vuotDinhMuc" class="text-small">{{ out.vuotDinhMuc }} {{ t('deNghi') }} sẽ vượt định mức còn lại theo hạn mức mới.</p>
+        <p v-if="out.vuotDinhMuc" class="text-small">{{ out.vuotDinhMuc }} {{ t('deNghi') }} sẽ vượt phần ngân sách còn lại nếu theo hạn mức mới.</p>
         <ul v-if="out.theoThang.length" class="flex flex-wrap gap-x-4 gap-y-1 text-small" aria-label="Việc của Ban Giám đốc theo tháng">
           <li v-for="m in out.theoThang" :key="m.thang">{{ monthLabel(m.thang) }}: thêm {{ m.len }}<template v-if="m.ve">, bớt {{ m.ve }}</template></li>
         </ul>

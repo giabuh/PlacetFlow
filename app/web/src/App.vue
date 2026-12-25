@@ -563,7 +563,7 @@ onBeforeUnmount(() => {
     <ListProblem v-if="['lienThong', 'napTep', 'xemDuLieu'].includes(route.name) && !lienThong.loaded && lienThong.failed" what="trang này" :failed="lienThong.failed" :busy="busy" />
     <DuLieuPhong v-if="route.name === 'lienThong' && lienThong.loaded && allowed" :quan-tri="lienThong.value.quanTri" :ban-do="lienThong.value.banDo !== false" :tao-so="createsRegisters" @uploads="uploads = $event" />
     <NapTep v-if="route.name === 'napTep' && lienThong.loaded && allowed" :key="route.query.nguon" :nguon="route.query.nguon" :tao-so="createsRegisters" />
-    <XemDuLieu v-if="route.name === 'xemDuLieu' && lienThong.loaded && allowed" :key="route.params.slug" :slug="route.params.slug" />
+    <XemDuLieu v-if="route.name === 'xemDuLieu' && lienThong.loaded && allowed" :key="route.params.slug" :slug="route.params.slug" :phan-mem="route.query.tu === 'phan-mem'" />
     <CauHinhDuLieu v-if="route.name === 'cauHinhDuLieu' && allowed" :busy="busy" />
     <Account v-if="route.name === 'account'" />
     <HopDen v-if="['hopDen', 'hopDenChiTiet'].includes(route.name) && allowed" :seq="route.params.seq" :username="user.username" :busy="busy" />

@@ -38,11 +38,13 @@ const WRAP = 'mx-auto w-full max-w-portal px-4'
       <section class="bg-paper-soft">
         <div :class="WRAP" class="grid items-center gap-10 py-10 lg:grid-cols-2 lg:py-16">
           <div class="flex min-w-0 flex-col items-start gap-5">
+            <p v-if="org?.orgName" id="ai-van-hanh" class="text-small text-steel wrap-anywhere">Trang này do {{ org.orgName }} vận hành.</p>
             <h1 class="font-display text-hero font-extrabold tracking-page text-balance">{{ sample.title }}</h1>
             <p class="max-w-prose text-title text-steel">{{ sample.lead }}</p>
             <div class="flex flex-wrap gap-2.5">
               <UiButton variant="primary" href="#thu">{{ TEXT.tryIt }}</UiButton>
               <UiButton href="#tung-buoc">{{ TEXT.follow }}</UiButton>
+              <p id="can-mat-khau" class="w-full text-small text-steel">{{ TEXT.needsPassword }}</p>
             </div>
             <Guests class="mt-3 max-w-prose" />
           </div>
@@ -94,8 +96,8 @@ const WRAP = 'mx-auto w-full max-w-portal px-4'
           </div>
           <UiTabs id="screens" v-model="screen" :items="SCREENS" :label="TEXT.screensTitle" />
           <figure :id="`screens-panel-${screen}`" role="tabpanel" :aria-labelledby="`screens-tab-${screen}`" class="flex flex-col gap-3">
-            <figcaption>{{ picture.text }}</figcaption>
-            <picture :key="picture.id" class="mx-auto block w-full overflow-hidden rounded-card border border-ash bg-canvas">
+            <figcaption>{{ picture.text }} <span class="text-steel">{{ TEXT.picture }}</span></figcaption>
+            <picture :key="picture.id" class="mx-auto block w-full overflow-hidden rounded-card border border-ash bg-smoke p-2 sm:p-4">
               <source v-if="picture.phone" media="(max-width: 519px)" :srcset="`/landing/${picture.id}-390.png`" width="780" height="1400" />
               <img :src="`/landing/${picture.id}.png`" :alt="picture.text" width="1440" height="860" loading="lazy" class="block h-auto w-full" />
             </picture>
@@ -121,6 +123,7 @@ const WRAP = 'mx-auto w-full max-w-portal px-4'
           <div class="flex flex-col gap-2">
             <h2 :class="H2">{{ TEXT.accountsTitle }}</h2>
             <p class="text-steel">{{ TEXT.accountsLead }}</p>
+            <p id="mat-khau-chung" class="font-semibold">{{ TEXT.password }}</p>
           </div>
           <ul class="divide-y divide-ash rounded-card border border-ash bg-canvas">
             <li v-for="a in sample.accounts" :key="a.account" class="flex flex-wrap items-center gap-x-5 gap-y-2.5 px-4.5 py-3.5">
@@ -128,16 +131,13 @@ const WRAP = 'mx-auto w-full max-w-portal px-4'
               <UiButton size="sm" @click="login({ loginHint: a.account })">Đăng nhập bằng {{ a.account }}</UiButton>
             </li>
           </ul>
-          <div class="max-w-prose text-steel">
-            <p>{{ TEXT.password }}</p>
-            <UiDisclosure summary="Chi tiết kỹ thuật"><p class="text-small">{{ TEXT.passwordSource }}</p></UiDisclosure>
-          </div>
+          <UiDisclosure class="max-w-prose text-steel" summary="Chi tiết kỹ thuật"><p class="text-small">{{ TEXT.passwordSource }}</p></UiDisclosure>
         </div>
       </section>
     </main>
     <footer class="border-t border-ash">
       <div :class="WRAP" class="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 py-6 text-small text-fog">
-        <p><template v-if="org?.orgName">Trang này do {{ org.orgName }} vận hành. </template>{{ TEXT.about }}.</p>
+        <p>{{ TEXT.about }}.</p>
         <nav :aria-label="TEXT.links" class="flex flex-wrap items-center gap-x-5 gap-y-1"><span>{{ TEXT.links }}:</span><a v-for="l in LINKS" :key="l.href" :href="l.href" class="py-1 text-blue hover:underline">{{ l.label }}</a></nav>
       </div>
     </footer>

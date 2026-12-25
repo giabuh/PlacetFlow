@@ -5,7 +5,7 @@ import type { PhieuSourceGroup, PhieuView } from '../../../../server/ekg/types.t
 import { t, T } from '../../core/terms.ts'
 import { ago, dateTime } from '../../core/format.ts'
 import { KEY } from './ban-do.ts'
-import { changeLines, KIND_TITLE } from './lien-thong.ts'
+import { byHand, changeLines, correction, doubts, KIND_TITLE, placeOf, readFrom } from './lien-thong.ts'
 import type { MapOpenItem, MapSource } from './ban-do.ts'
 
 export type OpenItem = MapOpenItem & { taoLuc?: string; nguoiXuLy?: string; viecId?: string }
@@ -39,7 +39,7 @@ function stateOf(p: PhieuView): Pick<Viec, 'state' | 'note' | 'group'> {
   switch (p.trangThai) {
     case 'cho-xac-nhan': return { state: late(mine ? { label: 'Chờ bạn xác nhận', tone: 'wait' } : { label: `Chờ ${head(p.phongBan)}`, tone: 'current' }), note: '', group }
     case 'dang-ap-dung': return { state: late(mine ? { label: 'Chờ bạn sửa', tone: 'wait' } : { label: 'Đang sửa', tone: 'current' }), group,
-      note: mine && p.muc === 'tep' ? 'Sửa trong tệp rồi tải bản mới. Yêu cầu tự đóng khi thấy giá trị mới.' : '' }
+      note: mine ? `Bạn cần tự ${byHand(placeOf(p))}. Yêu cầu tự đóng khi thấy giá trị mới.` : '' }
     case 'da-gui': return { state: late({ label: 'Đang sửa', tone: 'current' }), note: 'Phần mềm của phòng đã nhận, chờ đọc lại.', group: 'cho' }
     case 'gui-loi': return { state: { label: 'Chưa gửi được', tone: 'bad' }, note: p.guiLoi ?? '', group: 'cho' }
     case 'da-khop': return { state: { label: 'Đã xong', tone: 'good' }, note: '', group: 'xong' }
@@ -80,12 +80,14 @@ export function viecOf(open: OpenItem[], sources: MapSource[], groups: PhieuSour
 
 // The two values of a conflict a unit settles against the other's, from its proposal (GET /api/tasks/:id/lien-thong); null when there is no
 // one value to follow, so the step's own page has to ask.
-export type Proposal = { loai?: string; conceptLabel?: string; entityLabel?: string; master?: { department: string } | null; deviating?: { view: string } | null; members?: { view: string; department: string; value: string; master?: boolean }[] }
-export function differing(p: Proposal | null | undefined): { title: string; ours: string; theirs: string; other: string } | null {
+export type Proposal = { loai?: string; concept?: string; conceptLabel?: string; entityLabel?: string; master?: { department: string } | null; deviating?: { view: string } | null; members?: { view: string; label?: string; department: string; value: string; master?: boolean; muc?: string; docLuc?: string | null }[] }
+export type Differing = { title: string; ours: string; theirs: string; other: string; oursFrom: string; theirsFrom: string; doubts: string[]; fix: ReturnType<typeof correction> }
+export function differing(p: Proposal | null | undefined): Differing | null {
   if (p?.loai !== 'xung-dot' || !p.master) return null
   const ours = p.members?.find((m) => m.view === p.deviating?.view), theirs = p.members?.find((m) => m.master)
   if (!ours || !theirs) return null
-  return { title: `${p.conceptLabel} của ${p.entityLabel}`, ours: ours.value, theirs: theirs.value, other: ours.department === theirs.department ? 'nguồn khác của phòng' : theirs.department }
+  return { title: `${p.conceptLabel} của ${p.entityLabel}`, ours: ours.value, theirs: theirs.value, other: ours.department === theirs.department ? 'nguồn khác của phòng' : theirs.department,
+    oursFrom: readFrom(ours), theirsFrom: readFrom(theirs), doubts: doubts(p), fix: correction({ muc: ours.muc, nguon: ours.label, phongBan: ours.department }) }
 }
 // A long number on a button: its end is what tells two apart.
 export const tail = (value: string): string => (value.length > 8 ? `…${value.slice(-4)}` : value)

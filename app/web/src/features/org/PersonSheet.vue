@@ -11,7 +11,7 @@ import { input } from '../../ui/classes.ts'
 import { roleName, type RoleCatalogItem } from '../../layout/nav.ts'
 import { t, T } from '../../core/terms.ts'
 import { approvesFor, dangDuyet, lockWarning, othersOf, type LockWarningInfo } from './lock.ts'
-import { ADMIN_RIGHTS, isAdminRight, loginOf, nameOf, personErrors, type FormErrors, type PersonForm } from './people.ts'
+import { ADMIN_RIGHTS, FULL, FULL_ROLE, isAdminRight, loginOf, nameOf, personErrors, type FormErrors, type PersonForm } from './people.ts'
 import type { Handed } from './HandOver.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiBadge from '../../ui/UiBadge.vue'
@@ -63,7 +63,7 @@ const unitOptions = computed(() => [
 const name = (ma: string) => roleName(ma, props.roles)
 const plainRoles = computed(() => form.roles.filter((r) => !isAdminRight(r)))
 const fromUnits = computed(() => (props.person?.roles ?? []).filter((r) => props.managed.has(r)))
-const roleOptions = computed(() => (props.roles ?? []).filter((r) => !form.roles.includes(r.ma) && !props.managed.has(r.ma) && !isAdminRight(r.ma))
+const roleOptions = computed(() => (props.roles ?? []).filter((r) => !form.roles.includes(r.ma) && !props.managed.has(r.ma) && !isAdminRight(r.ma) && r.ma !== FULL_ROLE)
   .map((r) => ({ value: r.ma, label: r.phong_ban && !name(r.ma).includes(r.phong_ban) ? `${name(r.ma)} · ${r.phong_ban}` : name(r.ma) })).sort((a, b) => a.label.localeCompare(b.label, 'vi')))
 const rights = computed(() => ADMIN_RIGHTS.filter((r) => props.roles?.some((x) => x.ma === r.ma) || form.roles.includes(r.ma)))
 const held = computed(() => rights.value.filter((r) => form.roles.includes(r.ma)))
@@ -228,10 +228,11 @@ const setEnabled = (on: boolean) => run(on ? 'Đang mở khóa…' : 'Đang khó
       <UiSelect id="person-role" model-value="" :options="roleOptions" :disabled="!roleOptions.length" placeholder="Thêm vai trò…" aria-label="Thêm vai trò" @update:model-value="form.roles.push(String($event))" />
     </section>
 
-    <UiDisclosure v-if="rights.length" id="person-rights" framed :open="held.length > 0 || undefined">
-      <template #summary>Quyền quản trị<span v-if="held.length" class="font-normal text-steel">: {{ held.map((r) => name(r.ma)).join(', ') }}</span></template>
+    <UiDisclosure v-if="rights.length || person?.full" id="person-rights" framed :open="held.length > 0 || person?.full || undefined">
+      <template #summary>Quyền quản trị<span v-if="held.length || person?.full" class="font-normal text-steel">: {{ [...person?.full ? [FULL.name] : [], ...held.map((r) => name(r.ma))].join(', ') }}</span></template>
       <div class="flex flex-col gap-3">
-        <label v-for="r in rights" :key="r.ma" class="flex cursor-pointer items-start gap-2.5 text-body">
+        <p v-if="person?.full" id="person-full" class="text-body"><span class="font-medium">{{ FULL.name }}</span><span class="block text-small text-fog">{{ FULL.opens }}</span></p>
+        <label v-for="r in person?.full ? [] : rights" :key="r.ma" class="flex cursor-pointer items-start gap-2.5 text-body">
           <input :id="`person-right-${r.ma}`" v-model="form.roles" type="checkbox" class="mt-1 size-4 shrink-0" :value="r.ma" :disabled="isSelf && r.ma === SELF_ROLE" />
           <span class="min-w-0"><span class="font-medium">{{ name(r.ma) }}</span><span class="block text-small text-fog">{{ r.opens }}</span></span>
         </label>

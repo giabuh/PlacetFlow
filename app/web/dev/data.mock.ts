@@ -58,8 +58,10 @@ export const isOver = (id: string) => over.has(id)
 export const finish = (id: string) => over.add(id)
 export const MINE = 'lt-2' // the conflict the head of HCTH settles from the list
 export const conflict = () => ({ id: 2, loai: 'xung-dot', state: 'mo', title: 'Dữ liệu lệch: Số tài khoản của Công ty Giấy An Phát', concept: 'bankAccount', conceptLabel: 'Số tài khoản', entityLabel: 'Công ty Giấy An Phát',
-  master: { view: 'ngoai_nha_cung_cap', department: 'Phòng Quản trị vật tư' }, deviating: { view: 'ngoai_van_phong_pham', department: 'Phòng Hành chính - Tổng hợp' },
-  members: [{ view: 'ngoai_van_phong_pham', id: 'NCC-09', department: 'Phòng Hành chính - Tổng hợp', value: '060212345678' }, { view: 'ngoai_nha_cung_cap', id: '0312000888', department: 'Phòng Quản trị vật tư', value: '060212349999', master: true }] })
+  master: { view: 'ngoai_nha_cung_cap', department: 'Phòng Quản trị vật tư' }, deviating: { view: 'hc_doi_tac', department: 'Phòng Hành chính - Tổng hợp' },
+  members: [{ view: 'hc_doi_tac', label: 'Đối tác thanh toán', id: 'DT-02', department: 'Phòng Hành chính - Tổng hợp', value: '060212345678', muc: 'tu-doc', docLuc: at(0) },
+    { view: 'ngoai_nha_cung_cap', label: 'Nhà cung cấp', id: '0312000888', department: 'Phòng Quản trị vật tư', value: '060212349999', master: true, muc: 'ghi', docLuc: at(0) }] })
+const PARTNERS = cot({ ma_dt: 'Mã đối tác', ten: 'Tên đối tác', mst: 'Mã số thuế', stk: 'Số tài khoản' })
 
 // undefined: not a route of these screens.
 export function dataRoute(who: string, route: string, method: string, body: Record<string, unknown> = {}, empty = false): unknown {
@@ -92,6 +94,11 @@ export function dataRoute(who: string, route: string, method: string, body: Reco
     if (!mayRead(who, f)) throw apiError(403, { message: 'Chỉ trưởng phòng và người đã tải bản đang dùng xem được các dòng.' })
     return { ten: f.ten, phongBan: f.phongBan, docLuc: f.docLuc, dangKy: f.dangKy, columns: f.columns, rows: f.rows, entry: f.entry as unknown as TepDuLieuResponse['entry'], cotNhanRa: (f.entry as Record<string, unknown> | null)?.[KEY] as string ?? null, laTruong: heads(who).some((u) => who !== 'ht' && u.ma_dv === f.donVi),
       nguoiTai: last && last !== F.USERS[who]!.preferred_username ? 'Trần Quốc Bảo' : null, quyTrinh: f.slug === 'van_phong_pham' ? ['Đề nghị mua sắm'] : [] } satisfies TepDuLieuResponse
+  }
+  if (/^\/lien-thong\/nguon\/\w+\/du-lieu$/.test(route)) {
+    if (route.split('/')[3] !== 'hc_doi_tac' || !heads(who).some((u) => who !== 'ht' && u.ma_dv === 'hcth')) throw apiError(403, { message: 'Chỉ trưởng phòng giữ dữ liệu này xem được các dòng.' })
+    return { muc: 'tu-doc', ten: 'Đối tác thanh toán', phongBan: 'Phòng Hành chính - Tổng hợp', docLuc: at(0), dangKy: 'hoat-dong', columns: PARTNERS, rows: [['DT-01', 'Công ty In Mẫu', '0312000777', '190355550777'], ['DT-02', 'Công ty Giấy An Phát', '0312000888', '060212345678'], ['DT-03', 'Công ty TNHH Thiết bị văn phòng và dịch vụ kỹ thuật Đại Thành Miền Nam', '', '']],
+      entry: { thuc_the: 'Vendor', [KEY]: 'ma_dt', khai_niem: { ten: 'Vendor.name', mst: 'Vendor.taxCode', stk: 'Vendor.bankAccount' } } as unknown as TepDuLieuResponse['entry'], cotNhanRa: 'ma_dt', laTruong: true, nguoiTai: null, quyTrinh: [] } satisfies TepDuLieuResponse
   }
   if (/^\/lien-thong\/tep\/\w+\/mau$/.test(route)) return new Blob(['\uFEFF', mine(route.split('/')[3]).columns.map((c) => c.label).join(',')], { type: 'text/csv' })
   if (route === '/admin/lien-thong/goi-y') { const f = files.find((x) => x.view === body.view); return propose((f?.columns as Column[] | undefined) ?? cot({ ma: 'Mã', ten: 'Tên' }), f?.rows ?? []) }

@@ -70,7 +70,7 @@ test('a past day is said in a line with the way back, and is kept for the page o
 
 test('the page of a unit: its money this year first, what belongs to it in words, codes folded away', async () => {
   const { page, asked } = await mount(CARD, { id: 'Unit:mkt' }, { name: 'mucToChuc', query: {} })
-  assert.match(page.text, new RegExp(`Người đứng đầuTrưởng phòng MarketingHạn mức năm ${today.slice(0, 4)}100\\.000\\.000 đ`))
+  assert.match(page.text, new RegExp(`Vai trò duyệtTrưởng phòng MarketingHạn mức năm ${today.slice(0, 4)}100\\.000\\.000 đ`))
   assert.match(page.text, /Người của đơn vị/)
   assert.ok(asked.some((p) => p.startsWith('/theo-ngay')))
   assert.ok(page.el('so-do') && page.el('ky-thuat'))

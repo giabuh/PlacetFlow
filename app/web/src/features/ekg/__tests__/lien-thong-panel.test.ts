@@ -23,7 +23,7 @@ const LECH = { id: 9, loai: 'xung-dot', state: 'mo', title: 'Dữ liệu lệch:
   entity: 'Vendor:mst:9900100004', entityLabel: 'Quảng cáo Ánh Dương (mẫu)', concept: 'bankAccount', conceptLabel: 'Số tài khoản',
   values: ['190355550004', '190355550040'], master: { view: 'mh_ncc', department: 'Phòng Mua hàng', unit: 'mh' },
   deviating: { view: 'kt_doi_tuong', department: 'Phòng Kế toán', unit: 'ktoan' }, lanTruoc: 'Lần trước báo đã sửa nhưng dữ liệu vẫn lệch',
-  members: [{ view: 'kt_doi_tuong', department: 'Phòng Kế toán', unit: 'ktoan', id: 'DT-004', value: '190355550040', master: false },
+  members: [{ view: 'kt_doi_tuong', department: 'Phòng Kế toán', unit: 'ktoan', id: 'DT-004', value: '190355550040', master: false, label: 'Đối tượng', muc: 'tep', docLuc: '2026-11-03T02:00:00Z' },
     { view: 'mh_ncc', department: 'Phòng Mua hàng', unit: 'mh', id: 'NCC-04', value: '190355550004', master: true }] }
 const render = (props: Record<string, unknown>) => renderSfc('features/ekg/LienThongPanel.vue', { error: '', loading: false, choice: '', ...props })
 
@@ -54,22 +54,26 @@ test('values two departments disagree on: each record with its value, the master
   assert.match(html, /Lần trước báo đã sửa nhưng dữ liệu vẫn lệch/)
   assert.match(html, /DT-004/)
   assert.match(html, /190355550040/)
-  assert.match(html, />Được tin</)
-  assert.match(html, /Khác giá trị được tin/, 'not by colour alone')
+  assert.match(html, />Lấy làm chuẩn</)
+  assert.match(html, /Khác giá trị chuẩn/, 'not by colour alone')
 })
 
 test('a conflict with a master says what is fixed to what; without one, the values are choices for the chosen value', async () => {
   const html = await render({ proposal: LECH })
-  assert.match(html, /Sẽ sửa: <span class="whitespace-nowrap">190355550040<\/span> <span class="whitespace-nowrap">→ 190355550004<\/span> \(Phòng Kế toán\)/)
+  assert.match(html, /Cần sửa: <span class="whitespace-nowrap">190355550040<\/span> <span class="whitespace-nowrap">→ 190355550004<\/span> \(Phòng Kế toán\)/)
   assert.match(html, /class="[^"]*whitespace-nowrap[^"]*">DT-004<\/td>/)
   assert.match(html, /class="[^"]*whitespace-nowrap[^"]*">190355550040<\/span>/)
   assert.doesNotMatch(html, /wrap-anywhere">19035555/)
-  assert.match(html, /Chọn “Sửa theo giá trị đúng” để sửa thành giá trị của Phòng Mua hàng, hoặc “Phòng tôi đúng” kèm lý do\./)
+  assert.match(html, /Chọn “Đồng ý, tôi sẽ sửa” để theo giá trị của Phòng Mua hàng, hoặc “Phòng tôi đúng” kèm lý do\./)
+  assert.match(html, /PlacetFlow không tự sửa được/)
+  assert.match(html, /Tệp “Đối tượng”, tải lên 03\/11\/2026/, 'where a value comes from and when it was read')
+  assert.match(html, /không rõ đọc lúc nào/)
+  assert.match(html, /gọi nhà cung cấp theo số điện thoại trên hợp đồng/)
   assert.doesNotMatch(html, /Sửa theo phòng gốc/)
   assert.doesNotMatch(html, /name="giaTriDung"/)
   const none = { ...LECH, master: null, deviating: null, members: LECH.members.map((m) => ({ ...m, master: false })) }
   const picked = await render({ proposal: none, pick: '190355550040' })
-  assert.match(picked, /Chọn giá trị đúng bên dưới rồi “Sửa theo giá trị đúng”; phòng ban nào ghi khác sẽ nhận một yêu cầu sửa\./)
+  assert.match(picked, /Chọn giá trị đúng bên dưới rồi “Sửa theo giá trị đúng”; phòng ban nào ghi khác sẽ nhận một yêu cầu và tự sửa trong dữ liệu của mình\./)
   assert.doesNotMatch(picked, /hoặc giá trị đã chọn/)
   assert.match(picked, /<input[^>]*type="radio"[^>]*name="giaTriDung"[^>]*value="190355550040"[^>]*checked/)
   assert.match(picked, /class="[^"]*whitespace-nowrap[^"]*">190355550040<\/span>/)
@@ -91,6 +95,9 @@ test('a data change ticket: the source, the row, each change and why; what the s
   assert.match(html, /“Không đồng ý”/)
   const apply = await render({ proposal: { ...TICKET, buoc: 'applyOwn', state: 'dang-ap-dung' } })
   assert.match(apply, /Yêu cầu tự đóng khi thấy giá trị mới/)
+  assert.match(html, /PlacetFlow gửi giá trị mới sang phần mềm của Phòng Mua hàng\. Việc này tự xong/)
+  const own = await render({ proposal: { ...TICKET, phieu: { ...TICKET.phieu, muc: 'tu-doc' }, buoc: 'applyOwn' } })
+  assert.match(own, /Bạn cần tự sửa ở “Nhà cung cấp” trong phần mềm của Phòng Mua hàng/)
 })
 
 test('loading and an error replace the content', async () => {

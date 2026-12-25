@@ -342,7 +342,7 @@ export function createPhieu({ gw, bffToken, shown, log = console, now = Date.now
   async function list(viewer: PhieuViewer): Promise<PhieuListed[]> {
     const svc = await bffToken()
     const [reg, dich, files, catalog, rows] = await Promise.all([
-      gw(svc, '/data/ekg_nguon?trang_thai=eq.hoat-dong&select=view,nhan,phong_ban,don_vi&order=view') as Promise<Array<{ view: string; nhan: string; phong_ban: string; don_vi: string }>>,
+      gw(svc, '/data/ekg_nguon?trang_thai=eq.hoat-dong&select=view,nhan,phong_ban,don_vi,ca_nhan&order=view') as Promise<Array<{ view: string; nhan: string; phong_ban: string; don_vi: string; ca_nhan?: boolean }>>,
       gw(svc, '/data/nguon_ghi?select=view,ap_ngay,dia_chi') as Promise<Array<{ view: string; ap_ngay?: boolean; dia_chi?: string | null }>>,
       gw(svc, '/data/nguon_ngoai?kieu=eq.tep&select=slug') as Promise<Array<{ slug: string }>>,
       gw(svc, '/data/nguon_du_lieu?select=view,cot') as Promise<Array<{ view: string; cot?: Record<string, CatalogColumnDef> | null }>>,
@@ -353,6 +353,8 @@ export function createPhieu({ gw, bffToken, shown, log = console, now = Date.now
     const isFile = new Set(files.map((f) => `ngoai_${f.slug}`))
     const to = new Map(dich.map((d) => [d.view, d]))
     const columns = new Map(catalog.map((c) => [c.view, c.cot]))
+    // The head reads back what their unit's software gave; people's data stays there, and a file has its own page (nguon-ngoai.ts rowsOf).
+    const open = new Set(reg.filter((r) => r.ca_nhan === false && !isFile.has(r.view)).map((r) => r.view))
     const sources = new Map(reg.map((r) => [r.view, { view: r.view, nhan: r.nhan, phongBan: r.phong_ban, donVi: r.don_vi }]))
     for (const r of rows) if (!sources.has(r.view)) sources.set(r.view, { view: r.view, nhan: r.nguon_nhan, phongBan: r.phong_ban, donVi: r.don_vi })
     const all = viewer.leader || viewer.admin
@@ -360,7 +362,7 @@ export function createPhieu({ gw, bffToken, shown, log = console, now = Date.now
     const seen = (s: { donVi: string }, r: PhieuRow): boolean => all || viewer.heads.includes(s.donVi) || viewer.heads.includes(r.ly_do?.goc?.donVi!)
     return [...sources.values()].map((s) => ({
       ...s, muc: mucOf(isFile.has(s.view), to.get(s.view)?.dia_chi), apNgay: to.get(s.view)?.ap_ngay === true, coDiaChi: Boolean(to.get(s.view)?.dia_chi),
-      laChu: viewer.heads.includes(s.donVi),
+      laChu: viewer.heads.includes(s.donVi), xemDuoc: open.has(s.view) && viewer.heads.includes(s.donVi),
       phieu: rows.filter((r) => r.view === s.view && seen(s, r)).map((r) => ({ ...viewOf(r, now(), history.filter((h) => h.phieu_id === r.id), columns.get(r.view)), pid: r.process_instance_id ?? null })),
     })).filter((s) => all || s.laChu || s.phieu.length)
   }

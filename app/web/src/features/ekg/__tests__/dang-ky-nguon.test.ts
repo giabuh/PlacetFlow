@@ -15,7 +15,7 @@ test('the list: a state only when it needs something, the returned note, the col
   assert.doesNotMatch(html, />Đang dùng</, 'an active source shows no state badge')
   assert.match(html, />Bị trả lại</)
   assert.match(html, /tp\.kho: Thiếu cột ngày mua/)
-  assert.match(html, /Được tin khi ghi khác nhau: Mã số thuế, Số tài khoản/)
+  assert.match(html, /Lấy làm chuẩn khi ghi khác nhau: Mã số thuế, Số tài khoản/)
   assert.match(html, /1\.200 dòng · Gồm: Mã số thuế, Số tài khoản/)
   assert.doesNotMatch(html, />mh_ncc<|>kho_tai_san<|thực thể|[Kk]hóa/, 'no technical names')
   assert.match(html, /aria-label="Sửa và gửi lại Tài sản"/)

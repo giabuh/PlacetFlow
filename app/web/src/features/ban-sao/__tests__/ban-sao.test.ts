@@ -20,8 +20,8 @@ test('kinds, fields and links read in Vietnamese and the words of the organizati
 test('the facts of a thing: at most four, money as money, no code; what the reader may not see is left out', () => {
   assert.deepEqual(factsOf({ kind: 'Request', props: { code: 'x', amount: 71_000_000, submittedAt: '2026-03-01T03:00:00Z', sentBack: 0 } }).map((f) => f.value), ['71.000.000 đ', '01/03/2026', '0'])
   const unit = factsOf({ kind: 'Unit', props: { code: 'mkt' } }, { nam: 2026, head_label: null, han_muc: 100, da_duyet: 20, dang_cho: 0, so_de_nghi: 3 })
-  assert.deepEqual(unit.map((f) => [f.label, f.value]), [['Người đứng đầu', 'Chưa có'], ['Hạn mức năm 2026', '100 đ'], ['Đã duyệt', '20 đ'], ['Đang chờ duyệt', '0 đ']])
-  assert.deepEqual(factsOf({ kind: 'Unit', props: {} }, { nam: 2026, head_label: 'Hà', han_muc: null, da_duyet: null, dang_cho: null, so_de_nghi: null }).map((f) => f.label), ['Người đứng đầu'])
+  assert.deepEqual(unit.map((f) => [f.label, f.value]), [['Hạn mức năm 2026', '100 đ'], ['Đã duyệt', '20 đ'], ['Đang chờ duyệt', '0 đ'], ['Đề nghị trong năm', '3']], 'no head is left out, not called missing')
+  assert.deepEqual(factsOf({ kind: 'Unit', props: {} }, { nam: 2026, head_label: 'Trưởng Kho vận', han_muc: null, da_duyet: null, dang_cho: null, so_de_nghi: null }).map((f) => [f.label, f.value]), [['Vai trò duyệt', 'Trưởng Kho vận']])
 })
 
 test('links are grouped by what they mean, in the order they come; file names carry the day', () => {

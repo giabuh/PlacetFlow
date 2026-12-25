@@ -20,7 +20,7 @@ import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
 import UiPanel from '../../ui/UiPanel.vue'
 import LienThongPanel from '../ekg/LienThongPanel.vue'
-import { decisionValues, isLienThong } from '../ekg/lien-thong.ts'
+import { agreeing, decisionValues, isLienThong } from '../ekg/lien-thong.ts'
 import { dien } from '../tro-ly/lam-giup.ts'
 import { datTrang, roiTrang, type PageContextRef } from '../tro-ly/ngu-canh.ts'
 import { wireValues } from './amount.ts'
@@ -76,6 +76,9 @@ const confirmation = computed(() => isLienThong(props.task))
 const inline = computed(() => !!props.presentation)
 
 const { proposal, proposalError, proposalLoading, impact, impactError, impactLoading, similar, registers, daXem } = useCaseData({ task: () => props.task, mode: () => mode.value, given: () => props.impact, callApi: props.callApi })
+// The answer that agrees to a value says who corrects it: the process has one name for every way.
+const agree = computed(() => agreeing(proposal.value))
+const form = computed(() => (agree.value ? props.task.form.map((f) => (f.id === 'decision' ? { ...f, enumValues: f.enumValues?.map((v) => (v.id === agree.value!.id ? { ...v, name: agree.value!.fix.press } : v)) } : f)) : props.task.form))
 const rule = computed(() => ruleVerdict(props.task.rule))
 const review = computed(() => reviewOf({ rule: rule.value, impact: impact.value, ai: props.task.ai, changes: props.task.changes, reply: props.task.revisions?.at(-1)?.reply, revisedAt: props.task.revisions?.at(-1)?.at, approvedAt: props.task.approvedAt, escalation: props.task.escalation, issueError: props.task.issueError, empty: props.task.empty, model: config.value.ai }))
 
@@ -104,9 +107,9 @@ const { problem, unsure, passkeyDialog, registerPasskey, work, checkSent, submit
     show(pending.decision)
   },
   sent: async () => {
-    const choice = choicesOf(props.task.form).find((c) => c.id === chosen.value), p = proposal.value as { buoc?: string; laChu?: boolean; apNgay?: boolean; phieu?: { id: number; view: string; lyDo?: { loai?: string } } } | null
+    const choice = choicesOf(form.value).find((c) => c.id === chosen.value), p = proposal.value as { buoc?: string; laChu?: boolean; apNgay?: boolean; phieu?: { id: number; view: string; lyDo?: { loai?: string } } } | null
     const said: Done = isReview.value && choice
-      ? { ...saidDone(choice, caseTitle.value), ...(choice.id === 'duyet' && { approved: props.task.processInstanceId }), ...(choice.id === 'ap-dung' && p?.phieu?.lyDo?.loai === 'ho-so' && p.laChu && !p.apNgay && { applyNow: { view: p.phieu.view, ticket: p.phieu.id } }) }
+      ? { ...saidDone(choice, caseTitle.value), ...(choice.id === agree.value?.id && { text: `${agree.value.fix.said.title}: “${caseTitle.value}”`, detail: agree.value.fix.said.message }), ...(['applyOwn', 'applyFile'].includes(p?.buoc ?? '') && { detail: 'Yêu cầu tự đóng khi thấy giá trị mới trong dữ liệu của phòng.' }), ...(choice.id === 'duyet' && { approved: props.task.processInstanceId }), ...(choice.id === 'ap-dung' && p?.phieu?.lyDo?.loai === 'ho-so' && p.laChu && !p.apNgay && { applyNow: { view: p.phieu.view, ticket: p.phieu.id } }) }
       : { text: isSupplement.value ? `Đã gửi bổ sung “${caseTitle.value}”` : `Đã hoàn thành “${props.task.name}”`, detail: isSupplement.value || caseTitle.value === props.task.name ? '' : caseTitle.value }
     // A successful write can unmount the step during the refresh: the page it leads to is opened while it still stands.
     const destination = props.task.page?.afterSubmit
@@ -263,7 +266,7 @@ const question = computed(() => (isSupplement.value && props.task.lastComment ? 
     </div>
     <CaseEvidence v-if="isSupplement && !inRequest && task.revisions?.length" :linked="[]" :similar="null" :revisions="task.revisions" :impact="null" :rest="[]" :noun="noun" />
 
-    <DecisionBar v-if="isReview" ref="bar" v-model:texts="texts" v-model:chosen="chosen" :form="task.form" :facts="facts" :noun="noun" :failed="rule?.tone === 'bad'" :confirmation="confirmation"
+    <DecisionBar v-if="isReview" ref="bar" v-model:texts="texts" v-model:chosen="chosen" :form="form" :facts="facts" :noun="noun" :failed="rule?.tone === 'bad'" :confirmation="confirmation"
       :lead="impactLoading || impactError ? 'none' : review.lead" :gravest="confirmation ? undefined : review.gravest" :own="task.ownRequest ? `Bạn là ${t('nguoiGui')} ${noun} này nên không tự duyệt được. ${task.ownRequestNote ?? ''}` : undefined" :passkey="task.needsPasskey" :writes="confirmation ? [] : task.ghi"
       :draftable="config.ai && !confirmation" :filled="filled" :inline="inline" :busy="!!busy" :blocked="blocked" :problem="problem" :unsure="unsure" :ready="ready" @send="decide" @check="checkSent" @draft="draft" />
     <component :is="inline ? 'div' : UiActionBar" v-else v-bind="inline ? { class: 'flex justify-end border-t border-ash pt-4' } : {}">

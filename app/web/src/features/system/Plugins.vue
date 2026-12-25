@@ -194,7 +194,7 @@ watch(linked, (id, before) => { if (id && id !== before && !adding.value) openLi
       </ul>
       <template v-else-if="!catalogFailed">
         <p v-if="!catalogs" role="status" class="px-4.5 py-6 text-steel">Đang tải…</p>
-        <UiEmpty v-else-if="!catalogs.length" icon="puzzle" title="Máy chủ chưa nối với kho tiện ích nào" text="Nối kho để thêm tiện ích bằng một lần bấm."><template #action><UiButton id="catalog-connect" @click="showConnect">Cách nối kho</UiButton></template></UiEmpty>
+        <UiEmpty v-else-if="!catalogs.length" icon="puzzle" title="Máy chủ chưa nối với kho tiện ích nào" text="Kho tiện ích là nơi có sẵn các tiện ích để thêm bằng một lần bấm. Chưa nối thì mọi trang vẫn chạy như thường."><template #action><UiButton id="catalog-connect" @click="showConnect">Cách nối kho</UiButton></template></UiEmpty>
         <p v-else class="px-4.5 py-6 text-steel">{{ q.trim() && lists.addable.length ? 'Không có tiện ích nào khớp.' : 'Đã thêm hết các tiện ích trong kho.' }}</p>
       </template>
       <p v-if="catalogs?.some((c) => c.fetchedAt)" class="border-t border-ash px-4.5 py-3 text-small text-steel">Từ {{ catalogs.filter((c) => c.fetchedAt).map((c) => `${c.name || c.url} (tải lúc ${shortDateTime(c.fetchedAt)})`).join(', ') }}</p>

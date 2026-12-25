@@ -855,7 +855,7 @@ async function realQuyChe() {
     if (path === '/workflow-dmn/dmn-rule/execute') {
       const v = Object.fromEntries((opts.body as { inputVariables: { name: string; value: number }[] }).inputVariables.map((x) => [x.name, x.value]))
       const up = v.dm_nguong_truong_phong < v.soTien
-      return { resultVariables: [[{ name: 'capDuyet', value: up ? 'ban-giam-doc' : 'truong-phong' }, { name: 'lyDoChuyenCap', value: up ? 'Vượt ngưỡng Trưởng phòng được duyệt' : '' }]] }
+      return { resultVariables: [[{ name: 'capDuyet', value: up ? 'ban-giam-doc' : 'truong-phong' }, { name: 'lyDoChuyenCap', value: up ? 'Vượt mức Trưởng phòng được duyệt' : '' }]] }
     }
     const by = (r: { ma?: string; ref?: string }) => (!val(url, 'ma') || r.ma === val(url, 'ma')) && (!val(url, 'ref') || r.ref === val(url, 'ref'))
     if (url.pathname === '/data/quy_che') return db.quy_che.filter(by)
@@ -889,7 +889,7 @@ async function realQuyChe() {
 
 test('mock quy chế answers have the BFF shape: all seven routes, a new version with its comparison, links of every state', async () => {
   const { app, call } = await realQuyChe()
-  const V1 = 'Điều 1. Thẩm quyền phê duyệt\nVượt ngưỡng Trưởng phòng được duyệt thì Ban Giám đốc duyệt.\nĐiều 2. Hồ sơ\nLưu hồ sơ.'
+  const V1 = 'Điều 1. Thẩm quyền phê duyệt\nVượt mức Trưởng phòng được duyệt thì Ban Giám đốc duyệt.\nĐiều 2. Hồ sơ\nLưu hồ sơ.'
   const V2 = 'Điều 1. Thẩm quyền phê duyệt\nVượt mức mới thì Ban Giám đốc duyệt.\nĐiều 3. Khác\nNội dung khác.' // Điều 1 changed, Điều 2 gone, Điều 3 new
   try {
     const reg1 = await call('POST', '/api/quy-che', { ten: 'Quy chế chi tiêu', text: V1 })
@@ -985,7 +985,7 @@ async function realThayDoi() {
   const [P1, P2] = ['a', 'b'].map((c) => 'muaSam_capDuyet__' + c.repeat(32))
   const pin = (xml: string, k: string) => xml.split('muaSam_capDuyet</flowable:string>').join(`${k}</flowable:string>`)
   const r4 = /<rule id="r4">[\s\S]*?<\/rule>/.exec(CAP)![0]
-  const CAP2 = CAP.replace(r4, r4.replace('Vượt ngưỡng Trưởng phòng được duyệt', 'Vượt mức Trưởng phòng được duyệt')).replace('</decisionTable>', `${r4.replaceAll('r4', 'r9').replace('Vượt ngưỡng Trưởng phòng được duyệt', 'Khoản lớn')}</decisionTable>`)
+  const CAP2 = CAP.replace(r4, r4.replace('Vượt mức Trưởng phòng được duyệt', 'Lớn hơn mức Trưởng phòng được duyệt')).replace('</decisionTable>', `${r4.replaceAll('r4', 'r9').replace('Vượt mức Trưởng phòng được duyệt', 'Khoản lớn')}</decisionTable>`)
   const V: Record<string, string> = { 1: pin(BPMN, P1), 2: pin(BPMN.replace('name="Ban Giám đốc duyệt"', 'name="Ban Giám đốc xét duyệt"'), P2) }
   const cands = shapeOf({ key: 'mua-sam', name: 'Đề nghị mua sắm', bpmn: V[1], dmns: [{ xml: CAP }, { xml: DK }] }).candidates
   const cand = cands.find((c) => c.dich === 'muaSam_capDuyet#r4')!
@@ -1119,6 +1119,6 @@ test('mock tickets of Liên thông are the BFF ones for each viewer', async () =
       else assert.deepEqual(res.json(), mock, who)
     } finally { await app.close() }
   }
-  assert.deepEqual((await F.lienThongPhieu('tp')).nguon.map((s) => s.view), ['ngoai_van_phong_pham'])
+  assert.deepEqual((await F.lienThongPhieu('tp')).nguon.map((s) => [s.view, s.xemDuoc]), [['ngoai_van_phong_pham', false], ['hc_doi_tac', true]])
   assert.ok(!JSON.stringify(await F.lienThongPhieu('ht')).includes('qtvt.example'), 'the receive address never leaves')
 })

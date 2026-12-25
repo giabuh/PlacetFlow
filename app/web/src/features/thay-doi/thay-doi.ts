@@ -62,7 +62,7 @@ export function pathSummary(p: PathSummaryInput | null | undefined): string {
   const off = p.canh.filter((c) => !c.thietKe).length
   // Every case stands in one of these, so they add up to the first figure.
   const stand = ([[p.soXong, 'đã xong'], [p.dangMo, 'đang xử lý'], [p.daRut, 'đã rút lại'], [p.daHuy, 'đã hủy']] as const).filter(([n]) => n).map(([n, word]) => `${n} ${word}`)
-  return `${p.soHoSo} ${t('hoSo')}: ${stand.join(', ')}; ${off} lối đi ngoài thiết kế, ${p.chuaDi.length} lối thiết kế chưa ai đi, ${p.lapLai.length} bước bị lặp lại.`
+  return `${p.soHoSo} ${t('hoSo')}: ${stand.join(', ')}; ${off} đường đi khác với quy trình, ${p.chuaDi.length} đường của quy trình chưa ai đi, ${p.lapLai.length} bước bị lặp lại.`
 }
 
 // "Tên: A → B; Người duyệt: X → Y" for the parts of a step that differ (a new or removed step lists its own).

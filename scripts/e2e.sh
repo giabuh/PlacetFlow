@@ -264,7 +264,7 @@ wait_new_doc nv.qtvt duyet-to-trinh "$tt_seen" >/dev/null
 check "head approves B" 200 "$(status tp.qtvt POST "/tasks/$t_b" '{"values":{"decision":"duyet"}}')"
 t_b2=$(wait_task bgd.hieutruong "$tt_b")
 check "B moves up to Ban Giám đốc once A spent the budget" true "$([ -n "$t_b2" ] && echo true)"
-check "Ban Giám đốc sees why" "Vượt định mức còn lại của đơn vị" "$(call bgd.hieutruong GET /tasks | jq -r --arg t "$tt_b" '.[] | select(.title==$t) | .escalation')"
+check "Ban Giám đốc sees why" "Vượt phần ngân sách còn lại của đơn vị" "$(call bgd.hieutruong GET /tasks | jq -r --arg t "$tt_b" '.[] | select(.title==$t) | .escalation')"
 check "the head sees B waiting upstairs" "Ban Giám đốc duyệt" "$(call tp.qtvt GET /handled | jq -r --arg t "$tt_b" '.rows[] | select(.title==$t) | .waitingFor')"
 check "Ban Giám đốc rejects C" 200 "$(status bgd.hieutruong POST "/tasks/$t_c" '{"values":{"decision":"tu-choi","comment":"Chưa cần"}}')"
 check "Ban Giám đốc rejects B" 200 "$(status bgd.hieutruong POST "/tasks/$t_b2" '{"values":{"decision":"tu-choi","comment":"Hết ngân sách"}}')"

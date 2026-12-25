@@ -57,7 +57,7 @@ function mean(column: string, value: string) {
     <!-- The file of a unit is kept from the other units, so nobody is asked to follow it. -->
     <label v-if="!file" class="flex items-start gap-2.5 py-1">
       <input id="lt-goc" type="checkbox" class="mt-1" :checked="trusted" :disabled="disabled || !said(form).length" @change="form = { ...form, goc: ($event.target as HTMLInputElement).checked ? said(form) : [] }">
-      <span class="min-w-0">Khi hai phòng ghi khác nhau, tin dữ liệu này<span class="block text-small text-fog">Phòng kia sẽ được nhờ sửa theo.</span></span>
+      <span class="min-w-0">Khi hai phòng ghi khác nhau, lấy dữ liệu này làm chuẩn<span class="block text-small text-fog">Phòng kia sẽ được nhờ sửa theo.</span></span>
     </label>
   </div>
 </template>

@@ -54,6 +54,24 @@ test('the sign-in page carries the name of the organization', { skip }, async ()
   for (const down of [async () => ({ ok: false }), async () => { throw new Error('down') }]) assert.deepEqual(await frame(down), { title: 'Đăng nhập', texts: ['PlacetFlow', 'Chạy bằng PlacetFlow'] })
 })
 
+// Whoever has no account finds the way back to the front page and the number to call; somebody asked again for their password does not.
+async function wayOut(ids: string[], org: unknown) {
+  type El = { tag: string; id?: string; href?: string; textContent: string; children: El[]; appendChild(n: El): void }
+  const el = (tag: string, textContent = ''): El => ({ tag, textContent, children: [], appendChild(n) { this.children.push(n) } })
+  const placed: El[] = [], form = { parentNode: { insertBefore: (n: El) => { placed.push(n) } }, nextSibling: null }
+  const document = { readyState: 'complete', getElementById: (id: string) => (ids.includes(id) ? form : null), createElement: el, createTextNode: (t: string) => el('#text', t) }
+  vm.runInNewContext(read(new URL('resources/js/no-account.js', dir)), { window: { pfOrg: Promise.resolve(org) }, document })
+  await new Promise(r => setImmediate(r))
+  return placed.map(n => ({ text: n.children.map(c => c.textContent).join(''), links: n.children.flatMap(c => (c.href ? [c.href] : [])) }))[0]
+}
+test('the sign-in page has a way out for a person without an account', { skip }, async () => {
+  const form = ['kc-form-login', 'username']
+  assert.deepEqual(await wayOut(form, { phone: '0236 000 0000' }), { text: 'Không có tài khoản? Về trang đầu để kiểm tra giấy tờ hoặc xem việc làm được mà không cần tài khoản. Cần hỏi thì gọi 0236 000 0000.', links: ['/', 'tel:02360000000'] })
+  assert.deepEqual((await wayOut(form, null))!.links, ['/'])
+  assert.equal(await wayOut([...form, 'kc-attempted-username'], null), undefined)
+  assert.equal(await wayOut([], null), undefined)
+})
+
 test('what a person can meet on the way in is said in Vietnamese and without words of the machine', { skip }, () => {
   const messages = Object.fromEntries(read(new URL('messages/messages_vi.properties', dir)).split('\n').filter(l => /^[\w.-]+=/.test(l)).map(l => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]))
   for (const key of ['doClickHere', 'reauthenticate', 'password-display-name', 'invalidCodeMessage', 'invalidParameterMessage', 'invalidRedirectUriMessage', 'sessionLimitExceeded', 'pageNotFound', 'internalServerError', 'emailVerifyInstruction1']) assert.ok(messages[key], key)

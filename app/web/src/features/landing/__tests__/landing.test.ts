@@ -29,6 +29,12 @@ test('each sample shows its five parts and what a guest can do, under a name tha
   }
 })
 
+test('a password is asked for before anybody presses, and who has it is said twice: beside the button and above the accounts (H20)', async () => {
+  const html = await renderSfc('features/landing/Landing.vue', { sample: samples['doanh-nghiep'], login, org: { orgName: 'Công ty Hòa Bình' } })
+  const order = ['Trang này do Công ty Hòa Bình vận hành', '<h1', 'Thử với tài khoản mẫu', 'Tài khoản mẫu cần mật khẩu. Người đã gửi bạn trang này có', 'Bạn không có tài khoản?', 'Đây là ảnh chụp', 'dùng chung một mật khẩu', 'Đăng nhập bằng'].map((s) => html.indexOf(s))
+  assert.ok(order.every((at, i) => at > (order[i - 1] ?? -1)), JSON.stringify(order))
+})
+
 test('another example fills the same paper; an account signs in under its own name', async () => {
   const asked: unknown[] = []
   const page = await mountSfc('features/landing/Landing.vue', { sample: samples['doanh-nghiep'], login: (o: unknown) => { asked.push(o) } })

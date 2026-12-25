@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// The frame of the app's signed-out pages around every page of Keycloak: the organization's name above the card, PlacetFlow below it.
+// The frame of the app's signed-out pages around every page of Keycloak: the organization's name above the card, which leads to the front
+// page as the back link there does, and PlacetFlow below it.
 // Loaded first: window.pfOrg is the answer of /public/to-chuc (null when there is none), for the scripts after it.
 window.pfOrg = fetch('/public/to-chuc', { credentials: 'omit' })
   .then(function (r) { return r.ok ? r.json() : null })
@@ -8,8 +9,10 @@ window.pfOrg = fetch('/public/to-chuc', { credentials: 'omit' })
   function start() {
     var main = document.querySelector('.pf-v5-c-login__main')
     if (!main) return
-    var top = document.createElement('div')
+    var top = document.createElement('a')
     top.className = 'pf-frame-org'
+    top.href = '/'
+    top.title = 'Về trang đầu'
     main.parentNode.insertBefore(top, main)
     var foot = document.createElement('p')
     foot.className = 'pf-frame-foot'

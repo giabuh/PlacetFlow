@@ -17,9 +17,9 @@ test('values, thresholds and states read as words', () => {
   assert.equal(threshold({ toiThieu: 18, toiDa: 27, donVi: '°C' }), '18–27 °C')
   assert.equal(threshold({ toiThieu: null, toiDa: 6, donVi: 'kW' }), '≤ 6 kW')
   assert.equal(threshold({ toiThieu: 30, toiDa: null, donVi: '' }), '≥ 30')
-  assert.equal(threshold({ toiThieu: null, toiDa: null, donVi: '%' }), 'Chưa đặt ngưỡng')
-  assert.deepEqual(stateOf({ vuot: true, luc: at(5000) }, NOW), { tone: 'bad', label: 'Vượt ngưỡng' })
-  assert.deepEqual(stateOf({ vuot: false, luc: at(5000) }, NOW), { tone: 'good', label: 'Trong ngưỡng' })
+  assert.equal(threshold({ toiThieu: null, toiDa: null, donVi: '%' }), 'Chưa đặt mức cho phép')
+  assert.deepEqual(stateOf({ vuot: true, luc: at(5000) }, NOW), { tone: 'bad', label: 'Vượt mức cho phép' })
+  assert.deepEqual(stateOf({ vuot: false, luc: at(5000) }, NOW), { tone: 'good', label: 'Trong mức cho phép' })
   assert.deepEqual(stateOf({ vuot: true, luc: at(61_000) }, NOW), { tone: 'neutral', label: 'Không có số liệu mới' })
   assert.deepEqual(stateOf({ vuot: false, luc: 'x' }, NOW).tone, 'neutral')
 })
@@ -63,7 +63,7 @@ test('the view: devices, values, sparklines, the open metric with history and it
   const data = thietBi() as OtResponse
   const html = await renderSfc('features/ot/ThietBiView.vue', { data, open: 'phong-may-chu/nhiet-do', live: 'live', now: Date.now() })
   for (const s of ['Đang nhận trực tiếp', 'Phòng máy chủ', 'Kho hàng trung tâm', 'Tầng 3, trụ sở chính · Phòng Kế toán', 'Công suất điện', 'Ngưỡng 18–27 °C',
-    'Vượt ngưỡng', 'Trong ngưỡng', 'Lịch sử nhiệt độ (60 lần đo gần nhất)', 'Thấp nhất', 'Cao nhất', 'Đề nghị đã mở', 'Sửa điều hòa Phòng máy chủ']) assert.ok(html.includes(s), s)
+    'Vượt mức cho phép', 'Trong mức cho phép', 'Lịch sử nhiệt độ (60 lần đo gần nhất)', 'Thấp nhất', 'Cao nhất', 'Đề nghị đã mở', 'Sửa điều hòa Phòng máy chủ']) assert.ok(html.includes(s), s)
   assert.ok(!html.includes('Đề nghị đã kết thúc'), 'a closed metric shows its request only when opened')
   assert.equal(html.split('Lịch sử ').length, 2, 'one metric open')
   const { suCo } = data.thietBi[1].chiSo[2]

@@ -267,7 +267,7 @@ test('the list shows a head only the sources of their unit, the board every one,
   assert.deepEqual(head[0].phieu[0].nhatKy, [{ trangThai: 'cho-xac-nhan', boi: 'he-thong', luc: '2026-11-01T01:00:00Z', ghiChu: null }])
   const board = await phieu.list({ leader: true, heads: [], admin: false })
   assert.deepEqual(board.find((n) => n.view === 'kt_dt'), { view: 'kt_dt', nhan: 'Đối tượng', phongBan: 'Phòng Kế toán', donVi: 'ktoan', muc: 'ghi', apNgay: true,
-    coDiaChi: true, laChu: false, phieu: [] })
+    coDiaChi: true, laChu: false, xemDuoc: false, phieu: [] })
   assert.doesNotMatch(JSON.stringify(board), /kt\.example|khoa-bi-mat/)
 })
 

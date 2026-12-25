@@ -14,17 +14,17 @@ const field = (id: string, name: string, over: Partial<ProcessCatalogField> = {}
 const KINDS = [['phan-mem', 'Phần mềm, bản quyền'], ['thiet-bi', 'Thiết bị'], ['van-phong-pham', 'Văn phòng phẩm'], ['quang-cao', 'Quảng cáo']].map(([id, name]) => ({ id: id!, name: name! }))
 const common = [field('loaiChi', 'Loại chi', { type: 'enum', required: true, enumValues: KINDS }), field('soTien', 'Số tiền (đồng)', { type: 'long', required: true })]
 const process = (key: string, name: string, description: string, fields: ProcessCatalogField[]): ProcessCatalogItem => ({ id: key + ':1:1', key, name, description, fields, department: 'Phòng Kế toán', starters: [], document: 'Phiếu phê duyệt', congKhai: null,
-  steps: [{ id: 'tpReview', name: 'Trưởng phòng duyệt', state: 'maybe', who: 'Trưởng đơn vị của bạn', review: true }, { id: 'bgdReview', name: 'Ban Giám đốc duyệt', state: 'maybe', who: 'Ban Giám đốc', review: true, when: 'khi vượt phần ngân sách còn lại của đơn vị hoặc vượt ngưỡng Trưởng phòng được duyệt' }, { id: 'issue', name: 'Cấp phiếu phê duyệt', state: 'next' }] })
+  steps: [{ id: 'tpReview', name: 'Trưởng phòng duyệt', state: 'maybe', who: 'Trưởng đơn vị của bạn', review: true }, { id: 'bgdReview', name: 'Ban Giám đốc duyệt', state: 'maybe', who: 'Ban Giám đốc', review: true, when: 'khi vượt phần ngân sách còn lại của đơn vị hoặc vượt mức Trưởng phòng được duyệt' }, { id: 'issue', name: 'Cấp phiếu phê duyệt', state: 'next' }] })
 const PROCESSES = [
-  process('mua-sam', 'Đề nghị mua sắm', 'Nhân viên đề nghị mua hàng hóa, dịch vụ. Cấp duyệt theo ngưỡng và ngân sách còn lại của đơn vị; phiếu phê duyệt có mã QR.', [
+  process('mua-sam', 'Đề nghị mua sắm', 'Nhân viên đề nghị mua hàng hóa, dịch vụ. Cấp duyệt theo số tiền và ngân sách còn lại của đơn vị; phiếu phê duyệt có mã QR.', [
     field('title', 'Nội dung đề nghị', { required: true }), ...common, field('mstNcc', 'Nhà cung cấp (mã số thuế)', { supplier: { department: 'Phòng Mua hàng', nameField: 'tenNcc' } }),
-    field('tenNcc', 'Tên nhà cung cấp'), field('note', 'Thuyết minh'), field('attachment', 'Báo giá')]),
-  process('thanh-toan', 'Đề nghị thanh toán', 'Thanh toán cho nhà cung cấp theo hóa đơn; cấp duyệt theo ngưỡng và ngân sách còn lại của đơn vị.', [
+    field('tenNcc', 'Tên nhà cung cấp'), field('note', 'Lý do cần'), field('attachment', 'Báo giá')]),
+  process('thanh-toan', 'Đề nghị thanh toán', 'Thanh toán cho nhà cung cấp theo hóa đơn; cấp duyệt theo số tiền và ngân sách còn lại của đơn vị.', [
     field('title', 'Nội dung thanh toán', { required: true }), ...common, field('mstNcc', 'Bên nhận tiền (mã số thuế)', { required: true, supplier: { department: 'Phòng Mua hàng' } }),
     field('soHoaDon', 'Số hóa đơn', { required: true }), field('attachment', 'Hóa đơn')]),
   process('tam-ung', 'Đề nghị tạm ứng', 'Nhân viên đề nghị tạm ứng cho công việc; khoản tạm ứng tính vào ngân sách của đơn vị.', [
     field('title', 'Mục đích tạm ứng', { required: true }), field('soTien', 'Số tiền (đồng)', { type: 'long', required: true }),
-    field('hanHoanUng', 'Ngày dự kiến hoàn ứng', { type: 'date', required: true, notPast: true, hint: 'Ngày bạn nộp hóa đơn và trả lại tiền thừa.' }), field('note', 'Thuyết minh'), field('attachment', 'Giấy tờ kèm theo', { hint: 'Ví dụ giấy mời, báo giá, kế hoạch công tác.' })]),
+    field('hanHoanUng', 'Ngày dự kiến hoàn ứng', { type: 'date', required: true, notPast: true, hint: 'Ngày bạn nộp hóa đơn và trả lại tiền thừa.' }), field('note', 'Lý do cần'), field('attachment', 'Giấy tờ kèm theo', { hint: 'Ví dụ giấy mời, báo giá, kế hoạch công tác.' })]),
 ]
 // The first of data/doanh-nghiep/seed.mts VENDORS, which the browser cannot read, and a name that needs two lines on a phone.
 const VENDORS = ([['9900100001', 'Công ty TNHH Phần mềm Vân Khê (mẫu)'], ['9900100002', 'Công ty TNHH Văn phòng phẩm Bình Minh (mẫu)'], ['9900100003', 'Công ty CP Thiết bị An Phát (mẫu)'], ['9900100004', 'Công ty TNHH Quảng cáo Ánh Dương (mẫu)'],
@@ -34,7 +34,7 @@ const VENDORS = ([['9900100001', 'Công ty TNHH Phần mềm Vân Khê (mẫu)']
 export const named = (f: DescribedField): DescribedField => { const v = f.id === 'mstNcc' && VENDORS.find((x) => x.mst === f.value); return v ? { ...f, named: `${v.ten} (${v.mst})` } : f }
 export const SUPPLIER = named({ id: 'mstNcc', name: 'Nhà cung cấp (mã số thuế)', value: '9900100021' })
 const NOT_LISTED: Record<string, string> = { 'mua-sam': 'Nhà cung cấp chưa có trong danh sách của Phòng Mua hàng', 'thanh-toan': 'Bên nhận tiền chưa có trong danh sách nhà cung cấp của Phòng Mua hàng: cần đối chiếu số tài khoản trước khi trả' }
-const BUDGET = 'Đơn vị chưa có định mức ngân sách năm nay'
+const BUDGET = 'Đơn vị chưa có ngân sách năm nay'
 
 export function purchaseMock(params: URLSearchParams, user: { preferred_username: string }) {
   const on = params.has('mua')
@@ -79,12 +79,12 @@ export function purchaseMock(params: URLSearchParams, user: { preferred_username
   function timeline(s: { row: RequestListItem; p: ProcessCatalogItem; values: Record<string, unknown>; looks: number }): RequestTimelineResponse {
     const { row, p, values } = s, [first, board, issue] = p.steps, open = high(values) ? board! : first!
     if (!row.done && s.looks++) Object.assign(row, { status: open.name, running: false, waitingSince: row.created_at, guidance: requestGuidance({}, { initiator: row.owner }, { name: open.name }, undefined, { holder: high(values) ? { name: 'Ban Giám đốc' } : head ? { name: 'Ban Giám đốc', instead: 'Trưởng phòng Hành chính - Tổng hợp' } : { name: 'Trưởng phòng Hành chính - Tổng hợp' } }) })
-    const later = { ...board!, state: 'maybe' as const, when: 'khi vượt phần ngân sách còn lại của đơn vị hoặc vượt ngưỡng Trưởng phòng được duyệt (50.000.000 đ)' }
+    const later = { ...board!, state: 'maybe' as const, when: 'khi vượt phần ngân sách còn lại của đơn vị hoặc vượt mức Trưởng phòng được duyệt (50.000.000 đ)' }
     const steps = row.done ? [] : [...(row.running ? [{ ...first!, state: 'maybe' as const, ...(head && { when: 'thay bạn' }) }, later] : [{ ...open, state: 'current' as const }, ...(high(values) ? [] : [later])]), { ...issue!, state: 'next' as const, issue: true as const }]
     const text = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== '').map(([id, v]) => [id, String(v)]))
     return { processInstanceId: row.process_instance_id, process: row.process ?? null, processKey: p.key, title: row.title ?? null, status: row.status, done: row.done, running: row.running, waitingSince: row.running ? null : row.created_at ?? null, overdue: false, taskId: null, documentId: null, paper: null,
       steps, progress: null, events: [{ at: row.created_at as string, text: 'Gửi đề nghị' }], seals: [], sent: describe(p.fields, Object.entries(text).map(([name, value]) => ({ name, value }))).map(named), guidance: row.guidance,
-      passedOver: !row.done && !row.running && high(values) ? { steps: [first!.name], reason: Number(values.soTien) > 90_000_000 ? 'Vượt phần ngân sách còn lại của đơn vị' : 'Vượt ngưỡng Trưởng phòng được duyệt (50.000.000 đ)' } : null,
+      passedOver: !row.done && !row.running && high(values) ? { steps: [first!.name], reason: Number(values.soTien) > 90_000_000 ? 'Vượt phần ngân sách còn lại của đơn vị' : 'Vượt mức Trưởng phòng được duyệt (50.000.000 đ)' } : null,
       resend: row.done ? { definition: p.id, fields: p.fields.map(({ id, name, type }) => ({ id, name: name!, type: type! })), values: text, again: [] } : null, canWithdraw: !row.done, asksMore: !row.done && !row.running }
   }
 }

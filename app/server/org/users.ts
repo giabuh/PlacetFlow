@@ -9,7 +9,9 @@ import type { CreatedUserResponse, KeycloakCallOptions, KeycloakClient, Keycloak
 
 export const SYSTEM_ADMIN = 'quan-tri-he-thong'
 // The roles that administer, and `admin`, which holds every other role: ?state=admin lists who has one.
-export const ADMIN_ROLES = [SYSTEM_ADMIN, 'quan-tri-quy-trinh', 'admin']
+// Everything at once, given by whoever installs the system and by nobody here.
+const FULL = 'admin'
+export const ADMIN_ROLES = [SYSTEM_ADMIN, 'quan-tri-quy-trinh', FULL]
 const PAGE = 20
 const MANY = 1000
 const SERVICE = 'service-account-'
@@ -58,7 +60,7 @@ export function userRoutes(app: FastifyInstance, { idp, gw, bffToken, w, onOrgCh
   const guard = adminGuard
   const kc = keycloak(idp)
 
-  const catalog = async (): Promise<Set<string>> => new Set((await gw<{ ma: string }[]>(await bffToken(), '/data/vai_tro?select=ma')).map((r) => r.ma))
+  const catalog = async (): Promise<Set<string>> => new Set((await gw<{ ma: string }[]>(await bffToken(), '/data/vai_tro?select=ma')).map((r) => r.ma).filter((r) => r !== FULL))
   const checkRoles = (wanted: string[], known: Set<string>): string[] => {
     if (wanted.some((r) => !known.has(r))) throw new HttpError(400, 'Vai trò không hợp lệ')
     return [...new Set(wanted)]
@@ -153,7 +155,7 @@ export function userRoutes(app: FastifyInstance, { idp, gw, bffToken, w, onOrgCh
     const recs = new Map((await staffOf(users.map((u) => u.username))).map((r) => [r.ma_cb, r]))
     const rows = await Promise.all(users.map(async (u) => {
       const [have, password] = await Promise.all([rolesOf(req, u.id), hasPassword(req, u.id)])
-      return { ...row(u, have.filter((r) => known.has(r))), unit: recs.get(u.username)?.don_vi ?? null, title: recs.get(u.username)?.chuc_vu ?? '', hasPassword: password }
+      return { ...row(u, have.filter((r) => known.has(r))), unit: recs.get(u.username)?.don_vi ?? null, title: recs.get(u.username)?.chuc_vu ?? '', hasPassword: password, full: have.includes(FULL) }
     }))
     return { rows, total }
   })

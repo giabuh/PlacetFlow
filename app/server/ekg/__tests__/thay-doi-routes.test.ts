@@ -201,7 +201,7 @@ test('compare 1 -> 2: step and row changes, relabelled groups and next steps, op
 })
 
 test('the change is told in sentences, and neither they nor the tables carry a code', async (t) => {
-  const [from, to] = ['Vượt ngưỡng Trưởng phòng được duyệt', 'Vượt mức Trưởng phòng được duyệt']
+  const [from, to] = ['Vượt mức Trưởng phòng được duyệt', 'Lớn hơn mức Trưởng phòng được duyệt']
   const h = await harness(t, ADMIN, { dmn: { [PIN1]: CAP, [PIN2]: edit(CAP, from, to), muaSam_dieuKien: DK } })
   const a = (await h.call('GET', '/api/thay-doi/mua-sam?tu=1&den=2')).json<ThayDoiImpactResponse>()
   assert.ok(a.cau?.some((c) => c.before?.includes(from) && c.after?.includes(to)), JSON.stringify(a.cau))

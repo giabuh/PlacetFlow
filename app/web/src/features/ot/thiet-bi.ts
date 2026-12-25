@@ -29,13 +29,13 @@ export const withUnit = (n: number, unit: string): string => `${number(n, 1)}${u
 export function threshold({ toiThieu, toiDa, donVi }: Pick<OtMetric, 'toiThieu' | 'toiDa' | 'donVi'>): string {
   if (toiThieu != null && toiDa != null) return `${number(toiThieu, 1)}–${withUnit(toiDa, donVi)}`
   if (toiDa != null) return `≤ ${withUnit(toiDa, donVi)}`
-  return toiThieu != null ? `≥ ${withUnit(toiThieu, donVi)}` : 'Chưa đặt ngưỡng'
+  return toiThieu != null ? `≥ ${withUnit(toiThieu, donVi)}` : 'Chưa đặt mức cho phép'
 }
 
 // The state badge of a metric: colour is never alone, the text says it.
 export function stateOf(m: Pick<OtMetric, 'vuot' | 'luc'>, now = Date.now()): { tone: string; label: string } {
   if (!(now - Date.parse(m.luc) <= STALE_MS)) return { tone: 'neutral', label: 'Không có số liệu mới' }
-  return m.vuot ? { tone: 'bad', label: 'Vượt ngưỡng' } : { tone: 'good', label: 'Trong ngưỡng' }
+  return m.vuot ? { tone: 'bad', label: 'Vượt mức cho phép' } : { tone: 'good', label: 'Trong mức cho phép' }
 }
 
 // The request a breach opened, as the page shows it; href only where the server says the viewer may open it.

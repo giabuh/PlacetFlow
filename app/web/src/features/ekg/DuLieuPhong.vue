@@ -82,15 +82,21 @@ const sources = computed(() => {
 })
 type Source = (typeof sources.value)[number]
 const single = computed(() => new Set(sources.value.map((s) => s.unit)).size <= 1)
-const way = (s: Source) => (s.tep ? 'Tải tệp' : s.group?.muc === 'ghi' ? 'Tự cập nhật hai chiều' : 'Tự cập nhật')
+const way = (s: Source) => (s.tep ? 'tệp tải lên' : s.group?.muc === 'ghi' ? 'đọc và sửa thẳng trong phần mềm của phòng' : 'đọc từ phần mềm của phòng')
 const metaOf = (s: Source) => [!single.value && s.unit, `${number(s.rows, 0)} dòng`, s.file?.docLuc ? `cập nhật ${readAgo(s.file.docLuc)}` : way(s)].filter(Boolean).join(' · ')
 
 const sheet = ref<{ what: 'nguoi' | 'lich-su'; file: Mine } | null>(null)
-const seen = (s: Source) => (s.file?.xemDuoc ? routeOf('xemDuLieu', { slug: s.file.slug }) : undefined)
+const seen = (s: Source) => (s.file?.xemDuoc ? routeOf('xemDuLieu', { slug: s.file.slug }) : s.group?.xemDuoc ? routeOf('xemDuLieu', { slug: s.view }, { tu: 'phan-mem' }) : undefined)
+// Said once above the list, for the rows that carry a lock (D65).
+const shut = computed(() => {
+  const no = sources.value.filter((s) => !seen(s))
+  return [no.some((s) => !s.group?.laChu) && `Dòng có hình khóa: chỉ trưởng ${t('donVi')} giữ dữ liệu đó mở được.`,
+    no.some((s) => s.group?.laChu) && 'Dữ liệu có thông tin cá nhân chỉ xem được trong phần mềm của phòng.'].filter(Boolean).join(' ')
+})
 const menuOf = (s: Source) => [
   ...s.file?.laTruong ? [{ id: 'nguoi', label: 'Người tải bản mới' }] : [],
   ...s.file ? [{ id: 'mau', label: 'Lấy tệp mẫu' }, { id: 'lich-su', label: 'Các lần đã tải' }] : [],
-  ...s.group?.laChu ? [{ id: 'ap-ngay', label: s.group.apNgay ? `Hỏi lại với mỗi ${t('hoSo')} đã duyệt` : `Không cần hỏi lại với ${t('hoSo')} đã duyệt` }] : [],
+  ...s.group?.laChu ? [{ id: 'ap-ngay', label: s.group.apNgay ? `Hỏi tôi trước khi nhận thay đổi từ ${t('hoSo')} đã duyệt` : `Nhận thay đổi từ ${t('hoSo')} đã duyệt, không hỏi tôi` }] : [],
 ]
 const sending = ref(false)
 async function act(fn: () => Promise<unknown>, done?: string) {
@@ -107,7 +113,7 @@ function choose(s: Source, what: string) {
   })
   const on = !s.group!.apNgay
   return act(async () => { await api(`/lien-thong/nguon/${encodeURIComponent(s.view)}/ap-ngay`, { method: 'PUT', body: { apNgay: on } }); await load() },
-    on ? `Thay đổi từ ${t('hoSo')} đã duyệt vào ${s.name} mà không hỏi lại` : `Mỗi thay đổi của ${s.name} sẽ hỏi lại bạn`)
+    on ? `${s.name}: nhận thay đổi từ ${t('hoSo')} đã duyệt mà không hỏi bạn` : `${s.name}: bạn sẽ được hỏi trước mỗi thay đổi`)
 }
 const person = ref('')
 const staff = computed(() => [{ value: '', label: 'Chọn một người', disabled: true }, ...(mine.value?.nhanSu ?? []).filter((x) => x.donVi === sheet.value?.file.donVi).map((x) => ({ value: x.ma, label: x.ten }))])
@@ -163,16 +169,16 @@ if (reload) watch(reload, load)
       </ul>
     </UiPanel>
 
-    <UiPanel v-if="mine || map" id="nguon-du-lieu" flush title="Tệp và nguồn dữ liệu">
+    <UiPanel v-if="mine || map" id="nguon-du-lieu" flush title="Tệp và nguồn dữ liệu" :description="shut || undefined">
       <UiEmpty v-if="!sources.length" icon="table" title="Chưa có dữ liệu nào" :text="mine?.donVi.length ? 'Tải tệp Excel của phòng lên. Trước khi lưu, trang nói rõ tệp được dùng vào việc gì và ai xem được.' : `Trưởng ${t('donVi')} tải tệp lên thì dữ liệu hiện ở đây.`" />
       <ul v-else class="divide-y divide-ash">
-        <UiRow v-for="s in sources" :id="s.file ? `nguon-${s.file.slug}` : undefined" :key="s.view" :title="s.name" :meta="metaOf(s)" :href="seen(s)">
+        <UiRow v-for="s in sources" :id="s.file ? `nguon-${s.file.slug}` : undefined" :key="s.view" :title="s.name" :meta="metaOf(s)" :href="seen(s)" :locked="!seen(s)">
           <template v-if="s.file && (s.file.dangKy !== 'hoat-dong' || age(s.file.docLuc).stale)" #status>
             <UiBadge v-if="s.file.dangKy === 'chua-dang-ky'" tone="wait">Chưa dùng được</UiBadge>
             <UiBadge v-else-if="s.file.dangKy !== 'hoat-dong'" tone="current">Chờ trưởng phòng xác nhận</UiBadge>
             <UiBadge v-else tone="wait">Đã cũ</UiBadge>
           </template>
-          <template v-if="s.file || menuOf(s).length" #action>
+          <template v-if="seen(s) || s.file || menuOf(s).length" #action>
             <UiButton v-if="seen(s) && s.file?.dangKy !== 'chua-dang-ky'" :href="seen(s)" :aria-label="`Xem dữ liệu ${s.name}`">Xem</UiButton>
             <UiButton v-if="s.file?.dangKy === 'chua-dang-ky' && s.file.laTruong" :href="routeOf('napTep', {}, { nguon: s.file.slug })" :aria-label="`Làm nốt ${s.name}`">Làm nốt</UiButton>
             <UiButton v-else-if="s.file && s.file.dangKy !== 'chua-dang-ky'" :href="routeOf('napTep', {}, { nguon: s.file.slug })" :aria-label="`Tải bản mới của ${s.name}`">Tải bản mới</UiButton>

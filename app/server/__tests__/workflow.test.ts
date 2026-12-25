@@ -548,7 +548,7 @@ test('the inbox also asks for tasks handed to the user', async (t) => {
 test('handled list asks Flowable for the processes this user approved', async (t) => {
   const { state, call } = await fixture(t, {
     user: { username: 'tp.hcth', roles: ['tp-hcth'] },
-    handled: [{ id: 'p1', processDefinitionName: 'Duyệt tờ trình', variables: [{ name: 'title', value: 'Máy chiếu' }, { name: 'lyDoChuyenCap', value: 'Vượt định mức còn lại của đơn vị' }, { name: 'approvers', value: ',tp.hcth,' }] }],
+    handled: [{ id: 'p1', processDefinitionName: 'Duyệt tờ trình', variables: [{ name: 'title', value: 'Máy chiếu' }, { name: 'lyDoChuyenCap', value: 'Vượt phần ngân sách còn lại của đơn vị' }, { name: 'approvers', value: ',tp.hcth,' }] }],
     currentTasks: [{ id: 't9', name: 'Ban Giám đốc duyệt' }],
   })
   const res = await call('/api/handled', undefined, 'GET')
@@ -556,7 +556,7 @@ test('handled list asks Flowable for the processes this user approved', async (t
   assert.deepEqual(state.handledQuery!.variables, [{ name: 'approvers', value: '%,tp.hcth,%', operation: 'like', type: 'string' }])
   assert.equal(state.handledQuery!.finished, undefined, 'the finished ones too')
   assert.deepEqual(res.json().rows[0], { processInstanceId: 'p1', process: 'Duyệt tờ trình', title: 'Máy chiếu', initiatorName: null, amount: null, decision: null, decidedAt: null, waitingFor: 'Ban Giám đốc duyệt', holder: null, withSender: false, ahead: [], ending: null, endedAt: null,
-    escalation: 'Vượt định mức còn lại của đơn vị', issueError: null, paper: null, href: null })
+    escalation: 'Vượt phần ngân sách còn lại của đơn vị', issueError: null, paper: null, href: null })
 })
 
 test('the error of a failed issuing goes once the case was decided again: from the case, and from the list while the system works or has ended', async (t) => {
@@ -2366,18 +2366,18 @@ test('a previously opened staff task rechecks membership on read and write after
 })
 
 test('the sender reads why a step was passed over, and what the request asks for', async (t) => {
-  const vars = { initiator: 'sv1', title: 'Máy tính', soTien: 96_000_000, ledgerAmount: 'soTien', ledgerUnit: 'cb_don_vi', capDuyet: 'ban-giam-doc', lyDoChuyenCap: 'Vượt ngưỡng Trưởng phòng được duyệt' }
+  const vars = { initiator: 'sv1', title: 'Máy tính', soTien: 96_000_000, ledgerAmount: 'soTien', ledgerUnit: 'cb_don_vi', capDuyet: 'ban-giam-doc', lyDoChuyenCap: 'Vượt mức Trưởng phòng được duyệt' }
   const { state, call } = await fixture(t, { bpmnXml: readFileSync(new URL('../../processes/doanh-nghiep/mua-sam.bpmn20.xml', import.meta.url), 'utf8'), vars,
     task: { id: 't1', taskDefinitionKey: 'bgdReview', processInstanceId: 'p1', assignee: null, name: 'Ban Giám đốc duyệt' },
     requests: [{ id: 1, process_instance_id: 'p1', process_key: 'mua-sam', title: 'Máy tính' }],
     histories: { p1: { processDefinitionId: 'mua-sam:1:1', processDefinitionName: 'Đề nghị mua sắm' } },
     history: [{ id: 'p1', processDefinitionId: 'mua-sam:1:1', variables: Object.entries(vars).map(([name, value]) => ({ name, value })) }] })
   const read = async () => (await call('/api/requests/p1/timeline', undefined, 'GET')).json()
-  assert.deepEqual((await read()).passedOver, { steps: ['Trưởng phòng duyệt'], reason: 'Vượt ngưỡng Trưởng phòng được duyệt' })
+  assert.deepEqual((await read()).passedOver, { steps: ['Trưởng phòng duyệt'], reason: 'Vượt mức Trưởng phòng được duyệt' })
   assert.equal((await call('/api/requests', undefined, 'GET')).json()[0].amount, 96_000_000)
   state.vars = { ...vars, dm_nguong_truong_phong: 50_000_000, dm_con_lai: 90_000_000 }
-  assert.equal((await read()).passedOver.reason, 'Vượt ngưỡng Trưởng phòng được duyệt (50.000.000 đ)')
-  state.vars = { ...state.vars, lyDoChuyenCap: 'Vượt định mức còn lại của đơn vị' }
+  assert.equal((await read()).passedOver.reason, 'Vượt mức Trưởng phòng được duyệt (50.000.000 đ)')
+  state.vars = { ...state.vars, lyDoChuyenCap: 'Vượt phần ngân sách còn lại của đơn vị' }
   assert.equal((await read()).passedOver.reason, 'Vượt phần ngân sách còn lại của đơn vị')
   assert.doesNotMatch(JSON.stringify(await read()), /90[. ]?000[. ]?000/, 'what is left of the budget is not told')
   state.vars = { ...vars, lyDoChuyenCap: '' }
