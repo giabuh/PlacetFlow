@@ -578,7 +578,7 @@ onBeforeUnmount(() => {
     <BaiHoc v-if="route.name === 'insights' && allowed" :busy="busy" :username="user.username" />
     <Registers v-if="route.name === 'registers'" :admin="roles.includes('quan-tri-quy-trinh')" :create="createsRegisters" :dues="dues.value" />
     <RegisterNew v-if="route.name === 'registerNew' && (createsRegisters || lienThong.loaded || lienThong.failed)" :admin="createsRegisters" :roles="roleCatalog ?? []" />
-    <RegisterPage v-if="REGISTER_ROUTES.includes(route.name)" :key="route.params.id" :id="route.params.id" :row="route.params.row" :roles="roleCatalog ?? []" :dues="dues.value" />
+    <RegisterPage v-if="REGISTER_ROUTES.includes(route.name)" :key="route.params.id" :id="route.params.id" :row="route.params.row" :roles="roleCatalog ?? []" :own="roles" :dues="dues.value" />
     <RegisterImport v-if="route.name === 'registerImport'" :key="route.params.id" :id="route.params.id" />
     <Admin v-if="route.name === 'admin' && allowed" :username="user.username" :busy="busy" />
     <Canvas v-if="['canvas', 'canvasOpen'].includes(route.name) && allowed" :key="route.params.key ?? route.query['ung-dung'] ?? 'moi'" :process-key="route.params.key" :app-id="route.query['ung-dung']" :describe="route.query['mo-ta']" :draft="route.query.nhap" :server-draft="route.query['ban-nhap']" :focus-field="route.query.muc" :user-roles="roles" :username="user.username" :busy="busy" />

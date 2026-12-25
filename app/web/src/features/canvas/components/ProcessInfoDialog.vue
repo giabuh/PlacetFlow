@@ -6,6 +6,7 @@ import UiDialog from '../../../ui/UiDialog.vue'
 import UiField from '../../../ui/UiField.vue'
 import { input, textarea } from '../../../ui/classes.ts'
 import UiDisclosure from '../../../ui/UiDisclosure.vue'
+import UiTime from '../../../ui/UiTime.vue'
 import { T, t, capitalize } from '../../../core/terms.ts'
 import { cleanOps } from '../model/text.ts'
 import { batCongKhai, chuanTienTo, datCongKhai, datLuuTru, gioiHan, maTuTen, tatCongKhai } from '../model/cong-khai.ts'
@@ -97,10 +98,10 @@ watch(() => [props.open, props.focusTarget], ([isOpen]) => { if (isOpen) applyFo
                   <input id="p-ck-tran" type="number" min="0" max="5000" :class="input" :value="ck.tranTuXa" @change="datCk({ tranTuXa: gioiHan(val($event), 0, 5000) })" />
                 </UiField>
                 <UiField id="p-ck-gio-mo" label="Nhận số từ">
-                  <input id="p-ck-gio-mo" type="time" :class="input" :value="ck.gioMo" @change="datCk({ gioMo: val($event) })" />
+                  <UiTime id="p-ck-gio-mo" :model-value="ck.gioMo" @update:model-value="datCk({ gioMo: $event })" />
                 </UiField>
                 <UiField id="p-ck-gio-dong" label="Đến">
-                  <input id="p-ck-gio-dong" type="time" :class="input" :value="ck.gioDong" @change="datCk({ gioDong: val($event) })" />
+                  <UiTime id="p-ck-gio-dong" :model-value="ck.gioDong" @update:model-value="datCk({ gioDong: $event })" />
                 </UiField>
                 <UiField id="p-ck-xen-ke" label="Xen kẽ ưu tiên" hint="Sau một người ưu tiên, gọi tối đa mấy người thường">
                   <input id="p-ck-xen-ke" type="number" min="1" max="10" :class="input" :value="ck.xenKe" @change="datCk({ xenKe: gioiHan(val($event), 1, 10) })" />

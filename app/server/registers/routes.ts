@@ -6,7 +6,7 @@ import { automationRoutes } from './automation.ts'
 import { access, fail, teamsOf, UNIT, type Book, type Entry } from './model.ts'
 import { t } from '../org/terms.ts'
 import { HttpError } from '../errors.ts'
-import { isDay } from '../workflow/day.ts'
+import { isDay, showDay, today } from '../workflow/day.ts'
 import { workspaceOf } from '../studio/workspace.ts'
 import { definitionConfig } from '../workflow/bpmn.ts'
 import { linkedCases } from './cases.ts'
@@ -32,8 +32,8 @@ export function registerRoutes(app: FastifyInstance, ctx: RegisterCtx) {
     const { status, body } = await idp<{ id: string; username: string; enabled?: boolean }[]>('/roles/' + encodeURIComponent(role) + '/users?briefRepresentation=true&first=0&max=1000').catch(() => ({ status: 0, body: null }))
     return status === 404 ? [] : status === 200 && Array.isArray(body) ? body.filter(u => u.enabled !== false && !u.username.startsWith('service-account-')) : null
   }
-  async function sees(svc: string, req: FastifyRequest, { reader, editor, unit }: Pick<Book, 'reader' | 'editor' | 'unit'>): Promise<Sees[]> {
-    const groups = [...new Set([editor, reader])].filter(g => g !== null)
+  async function sees(svc: string, req: FastifyRequest, { readers, editor, unit }: Pick<Book, 'readers' | 'editor' | 'unit'>): Promise<Sees[]> {
+    const groups = [...new Set([editor, ...readers])].filter(g => g !== null)
     const count = (group: string, people: string[] | null, own: string, me: boolean): Sees => ({ group, others: people && people.filter(x => x !== own).length, me })
     return Promise.all([
       ...(unit ? [gw<{ ma_cb: string }[]>(svc, '/data/ns_can_bo?select=ma_cb&don_vi=eq.' + encodeURIComponent(unit)).catch(() => null).then(all => count(UNIT + unit, all && all.map(x => x.ma_cb), req.user.username, true))] : []),
@@ -151,7 +151,7 @@ export function registerRoutes(app: FastifyInstance, ctx: RegisterCtx) {
     if (!UUID.test(id) || !UUID.test(row)) throw absent()
     if (!isDay(due) || !isDay(next)) return fail('Chọn ngày kiểm tra tiếp theo.')
     const state = await gw<string>(await bffToken(), '/data/rpc/register_checked', { method: 'POST', body: { p_book: id, p_item: row, p_due: due, p_next: next, p_user: req.user.id, p_roles: req.user.roles, p_login: req.user.username } })
-    if (state === 'early') return fail('Ngày kiểm tra tiếp theo phải sau hôm nay.')
+    if (state === 'early') return fail(due >= today() && next <= due ? 'Lần kiểm tra tới phải sau ngày ' + showDay(due) + '.' : 'Ngày kiểm tra tiếp theo phải sau hôm nay.')
     if (state !== 'ok') throw new HttpError(409, 'Dòng này không còn chờ bạn kiểm tra. Có thể người khác vừa làm xong.')
     return { checked: true }
   })

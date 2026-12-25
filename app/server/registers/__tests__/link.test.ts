@@ -6,7 +6,7 @@ import { checkRecordLink, nearMatches } from '../link.ts'
 import type { Book } from '../model.ts'
 
 const id = '11111111-1111-4111-8111-111111111111'
-const book: Book = { id, name: 'Sổ A', owner: 'chu-so', reader: null, editor: null, parent: null, revision: 1, fields: [
+const book: Book = { id, name: 'Sổ A', owner: 'chu-so', readers: [], editor: null, parent: null, revision: 1, fields: [
   { name: 'Tên', type: 'text', required: true }, { name: 'Số lượng', type: 'number', required: false },
   { name: 'Ngày', type: 'date', required: false }, { name: 'Duyệt', type: 'status', required: true },
 ] }

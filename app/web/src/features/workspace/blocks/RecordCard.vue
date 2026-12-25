@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
+import { computed } from 'vue'
 import type { FlowField } from '../../../../../server/studio/app.ts'
 import type { RecordRow } from '../../../../../server/workspaces/types.ts'
 import { ago, dateTime } from '../../../core/format.ts'
@@ -9,8 +10,10 @@ import StepBadge from './StepBadge.vue'
 import { holderText } from '../../../../../server/requests/holder.ts'
 
 // cover: a photo field whose first picture heads the card.
-defineProps<{ row: RecordRow; fields: FlowField[]; step?: boolean; cover?: FlowField }>()
+const props = defineProps<{ row: RecordRow; fields: FlowField[]; step?: boolean; cover?: FlowField }>()
 const emit = defineEmits<{ open: [id: string] }>()
+// A row of a register has none.
+const since = computed(() => props.row.since ?? props.row.endedAt ?? props.row.startedAt)
 </script>
 
 <template>
@@ -20,8 +23,8 @@ const emit = defineEmits<{ open: [id: string] }>()
     <StepBadge v-if="step" :row="row" />
     <span v-else-if="row.holder?.instead" class="text-small text-charcoal wrap-anywhere">{{ holderText(row.holder) }}</span>
     <span v-for="f in fields" :key="f.id" class="block text-small wrap-anywhere"><span class="text-steel">{{ f.name }}:</span> {{ showValue(f.type, row.values[f.id]) }}</span>
-    <span class="flex flex-wrap items-center gap-x-2 text-small text-steel">
-      <time :datetime="row.since ?? row.endedAt ?? row.startedAt" :title="dateTime(row.since ?? row.endedAt ?? row.startedAt)">{{ ago(row.since ?? row.endedAt ?? row.startedAt) }}</time>
+    <span v-if="since || (row.taskId && !step)" class="flex flex-wrap items-center gap-x-2 text-small text-steel">
+      <time v-if="since" :datetime="since" :title="dateTime(since)">{{ ago(since) }}</time>
       <b v-if="row.taskId && !step" class="font-semibold text-amber">Chờ bạn xử lý</b>
     </span>
   </button>

@@ -14,7 +14,7 @@ const UNITS = [{ ma_dv: 'kho', ten: 'Phòng Kho vận', nhom_truong: 'tp-kho' },
 const GROUPS = [{ ma: 'tp-kho', ten: 'Trưởng Kho vận' }, { ma: 'tp-mua', ten: 'Trưởng Mua hàng' }, { ma: 'ban-giam-doc', ten: 'Ban Giám đốc' }]
 
 async function fixture(t: TestContext, more: Json = {}) {
-  const book: Json = { id: BOOK, name: 'Tồn kho', owner: 'chu', reader: null, editor: null, unit: null, unit_edit: false, parent: null, revision: 1, retired_at: null,
+  const book: Json = { id: BOOK, name: 'Tồn kho', owner: 'chu', readers: [], editor: null, unit: null, unit_edit: false, parent: null, revision: 1, retired_at: null,
     fields: [{ name: 'Số lượng', type: 'number', required: false }, { name: 'Đội', type: 'team', required: false }, { name: 'Giá mua', type: 'number', required: false, hidden: true }], ...more }
   const state = { books: [book], staff: { chu: 'kho', an: 'kho', binh: 'kho', mai: 'mua' } as Record<string, string>, rows: [{ id: ROW, code: 'K1', fields: [12, '', 900], linked: null }] as Json[], sent: [] as Json[], down: false,
     holders: { 'tp-kho': ['chu'], 'tp-mua': ['mai'], 'ban-giam-doc': ['gd'] } as Record<string, string[]>, sender: 'an' as string | null, group: 'tp-mua' }
@@ -51,29 +51,29 @@ async function fixture(t: TestContext, more: Json = {}) {
     const r = await app.inject({ method: payload ? 'POST' : 'GET', url: '/api' + url, headers: { authorization: 'Bearer ' + user }, ...(payload ? { payload: payload as object } : {}) })
     return { status: r.statusCode, body: r.json() as Json }
   }
-  const share = (user: string, to: Json) => call(user, undefined, { revision: 1, action: 'share', reader: null, editor: null, unit: null, unit_edit: false, ...to })
+  const share = (user: string, to: Json) => call(user, undefined, { revision: 1, action: 'share', readers: [], editor: null, unit: null, unit_edit: false, ...to })
   return { state, book, call, share }
 }
 
 test('the head opens a register to their own unit and lets any other group read; editing stays in the unit', async (t) => {
   const { state, share } = await fixture(t)
-  for (const [to, words] of [[{ unit: 'mua' }, /đơn vị bạn phụ trách/], [{ unit: 'khong-co' }, /đơn vị bạn phụ trách/], [{ unit: 5 }, /đơn vị bạn phụ trách/], [{ editor: 'tp-mua' }, /Quyền sửa/], [{ reader: 'khong-co' }, /Chọn nhóm/], [{ reader: 'don-vi:mua' }, /Chọn nhóm/], [{ editor: 'don-vi:mua' }, /Chọn nhóm/]] as const) {
+  for (const [to, words] of [[{ unit: 'mua' }, /đơn vị bạn phụ trách/], [{ unit: 'khong-co' }, /đơn vị bạn phụ trách/], [{ unit: 5 }, /đơn vị bạn phụ trách/], [{ editor: 'tp-mua' }, /Quyền sửa/], [{ readers: ['khong-co'] }, /Chọn nhóm/], [{ readers: ['don-vi:mua'] }, /Chọn nhóm/], [{ readers: ['tp-mua', 'khong-co'] }, /Chọn nhóm/], [{ readers: [null] }, /Chọn nhóm/], [{ readers: undefined, reader: 'tp-mua' }, /Chọn nhóm/], [{ editor: 'don-vi:mua' }, /Chọn nhóm/]] as const) {
     const r = await share('chu', to)
     assert.equal(r.status, 400, JSON.stringify(to))
     assert.match(r.body.message, words)
   }
   assert.deepEqual(state.sent, [], 'nothing refused was written')
-  assert.equal((await share('chu', { unit: 'kho', unit_edit: true, reader: 'tp-mua' })).status, 200)
-  assert.deepEqual(state.sent, [['register_apply', { p_book: BOOK, p_revision: 1, p_actor: 'chu', p_action: 'share', p_data: { reader: 'tp-mua', editor: null, unit: 'kho', unit_edit: true }, p_login: 'chu', p_roles: ROLES.chu }]])
+  assert.equal((await share('chu', { unit: 'kho', unit_edit: true, readers: ['tp-mua'] })).status, 200)
+  assert.deepEqual(state.sent, [['register_apply', { p_book: BOOK, p_revision: 1, p_actor: 'chu', p_action: 'share', p_data: { readers: ['tp-mua'], editor: null, unit: 'kho', unit_edit: true }, p_login: 'chu', p_roles: ROLES.chu }]])
 })
 test('sharing says who sees the register now, and is not undone when nobody can be counted', async (t) => {
   const { state, share } = await fixture(t)
-  assert.deepEqual((await share('chu', { unit: 'kho', reader: 'tp-mua' })).body, { revision: 2, sees: [{ group: 'don-vi:kho', others: 2, me: true }, { group: 'tp-mua', others: 1, me: false }] })
+  assert.deepEqual((await share('chu', { unit: 'kho', readers: ['tp-mua'] })).body, { revision: 2, sees: [{ group: 'don-vi:kho', others: 2, me: true }, { group: 'tp-mua', others: 1, me: false }] })
   assert.deepEqual((await share('chu', { editor: 'tp-kho' })).body.sees, [{ group: 'tp-kho', others: 0, me: true }])
   state.holders['tp-mua'] = []
-  assert.deepEqual((await share('chu', { reader: 'tp-mua' })).body.sees, [{ group: 'tp-mua', others: 0, me: false }])
+  assert.deepEqual((await share('chu', { readers: ['tp-mua'] })).body.sees, [{ group: 'tp-mua', others: 0, me: false }])
   state.down = true
-  assert.deepEqual((await share('chu', { reader: 'tp-mua' })).body, { revision: 2, sees: [{ group: 'tp-mua', others: null, me: false }] })
+  assert.deepEqual((await share('chu', { readers: ['tp-mua'] })).body, { revision: 2, sees: [{ group: 'tp-mua', others: null, me: false }] })
 })
 test('everybody in the unit reads it, edits it only when it says so, and nobody else in the organization finds it', async (t) => {
   const { state, book, call } = await fixture(t, { unit: 'kho' })
@@ -86,7 +86,7 @@ test('everybody in the unit reads it, edits it only when it says so, and nobody 
   book.unit_edit = true
   assert.equal((await call('an', undefined, edit)).status, 200)
   assert.equal((await call('mai', undefined, edit)).status, 404)
-  for (const action of ['share', 'rename', 'retire']) assert.equal((await call('an', undefined, { revision: 1, action, reader: null, editor: null, name: 'X', confirm: true })).status, 403, action)
+  for (const action of ['share', 'rename', 'retire']) assert.equal((await call('an', undefined, { revision: 1, action, readers: [], editor: null, name: 'X', confirm: true })).status, 403, action)
   assert.equal((await call('an', '/registers/' + BOOK + '/history')).status, 403, 'the old values are for the owner')
   assert.equal((await call('an', '/registers/' + BOOK + '/inspection')).status, 403)
   // Leaving the unit ends it at the next request.
@@ -97,8 +97,22 @@ test('everybody in the unit reads it, edits it only when it says so, and nobody 
   delete state.staff.an
   assert.equal((await call('an')).status, 404)
 })
+test('several groups read a register; the one that is taken away loses it at its next request', async (t) => {
+  const { state, book, call, share } = await fixture(t)
+  assert.equal((await share('chu', { readers: ['tp-mua', 'ban-giam-doc', 'tp-mua'] })).status, 200)
+  assert.deepEqual(state.sent[0][1].p_data.readers, ['ban-giam-doc', 'tp-mua'], 'each once')
+  book.readers = ['ban-giam-doc', 'tp-mua']
+  for (const who of ['mai', 'gd']) {
+    const seen = await call(who)
+    assert.deepEqual([seen.status, seen.body.edit, seen.body.manage, seen.body.readers], [200, false, false, undefined], who + ' only reads, and is not told who else does')
+  }
+  book.readers = ['ban-giam-doc']
+  assert.equal((await call('mai')).status, 404)
+  assert.deepEqual((await call('mai', '/registers')).body, [])
+  assert.equal((await call('gd')).status, 200, 'the other group keeps it')
+})
 test('a group of another unit only reads', async (t) => {
-  const { call } = await fixture(t, { reader: 'tp-mua', unit: 'kho', unit_edit: true })
+  const { call } = await fixture(t, { readers: ['tp-mua'], unit: 'kho', unit_edit: true })
   assert.deepEqual([(await call('mai')).body.edit, (await call('mai', undefined, { revision: 1, action: 'edit', id: ROW, column: 0, value: '10' })).status], [false, 403])
   assert.equal((await call('chu')).body.manage, true, 'and its owner still keeps it')
 })
@@ -141,7 +155,7 @@ test('whoever judges a request finds the registers of the sender\'s unit that th
   const { state, book, call } = await fixture(t)
   const beside = async (user: string) => { const r = await call(user, '/tasks/t1/registers'); return r.status === 200 ? r.body : r.status }
   assert.deepEqual(await beside('mai'), { unit: null, registers: [] }, 'not shared: not even that it exists')
-  book.reader = 'tp-mua'
+  book.readers = ['tp-mua']
   assert.deepEqual(await beside('mai'), { unit: 'Phòng Kho vận', registers: [{ id: BOOK, name: 'Tồn kho' }] })
   assert.equal(await beside('gd'), 403, 'not their task')
   // A register of another unit that Mai reads too.

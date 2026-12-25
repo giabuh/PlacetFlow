@@ -16,11 +16,11 @@ export type Unit = { id: string; name: string; head: string | null }
 export const UNIT = 'don-vi:'
 export const unitTeam = ({ id, name }: Pick<Unit, 'id' | 'name'>): Team => ({ id: UNIT + id, name: 'Mọi người trong ' + name })
 export type Definition = { name: string; fields: Field[]; parent: string | null }
-export type Book = Definition & { previous_template?:TemplateSnapshot|null; template?:RegisterTemplate | null; id: string; owner: string; revision: number; reader: string | null; editor: string | null; unit?: string | null; unit_edit?: boolean; retired_at?: string | null }
-export type Summary = Omit<Book, 'previous_template' | 'template' | 'owner' | 'reader' | 'editor' | 'unit' | 'unit_edit' | 'retired_at'> & { manage: boolean; edit: boolean; retired?: boolean; size?: number }
+export type Book = Definition & { previous_template?:TemplateSnapshot|null; template?:RegisterTemplate | null; id: string; owner: string; revision: number; readers: string[]; editor: string | null; unit?: string | null; unit_edit?: boolean; retired_at?: string | null }
+export type Summary = Omit<Book, 'previous_template' | 'template' | 'owner' | 'readers' | 'editor' | 'unit' | 'unit_edit' | 'retired_at'> & { manage: boolean; edit: boolean; retired?: boolean; size?: number }
 export type Entry = { retirement_reason?: string | null; id: string; code: string; fields: (string | number)[]; linked: string | null }
 // units: those a register can be opened to by the one who keeps it. head: they keep it as the head of a unit.
-export type Sheet = Summary & { canRestore?:boolean; template?:RegisterTemplate; rows: Entry[]; links: { id: string; code: string }[]; teams?: Team[]; reader?: string | null; editor?: string | null; unit?: string | null; unit_edit?: boolean; units?: Unit[]; head?: boolean }
+export type Sheet = Summary & { canRestore?:boolean; template?:RegisterTemplate; rows: Entry[]; links: { id: string; code: string }[]; teams?: Team[]; readers?: string[]; editor?: string | null; unit?: string | null; unit_edit?: boolean; units?: Unit[]; head?: boolean }
 // heads: the units this person heads, unit: the one they are in; only asked for when it matters (service.ts asReader).
 export type Actor = { id: string; username?: string; roles: string[]; heads?: Unit[]; unit?: string | null }
 type DraftRow = Omit<Entry, 'id'>
@@ -76,7 +76,7 @@ export function access(b: Book, actor: Actor): Summary | undefined {
   // Out of use: its owner still reads it and can bring it back, nobody else finds it.
   if (b.retired_at) return manage ? { ...summary(b), edit: false, manage, retired: true } : undefined
   const edit = manage || !!b.editor && actor.roles.includes(b.editor) || member && !!b.unit_edit
-  if (!edit && !member && !(b.reader && actor.roles.includes(b.reader))) return
+  if (!edit && !member && !b.readers.some(g => actor.roles.includes(g))) return
   return { ...summary(b), edit, manage }
 }
 const summary = ({ id, revision, name, fields, parent }: Book) => ({ id, name, revision, fields, parent })
