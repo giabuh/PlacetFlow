@@ -398,7 +398,7 @@ function leave() {
     </UiPanel>
 
     <form v-else :id="formId" novalidate class="flex flex-col gap-4" @submit.prevent="submit">
-      <p v-if="path.people || path.paper" class="text-body text-steel wrap-anywhere">Sau khi gửi: {{ path.people }}{{ path.paper ? `${path.people ? '. Khi được duyệt, bạn' : 'bạn'} nhận ${path.paper}` : '' }}.<template v-if="path.higher"> {{ path.higher }} Bạn không cần làm gì thêm.</template></p>
+      <p v-if="path.people || path.paper" class="text-body text-steel wrap-anywhere">Sau khi gửi: {{ path.people }}{{ path.paper ? `${path.people ? '. Khi được duyệt, bạn' : 'bạn'} nhận ${path.paper}` : '' }}.{{ path.higher && ` ${path.higher} Bạn không cần làm gì thêm.` }}</p>
       <UiAlert v-if="kept?.notice" id="start-notice"><DauAi v-if="kept.ai" nhan="AI điền sẵn" class="mr-2" /><NhanAiNgoai v-if="kept.ai && kept.aiExternal" class="mr-2" />{{ kept.notice }}</UiAlert>
       <UiAlert v-if="kept?.from" class="wrap-anywhere">
         <p>Tạo từ “{{ kept.from.title }}”. {{ filled ? `Đã điền sẵn: ${filled}. Bạn sửa được trước khi gửi.` : 'Không có mục nào điền sẵn được.' }}</p>

@@ -1391,7 +1391,7 @@ export const baiHocHoSo = (total: number) => ({ total, rows: ['Thay điều hòa
 // By definition id (`<key>:<n>:<id>`): the tờ trình process has the category and amount meanings (hangMuc, soTien), as in its form.
 export const canhBao = (processId = '') => processId.startsWith('duyet-to-trinh:')
   ? { fields: { category: 'hangMuc', amount: 'soTien' }, items: [{ text: 'Chưa có biên bản nghiệm thu', count: 11, categories: ['thiet-bi'] }, { text: 'Thiếu chữ ký người đề nghị', count: 5, categories: [] }] }
-  : { fields: null, items: [{ text: 'Thiếu chữ ký người đề nghị', count: 5, categories: [] }] }
+  : { fields: null, items: [{ text: 'Thiếu chữ ký người đề nghị', count: 5, categories: [] }, ...processId.startsWith('mua-sam:') ? [{ text: 'Thiếu báo giá', count: 9, categories: [] }, { text: 'Thuyết minh chưa rõ mục đích', count: 7, categories: [] }] : []] }
 
 // Spec 3 (hộp đen quyết định, tổ chức theo ngày), in the shapes of the BFF: GET /api/hop-den, /api/hop-den/:seq, /api/theo-ngay.
 type MockBlackBox = {

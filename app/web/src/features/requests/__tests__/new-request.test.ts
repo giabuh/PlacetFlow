@@ -253,6 +253,22 @@ test('an empty form names every box, sends nothing and asks nobody', async () =>
   m.unmount()
 })
 
+test('before sending the form says which requests go to a higher level, by the rule and without a figure', async () => {
+  const { mount, process } = await open('len-cap')
+  const review = (id: string, who: string, when?: string) => ({ id, name: id, state: 'maybe', who, review: true, ...(when && { when }) })
+  Object.assign(process, { document: 'Phiếu', steps: [review('a', 'Trưởng đơn vị của bạn'), review('b', 'Ban Giám đốc', 'khi vượt phần ngân sách còn lại của đơn vị')] })
+  const m = await mount()
+  assert.match(m.text, /bạn nhận Phiếu\. Ban Giám đốc duyệt khi vượt phần ngân sách còn lại của đơn vị\. Bạn không cần làm gì thêm\./)
+  m.unmount()
+})
+
+test('what approvers often ask stands at its own field', async () => {
+  const m = await mountSfc('features/requests/Fields.vue', { fields: FIELDS, modelValue: {}, asked: { ma: 'Người duyệt hay hỏi mục này.' } })
+  assert.match(m.text, /Mã khách[\s\S]*Người duyệt hay hỏi mục này\.[\s\S]*Họ tên/)
+  assert.equal(m.text.split('hay hỏi').length, 2)
+  m.unmount()
+})
+
 test('inside an application the form speaks of its own work', async () => {
   const { mount } = await open('loi-rieng', () => ({}), { subject: 'Đơn nghỉ' })
   const m = await mount()
