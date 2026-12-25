@@ -65,6 +65,12 @@
       "name": "Thuyết minh",
       "required": false,
       "type": "string"
+    },
+    {
+      "id": "attachment",
+      "name": "Giấy tờ kèm theo",
+      "required": false,
+      "type": "file"
     }
   ],
   "key": "tam-ung",

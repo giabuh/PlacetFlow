@@ -8,6 +8,7 @@ import type { PDFDict, PDFRawStream } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
 import { renderCertificate, renderDocument, renderRecord, breakLines, stampRevoked, fitOrgName, verifyUrl, footerText, sha256Hex, formatDate, formatDateTime } from '../documents.ts'
 import type { FontLike, RecordInput, RenderDocumentCtx } from '../types.ts'
+import { docCode } from '../code.ts'
 import { extractInWorker } from '../../infra/pdftext.ts'
 
 const fontPath = process.env.FONT_PATH ?? '/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf'
@@ -32,12 +33,14 @@ const certificate = { id: '1b4e28ba-2fa1-11d2-883f-0016d3cca427',
   student: { student_id: '2280600009', full_name: 'Trần Văn B', birth_date: null, class_name: null, faculty: null },
   docTypeLabel: 'Đi xe buýt', purpose: 'Làm vé tháng', issuedAt: new Date(), expiresAt: new Date(), approvedBy: 'canbo.ctsv' }
 
+const DAY = '2026-12-24T03:00:00Z'
+
 test('verifyUrl, sha256Hex and formatDate', () => {
   const prev = process.env.PUBLIC_URL
   delete process.env.PUBLIC_URL
   try {
     assert.equal(verifyUrl('abc'), 'http://localhost:9080/v/abc')
-    assert.equal(footerText('abc').url, 'http://localhost:9080/v/abc')
+    assert.equal(footerText('abc', DAY).url, 'http://localhost:9080/v/abc')
   } finally {
     if (prev !== undefined) process.env.PUBLIC_URL = prev
   }
@@ -87,20 +90,21 @@ test('trustProxy: 1 uses only the last hop added by APISIX for rate limiting on 
 })
 
 test('footerText puts the anchor in the QR link only, and prints it on its own line', () => {
-  assert.deepEqual(footerText('abc', anchor, 'http://h'), {
+  assert.deepEqual(footerText('abc', DAY, anchor, 'http://h'), {
     qrUrl: 'http://h/v/abc?moc=7.' + 'cd'.repeat(16),
     url: 'http://h/v/abc',
     code: 'Mã văn bản: abc',
+    short: 'Mã rút gọn: VB-2026-ABC',
     anchor: 'Dấu kiểm tra: #7 · ' + 'cd'.repeat(16),
   })
-  const bare = footerText('abc', null, 'http://h')
+  const bare = footerText('abc', DAY, null, 'http://h')
   assert.equal(bare.anchor, null)
   assert.equal(bare.qrUrl, bare.url)
-  assert.deepEqual(footerText('abc', undefined, 'http://h'), bare)
+  assert.deepEqual(footerText('abc', DAY, undefined, 'http://h'), bare)
 })
 
 test('footerText prints the empty ledger anchor too', () => {
-  assert.equal(footerText('abc', { seq: 0, hash: '0'.repeat(64) }, 'http://h').anchor, 'Dấu kiểm tra: #0 · ' + '0'.repeat(32))
+  assert.equal(footerText('abc', DAY, { seq: 0, hash: '0'.repeat(64) }, 'http://h').anchor, 'Dấu kiểm tra: #0 · ' + '0'.repeat(32))
 })
 
 const record = {
@@ -211,15 +215,37 @@ test('the approval slip names the requester, their unit and the approvers, and n
   const slip = async (over: Partial<RenderDocumentCtx>) => (await extractInWorker(await renderDocument('phieu-phe-duyet', { ...record, ...over }))).replace(/\s+/g, ' ')
   const named = await slip({ requester: { id: 'nv.hcth', name: 'Lê Văn Bình', unit: 'Hành chính' },
     trail: record.trail.map((s) => ({ ...s, byName: 'Trần Thu Hà', byTitle: 'Trưởng phòng, Hành chính' })) })
-  assert.match(named, /Người đề nghị: Lê Văn Bình \(nv\.hcth\)/)
+  assert.match(named, /Người đề nghị: Lê Văn Bình Đơn vị/)
   assert.match(named, /Đơn vị: Hành chính/)
   assert.match(named, /Duyệt · Trần Thu Hà, Trưởng phòng, Hành chính ·/)
-  assert.doesNotMatch(named, /tp\.hcth/, 'no login on a paper that may leave the organization')
+  assert.doesNotMatch(named, /tp\.hcth|nv\.hcth/, 'no login on a paper that may leave the organization')
   assert.doesNotMatch(named, /Định mức còn lại/)
   // Nobody knows this account: its id is all there is.
   const plain = await slip({})
   assert.doesNotMatch(plain, /Người đề nghị/)
   assert.match(plain, /Duyệt · tp\.hcth ·/)
+})
+
+test('the paper carries the short code of the lists beside the long one, by the year in Vietnam', { skip }, async () => {
+  assert.equal(docCode(record.id, '2026-12-31T20:00:00Z'), 'VB-2027-1B4E28BA')
+  assert.equal(docCode(record.id), 'VB-1B4E28BA', 'no year is made up')
+  for (const text of [await paperText({ issuedAt: new Date(DAY), anchor }), (await extractInWorker(await renderCertificate({ ...certificate, issuedAt: new Date(DAY) }))).replace(/\s+/g, ' ')]) {
+    assert.match(text, /Mã văn bản: 1b4e28ba-2fa1-11d2-883f-0016d3cca427 Mã rút gọn: VB-2026-1B4E28BA/)
+  }
+})
+
+test('the public check names what it shows as the paper does, in the same order', { skip }, async () => {
+  const { factsOf } = await import('../../../web/src/features/documents/paper-check.ts')
+  const text = await paperText({ requester: { id: 'nv.a', name: 'Lê Bình' }, issuedAt: new Date(DAY), expiresAt: new Date(DAY) })
+  const facts = factsOf({ status: 'hop-le', template: 'phieu-phe-duyet', doc_type_label: 'X', template_label: 'Y', number_label: null, org_name: 'Z', holder_name: 'Lê Bình', issued_at: DAY, expires_at: DAY }, record.id)
+  const at = facts.slice(2).map((f) => text.indexOf(`${f.label}: ${f.value}`))
+  assert.ok(at.every((n, i) => n > (at[i - 1] ?? 0)), JSON.stringify([facts, text]))
+})
+
+test('a line without a value is not printed: an empty one looks like a mistake on a paper', { skip }, async () => {
+  const text = await paperText({ fields: [{ id: 'title', name: 'Nội dung', value: 'Mua ghế' }, { id: 'tenNcc', name: 'Tên nhà cung cấp', value: '' }, { id: 'attachment', name: 'Báo giá', value: null }, { id: 'n', name: 'Số lượng', value: 0 }], requester: { id: 'x', name: 'Lê Bình', unit: '' } })
+  assert.doesNotMatch(text, /Tên nhà cung cấp|Báo giá|Đơn vị:/)
+  assert.match(text, /Số lượng: 0/)
 })
 
 test('the record prints why it was approved although a rule failed', { skip }, async () => {
@@ -262,7 +288,7 @@ test('PDF labels follow the words, and the longest word still gives a paper', { 
   const text = await paperText({ terms, anchor })
   assert.match(text, /Nội dung phiếu yêu cầu/)
   assert.match(text, /Mã giấy tờ:/)
-  assert.equal(footerText('abc', null, 'http://h').code, 'Mã văn bản: abc')
+  assert.equal(footerText('abc', DAY, null, 'http://h').code, 'Mã văn bản: abc')
   const bytes = await renderRecord({ ...record, title: 'PHIẾU', terms: { vanBan: 'ờ'.repeat(40) } })
   assert.equal(Buffer.from(bytes.slice(0, 4)).toString(), '%PDF')
 })

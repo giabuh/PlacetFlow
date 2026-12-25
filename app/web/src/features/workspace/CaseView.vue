@@ -210,7 +210,7 @@ onBeforeUnmount(() => { clearInterval(timer); stopLooking() })
       <div class="flex flex-col gap-4" :class="surface === 'page' && 'lg:grid lg:grid-cols-3 lg:grid-rows-content-last lg:items-start'">
         <RequestState v-if="own" :id="id" ref="panel" class="lg:col-span-2" :timeline="own" :state="state" :processes="processes" :busy="busy" :call-api="callApi" @withdrawn="stays('')" />
         <CaseState v-else ref="panel" class="lg:col-span-2" :state="state">
-          <template v-if="record.paper" #footer><PaperButtons :id="record.paper.id" :issued-at="record.paper.issuedAt" :revoked="record.paper.revoked" :busy="busy" :call-api="callApi" /></template>
+          <template v-if="record.paper" #footer><PaperButtons :id="record.paper.id" :kind="processes.find((p) => p.key === app.key)?.document" :issued-at="record.paper.issuedAt" :revoked="record.paper.revoked" :busy="busy" :call-api="callApi" /></template>
         </CaseState>
         <!-- On a phone the form comes before the steps. -->
         <ToldNote v-if="record.told" :id="id" :key="id" class="lg:col-start-3 lg:row-span-2 lg:row-start-1" :read="record.told.read" :call-api="callApi" />
