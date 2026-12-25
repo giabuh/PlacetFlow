@@ -28,7 +28,7 @@ type HarnessOpts = {
   gwFail?: (path: string, p: Record<string, unknown> | undefined) => boolean
   nut?: unknown
   similar?: unknown[]
-  tongHop?: unknown
+  tongHop?: unknown | ((p: Record<string, unknown>) => unknown)
   catalog?: Record<string, unknown>
   catalogFail?: boolean
   budget?: Record<string, unknown> | unknown[]
@@ -48,7 +48,7 @@ function harness({ plan, answer, rows = [REQ], embedder, gwFail = () => false, n
     const name = path.slice('/data/rpc/'.length)
     if (name === 'ekg_hoi_danh_muc') { if (catalogFail) throw new Error('catalog down'); return catalog }
     if (name === 'ekg_hoi_ho_so') return typeof rows === 'function' ? rows((opts.body as { p: Record<string, unknown> }).p) : { total: rows.length, rows }
-    if (name === 'ekg_hoi_tong_hop') return tongHop ?? { count: 3, amount: 30_000_000, groups: [{ group: 'mkt', label: 'Phòng Marketing', count: 3, amount: 30_000_000 }] }
+    if (name === 'ekg_hoi_tong_hop') return (typeof tongHop === 'function' ? tongHop((opts.body as { p: Record<string, unknown> }).p) : tongHop) ?? { count: 3, amount: 30_000_000, groups: [{ group: 'mkt', label: 'Phòng Marketing', count: 3, amount: 30_000_000 }] }
     if (name === 'ekg_hoi_ngan_sach') return Array.isArray(budget) ? budget : [{ key: 'Budget:mkt:2026', label: 'Ngân sách Phòng Marketing 2026', unit: 'mkt', year: 2026, limit: 600_000_000, headThreshold: 50_000_000, approved: 500_000_000, pending: 20_000_000, ...budget }]
     if (name === 'ekg_hoi_nut') return nut
     if (name === 'ekg_hoi_tuong_tu') return similar
@@ -329,6 +329,36 @@ test('fix round 1: the node card survives a catalog failure; a capped link count
   const h = harness({ catalogFail: true, nut: { key: 'Category:qc', kind: 'Category', label: 'Quảng cáo', props: {}, links } })
   const card = await h.hoiDap.node(USER, 'Category:qc')
   assert.deepEqual(card.facts, [{ name: 'Tên', value: 'Quảng cáo' }, { name: 'Liên kết', value: 'từ 30 Đề nghị trở lên' }])
+})
+
+test('a supplier with more links than are read tells how many requests it has; when that cannot be read, from how many on', async () => {
+  const links = Array.from({ length: 30 }, (_, i) => ({ edge: 'pays', dir: 'in', key: `Request:pi:r${i}`, kind: 'Request', label: `R${i}` }))
+  const nut = { key: SAO, kind: 'Vendor', label: 'Công ty Quảng Cáo Sao', props: {}, links }
+  const links_ = async (o: HarnessOpts) => { const h = nccOf({ nut, ...o }); return [(await h.hoiDap.node(USER, SAO)).facts.find((f) => f.name === 'Liên kết')!.value, h.rpcs('ekg_hoi_tong_hop')] as const }
+  const [known, asked] = await links_({ tongHop: { count: 66, amount: 1, groups: [] } })
+  assert.equal(known, '66 Đề nghị')
+  assert.deepEqual([asked[0]!.token, asked[0]!.p], [USER.token, { vendor: SAO, by: 'status' }], 'with the token of who asks')
+  assert.equal((await links_({ gwFail: (path) => path.endsWith('ekg_hoi_tong_hop') }))[0], 'từ 30 Đề nghị trở lên')
+})
+
+test('the suppliers bought from most, without a time: from which year on, and that it holds more than the overview', async () => {
+  const tongHop = (p: Record<string, unknown>) => (p.by === 'year' ? { count: 66, amount: 1, groups: [{ group: '2026', count: 6, amount: 9 }, { group: '2024', count: 60, amount: 1 }, { group: '', count: 1, amount: 1 }] }
+    : { count: 66, amount: 30_000_000, groups: [{ group: SAO, label: 'Công ty Quảng Cáo Sao', count: 66, amount: 30_000_000 }] })
+  const ask = async (cau: string) => (await nccOf({ duongTat: true, tongHop }).hoiDap.ask({ ...USER, roles: ['tp-mkt'] }, cau)).answer.text
+  assert.match(await ask('Nhà cung cấp nào được mua nhiều nhất?'), /66 đề nghị\. Số này gồm mọi khoản có trong dữ liệu tổ chức từ năm 2024/)
+  assert.doesNotMatch(await ask('Nhà cung cấp nào được mua nhiều nhất năm 2026?'), /từ năm 2024/)
+})
+
+test('what all units have spent and have left, with the asker\'s own token, on every provider and without the model', async () => {
+  const budget = [['mkt', 'Phòng Marketing', 600, 515], ['kd', 'Phòng Kinh doanh', 800, 400]].map(([unit, ten, limit, approved]) => ({ key: `Budget:${unit}:2026`, label: `Ngân sách ${ten} 2026`, unit, year: 2026, limit: Number(limit) * 1e6, headThreshold: 1, approved: Number(approved) * 1e6, pending: 0 }))
+  for (const cau of ['Ngân sách của tất cả các phòng còn bao nhiêu?', 'Tháng này các phòng đã tiêu bao nhiêu, còn bao nhiêu?']) {
+    const h = nccOf({ budget, duongTat: false })
+    const out = await h.hoiDap.ask({ ...USER, roles: ['ke-toan'] }, cau)
+    assert.match(out.answer.text, /2 đơn vị bạn được xem:\n• Phòng \S+.*\n• Phòng/, cau)
+    assert.match(out.answer.text, /Phòng Marketing: đã duyệt 515\.000\.000 đ trên 600\.000\.000 đ, còn 85\.000\.000 đ/)
+    assert.equal(out.hoiLai ?? null, null)
+    assert.ok(h.rpcs('ekg_hoi_ngan_sach').every((c) => c.token === USER.token))
+  }
 })
 
 test('a failed guard shows the facts the steps read, not requests searched again by the words; a made-up citation is dropped', async () => {

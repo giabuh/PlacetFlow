@@ -1465,6 +1465,33 @@ test('a reviewer reached only through approvers sees the requests they approved 
   assert.equal(waiting.cards.find((c: { id: string }) => c.id === 'waiting').value, 1)
 })
 
+test('a head reads how many open requests of their unit went past them, never which; nobody else reads that', async (t) => {
+  const one = (id: string, more: Record<string, unknown> = {}) => ({ id, processDefinitionId: 'duyet-to-trinh:1:1', processDefinitionKey: 'duyet-to-trinh', startTime: daysAgo(2), endTime: null,
+    variables: vars({ title: 'Bí mật ' + id, initiator: 'nv1', ledgerUnit: 'cb_don_vi', cb_don_vi: 'hcth', capDuyet: 'ban-giam-doc', lyDoChuyenCap: 'Vượt ngưỡng', ...more }) })
+  const asked = async (roles: string[], units: unknown = [{ ma_dv: 'hcth', nhom_truong: 'tp-hcth' }, { ma_dv: 'qtvt', nhom_truong: 'tp-qtvt' }]) => {
+    const { state, call } = await fixture(t, { user: { username: 'tp.hcth', roles, token: 'user' } })
+    const seen = one('p1', { approvers: ',tp.hcth,', lyDoChuyenCap: '' })
+    // Away: two went past the head, one of them is with its sender again. Not: another unit's, one the head decided, one that asked them.
+    const back = JSON.stringify([{ step: 'Ban Giám đốc duyệt', by: 'bgd', at: daysAgo(1), decision: 'bo-sung' }])
+    const open = [one('p2'), one('p3', { approvalTrail: back }), one('p4', { cb_don_vi: 'qtvt' }), one('p5', { approvers: ',tp.hcth,' }), one('p6')]
+    const at: Record<string, string> = { p2: 'bgdReview', p3: 'supplement', p4: 'bgdReview', p5: 'bgdReview', p6: 'tpReview' }
+    state.route = definitions(['duyet-to-trinh'], (path, opts) => {
+      if (path === '/data/ns_don_vi?select=ma_dv,nhom_truong') { if (units instanceof Error) throw units; return units }
+      if (path.startsWith('/workflow/runtime/tasks?processInstanceId=')) return { data: [{ id: 't', taskDefinitionKey: at[path.split('=')[1]!] }] }
+      if (path !== '/workflow/query/historic-process-instances') return undefined
+      const name = (opts.body!.variables as { name: string }[] | undefined)?.[0]?.name
+      return { total: 1, data: name === 'approvers' ? [seen] : name === 'lyDoChuyenCap' ? open : [seen, ...open] }
+    })
+    const res = await call('/api/overview?days=30', undefined, 'GET')
+    assert.equal(res.statusCode, 200, res.body)
+    assert.doesNotMatch(res.body, /Bí mật p[2346]/)
+    return res.json().passedOver
+  }
+  assert.equal(await asked(['nhan-vien', 'tp-hcth']), 2)
+  assert.equal(await asked(['nhan-vien']), 0)
+  assert.equal(await asked(['nhan-vien', 'tp-hcth'], new Error('down')), 0, 'an outage costs only the sentence')
+})
+
 test('the requester sees their own requests with progress and all their valid documents', async (t) => {
   const { state, call } = await fixture(t, {
     currentTasks: [{ id: 't1', taskDefinitionKey: 'ctsvReview', name: 'Phòng CTSV duyệt', assignee: null }],
@@ -1521,6 +1548,32 @@ test('a leader reads every process, the budgets, and hides trends when a query h
   assert.deepEqual(body.table.map((r: { key: string }) => r.key), ['xac-nhan-sinh-vien'])
   const since = Date.parse(queries.find((q) => isQuery(q, 'startedAfter'))!.startedAfter as string)
   assert.ok(Math.abs(Date.now() - since - 180 * DAY_MS) < 60 * 1000)
+})
+
+test('whoever keeps the budgets reads each unit\'s budget, by the rule of the database; who may read none learns nothing of them', async (t) => {
+  const quotas = [{ don_vi: 'hcth', nam: 2026, han_muc: 10, da_duyet: 1, con_lai: 9 }, { don_vi: 'qtvt', nam: 2026, han_muc: 20, da_duyet: 5, con_lai: 15 }]
+  const overview = async (readable: unknown) => {
+    const { state, call } = await fixture(t, { user: { username: 'ketoan', roles: ['ke-toan'], token: 'user' }, quotas })
+    const asked: unknown[] = []
+    state.route = (path, opts) => {
+      if (path === '/workflow/query/historic-process-instances') return { total: 0, data: [] }
+      if (path !== '/data/rpc/ekg_hoi_ngan_sach') return undefined
+      asked.push([state.paths.at(-1)!.token, Object.keys((opts.body as { p: object }).p)])
+      if (readable instanceof Error) throw readable
+      return readable
+    }
+    const res = await call('/api/overview?days=30', undefined, 'GET')
+    assert.equal(res.statusCode, 200, res.body)
+    assert.deepEqual(asked, [['user', ['year']]], 'asked with the reader\'s own token')
+    return { body: res.json(), text: res.body, read: state.paths.some((p) => p.path === '/data/dinh_muc_con_lai') }
+  }
+  const keeper = await overview([{ unit: 'hcth' }, { unit: 'qtvt' }])
+  assert.deepEqual(keeper.body.quotas.map((q: { unit: string; left: number }) => [q.unit, q.left]), [['Phòng Hành chính - Tổng hợp', 9], ['Phòng Quản trị - Vật tư', 15]])
+  assert.deepEqual((await overview([{ unit: 'qtvt' }])).body.quotas.map((q: { code: string }) => q.code), ['qtvt'], 'the head of a unit reads the one they could read before')
+  for (const none of [[], null, new Error('graph down')]) {
+    const other = await overview(none)
+    assert.deepEqual([other.body.quotas, other.read, /quota\.used|hcth/.test(other.text)], [null, false, false])
+  }
 })
 
 test('a leader overview still answers when the linked-data registry fails, naming the units by their codes', async (t) => {
@@ -1605,6 +1658,27 @@ test('the reviewer table lists its processes by name, like the leader and admin 
   assert.equal(res.statusCode, 200, res.body)
   assert.equal(res.json().view, 'reviewer')
   assert.deepEqual(res.json().table.map((r: { name: string }) => r.name), ['Duyệt đề cương học phần', 'Duyệt tờ trình'])
+})
+
+test('the platform\'s own process stands in no table of the overview and nothing is called by a key; what a person settled of it still counts as handled', async (t) => {
+  const { state, call } = await fixture(t, { user: { username: 'tp.hcth', roles: ['nhan-vien', 'tp-hcth'], token: 'user' },
+    queryTasks: [{ id: 'lt', name: 'Xác nhận hai cột', taskDefinitionKey: 'confirm', processInstanceId: 'p9', processDefinitionId: 'xac-nhan-lien-thong:1:5', createTime: daysAgo(1), assignee: null, variables: [] }] as never })
+  const done = (id: string, key: string, title?: string) => ({ id, processDefinitionId: `${key}:1:1`, processDefinitionKey: key, processDefinitionName: key === 'cu-ky' ? 'Mượn phòng họp' : null, startTime: daysAgo(3), endTime: daysAgo(2), endActivityId: 'end-approved',
+    variables: vars({ ...(title && { title }), approvers: ',tp.hcth,', approvalTrail: JSON.stringify([{ step: 'Duyệt', by: 'tp.hcth', at: daysAgo(2), decision: 'duyet' }]) }) })
+  const all = [done('p1', 'duyet-to-trinh', 'Máy chiếu'), done('p2', 'xac-nhan-lien-thong'), done('p3', 'cu-ky')]
+  state.route = definitions(['duyet-to-trinh'], (path, opts) => {
+    if (path !== '/workflow/query/historic-process-instances') return undefined
+    const data = opts.body!.processDefinitionKey ? all.filter((r) => r.processDefinitionKey === opts.body!.processDefinitionKey) : all
+    return { total: data.length, data }
+  })
+  const res = await call('/api/overview?days=30', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  const body = res.json()
+  assert.deepEqual(body.table.map((r: { name: string }) => r.name).sort(), ['Duyệt tờ trình', 'Mượn phòng họp'], 'one that is gone keeps the name its cases had')
+  assert.equal(body.cards.find((c: { id: string }) => c.id === 'handled').value, 3)
+  const behind = async (so: string) => (await call(`/api/overview/nguon-goc?days=30&so=${so}`, undefined, 'GET')).json().items.map((i: { title: string }) => i.title).sort()
+  assert.deepEqual(await behind('handled'), ['Dữ liệu của phòng', 'Máy chiếu', 'Mượn phòng họp'])
+  assert.deepEqual(await behind('waiting'), ['Xác nhận hai cột · Dữ liệu của phòng'])
 })
 
 test('the approver probe only finds the reviewer\'s processes: past 1000 matches it does not mark the figures limited', async (t) => {

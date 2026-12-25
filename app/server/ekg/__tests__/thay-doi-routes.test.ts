@@ -320,6 +320,8 @@ test('duong-di: pages of 1000, limited after 10 full pages, designed vs taken', 
   assert.ok(r.canh.some((c) => c.tu === 'tpReview' && c.den === 'bgdReview' && c.so === 1 && c.thietKe === true))
   assert.equal(r.thoiGian.find((x) => x.buoc === 'tpReview')!.gioTrungBinh, 2)
   assert.ok(h.s.calls.some((c) => c.includes('processDefinitionId=mua-sam%3A1%3A10') && c.includes('sort=activityInstanceId&order=asc&start=0&size=1000')))
+  h.s.hist = [{ id: 'b', endTime: '2026-01-02T00:00:00Z', deleteReason: 'loi' }] as typeof h.s.hist
+  assert.equal((await h.call('GET', '/api/thay-doi/mua-sam/duong-di?phienBan=1')).json<ThayDoiDuongDiResponse>().soHoSo, 1, 'a case undone because sending failed was never sent')
   const latest = (await h.call('GET', '/api/thay-doi/mua-sam/duong-di')).json<ThayDoiDuongDiResponse>()
   assert.equal(latest.phienBan, 2)
   const big = pad(10_000, (i) => act(`p${i}`, 'tpReview', 'userTask', 1))

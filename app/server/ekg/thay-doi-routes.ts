@@ -13,6 +13,7 @@ import { requireAdmin, BODY_LIMIT } from '../builder/routes.ts'
 import { manages, ADMIN_ROLE } from '../workflow/ownership.ts'
 import { isSystemProcess } from '../workflow/system.ts'
 import { managersOf } from '../workflow/definitions.ts'
+import { UNDONE } from '../requests/access.ts'
 import { processName } from '../workflow/forms.ts'
 import { definitionsInUse, managersFrom } from '../studio/generic-active.ts'
 import { parseXml } from '../workflow/bpmn.ts'
@@ -28,7 +29,7 @@ import { processOf } from './sources.ts'
 import { dmnXml } from './dmn-cache.ts'
 import { expenseConfig, requestFacts } from './expense.ts'
 import { shapeOf, stepEdges, diffShapes, clauseEffects } from './thay-doi.ts'
-import { pathsOf } from './duong-di.ts'
+import { pathsOf, type PathCase } from './duong-di.ts'
 import { isLimited, latestDefinitions } from './hop-den-routes.ts'
 import type {
   FlowableHistoricInstance,
@@ -258,8 +259,19 @@ app.post('/api/thay-doi/:key/nhap', { bodyLimit: BODY_LIMIT }, async (req): Prom
   return impact(svc, key, latest, base, draft, { loai: 'phien-ban', phienBan: head.def.version }, { loai: 'nhap', baseVersion, cu: (baseVersion as number) < head.def.version } as ThayDoiVersionLabel)
 }) as Promise<ThayDoiImpactResponse>)
 
-// The paths taken in one version and the time each step took.
+// How every case of one version stands, a page at a time.
+async function casesOf(svc: string, def: ProcessDef): Promise<PathCase[]> {
+  const found: PathCase[] = []
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const { data } = await gw<{ data: PathCase[] }>(svc, '/workflow/query/historic-process-instances', { method: 'POST', body: { processDefinitionId: def.id, sort: 'processInstanceId', order: 'asc', start: page * PAGE, size: PAGE } })
+    found.push(...data)
+    if (data.length < PAGE) break
+  }
+  return found
+}
+// The paths taken in one version and the time each step took. A case undone because sending it failed was never sent: it is in no figure.
 async function takenIn(svc: string, { def, bpmn, name }: Pick<SidePackage, 'bpmn' | 'name'> & { def: ProcessDef }): Promise<{ paths: PathsResult; limited: boolean }> {
+  const cases = await casesOf(svc, def)
   const activities: Array<{ id?: string; processInstanceId?: string | null; activityId?: string | null; activityType?: string | null; startTime?: string | null; endTime?: string | null }> = []
   const seen = new Set<string>()
   let limited = false
@@ -271,7 +283,8 @@ async function takenIn(svc: string, { def, bpmn, name }: Pick<SidePackage, 'bpmn
     limited = page === MAX_PAGES - 1
   }
   const steps = shapeOf({ key: def.key, name, bpmn }).steps.map((s) => ({ id: s.id, ten: s.ten }))
-  return { paths: pathsOf({ activities, steps, designed: stepEdges(bpmn) }), limited }
+  const undone = new Set(cases.filter((c) => c.deleteReason === UNDONE).map((c) => c.id))
+  return { paths: pathsOf({ activities: activities.filter((a) => !undone.has(a.processInstanceId!)), steps, designed: stepEdges(bpmn), cases }), limited }
 }
 
 // Where each process is usually slow: the step with the longest average in the version in use, the slowest process first. The
@@ -283,8 +296,8 @@ app.get('/api/progress/thuong-cham', async (req): Promise<UsuallySlow[]> => orDo
     const bpmn = await rawXml(svc, def.id), name = processName(def)!
     if (!isLeader(req.user) && !manages(req.user.roles, managersOf(parseXml(def.managedBy ? await rawXml(svc, managersFrom(def)) : bpmn)))) return []
     const { paths } = await takenIn(svc, { def, bpmn, name })
-    const [slow] = paths.thoiGian.filter((x) => x.gioTrungBinh !== null).sort((a, b) => b.gioTrungBinh! - a.gioTrungBinh!)
-    return slow ? [{ key: def.key, process: name, step: slow.buoc, name: slow.ten, hours: slow.gioTrungBinh!, done: slow.so }] : []
+    const [slow, next] = paths.thoiGian.filter((x) => x.gioTrungBinh !== null).sort((a, b) => b.gioTrungBinh! - a.gioTrungBinh!)
+    return slow ? [{ key: def.key, process: name, step: slow.buoc, name: slow.ten, hours: slow.gioTrungBinh!, done: slow.so, next: next?.gioTrungBinh ?? null }] : []
   }))
   return found.flat().sort((a, b) => b.hours - a.hours)
 }) as Promise<UsuallySlow[]>)

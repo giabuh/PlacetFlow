@@ -36,7 +36,7 @@ import type { ConfigResponse, RoleAdminResponse, RoleStep, Terms, UnitApprover, 
 import type { FlowGraph, FormProperty, PlannedStep, StepState } from '../../server/workflow/types.ts'
 import type { BanTinGiaoTamListResponse, BulletinData, HienThi, ImpactLevel, PhieuField, PhieuRow, UsuallySlow } from '../../server/ekg/types.ts'
 import { byWait } from '../../server/insights/operations.ts'
-import type { BoardColumnKind, OperationsBoardResponse, OverviewDays, OverviewTrend, ProgressResponse, ProgressRow } from '../../server/insights/types.ts'
+import type { BoardColumnKind, OperationsBoardResponse, OverviewDays, OverviewSpeed, OverviewTrend, ProgressResponse, ProgressRow } from '../../server/insights/types.ts'
 import type { PluginManifest } from '../../server/plugins/types.ts'
 import type { CanvasGraph } from '../../server/canvas/types.ts'
 
@@ -53,6 +53,7 @@ export const USERS: Record<string, MockUser> = {
   qtdt: { name: 'Quản trị Đào tạo', preferred_username: 'qt.daotao', realm_access: { roles: ['quan-tri-quy-trinh', 'phong-dao-tao'] } },
   lead: { name: 'Nguyễn Hiệu Trưởng', preferred_username: 'bgd.hieutruong', realm_access: { roles: ['ban-giam-doc'] } },
   tp: { name: 'Phạm Trưởng Phòng', preferred_username: 'tp.hcth', realm_access: { roles: ['nhan-vien', 'tp-hcth'] } },
+  kt: { name: 'Đặng Thị Mai', preferred_username: 'ketoan', realm_access: { roles: ['nhan-vien', 'ke-toan'] } }, // keeps the budgets of every unit
   goi: { name: 'Quản trị hệ thống mẫu', preferred_username: 'qt.goi', realm_access: { roles: ['quan-tri-he-thong', 'ban-giam-doc', 'quan-tri-quy-trinh'] } }, // installs a pack
   ht: { sub: 'u-ht', name: 'Vũ Quản Trị', preferred_username: 'qt.hethong', realm_access: { roles: ['quan-tri-he-thong'] } },
 }
@@ -1000,7 +1001,9 @@ const dayLabels = (days: number): string[] => {
 const trendOf = (cur: number, prev: number): OverviewTrend => ({ prev, pct: prev > 0 ? Math.round(((cur - prev) / prev) * 100) || 0 : null })
 type MockStatCard = { id: string; label: string; value: number; note: string | null; trend: OverviewTrend | null }
 const statCard = (id: string, label: string, value: number, { note = null, trend = null }: { note?: string | null; trend?: OverviewTrend | null } = {}): MockStatCard => ({ id, label, value, note, trend })
-const REVIEWER_SCOPE: Record<string, string[]> = { ctsv: ['xac-nhan-sinh-vien'], tp: ['duyet-to-trinh', 'de-nghi-khac'] }
+const REVIEWER_SCOPE: Record<string, string[]> = { ctsv: ['xac-nhan-sinh-vien'], tp: ['duyet-to-trinh', 'de-nghi-khac'], kt: ['duyet-to-trinh'] }
+// Whose yearly budgets each may read: the leadership and Kế toán every unit's, a head their own.
+const BUDGETS_OF: Record<string, string[] | undefined> = { lead: ['hcth', 'qtvt', 'khoa-cntt'], goi: ['hcth', 'qtvt', 'khoa-cntt'], kt: ['hcth', 'qtvt', 'khoa-cntt'], tp: ['hcth'] }
 // Per process over 30 days: [running, approved, rejected, avgHours, aiWarnRate]. running covers the open review tasks of
 // tasks() (tờ trình: three at tp, two at lead). de-nghi-khac has ended nothing yet (no average time); its two running
 // requests are tp's task-hc1 (passed) and task-hc2 ("Cần xem kỹ"): 50% warnings.
@@ -1057,7 +1060,7 @@ function requesterActivity() {
 export function overview(who: string, days: OverviewDays, empty = false) {
   const o = overviewBody(who, days, empty)
   const ids = [...o.cards.map((c) => c.id), ...(o.view === 'requester' ? [] : ['process.running', 'process.overdue', 'process.completed', 'process.approved', 'process.rejected', 'process.avgHours', 'process.aiWarnRate']),
-    ...(o.view === 'leader' ? ['quota.used'] : [])]
+    ...(o.view === 'leader' || o.quotas ? ['quota.used'] : [])]
   return { ...o, explain: Object.fromEntries(ids.map((id) => [id, 'Đếm các mục thuộc phạm vi của bạn theo điều kiện của số liệu này.'])) }
 }
 
@@ -1089,7 +1092,9 @@ function overviewBody(who: string, days: OverviewDays, empty: boolean) {
     const series = (f: (i: number) => number) => labels.map((_, i) => (empty ? 0 : f(i)))
     return { kind: 'lines', labels, series: [{ id: 'incoming', label: 'Hồ sơ đến', values: series((i) => (i * 5 + 2) % 6) }, { id: 'finished', label: 'Kết thúc', values: series((i) => (i * 3 + 1) % 5) }] }
   }
-  const base = { view, days, limited: false, cards: [] as MockStatCard[], chart: null as MockOverviewChart | null, progress: null as MockOverviewProgress[] | null, table: null as MockOverviewTableRow[] | null, quotas: null as MockOverviewQuota[] | null, activity }
+  const readable = ([['hcth', 18500000, 50000000], ['qtvt', 29200000, 30000000], ['khoa-cntt', 7000000, 40000000]] as const).filter(([unit]) => !empty && BUDGETS_OF[who]?.includes(unit))
+    .map(([unit, used, limit]) => ({ code: unit, unit: codeLabel(unit, SOURCES.dinh_muc_con_lai.cot.don_vi.gia_tri), used, limit, left: limit - used }))
+  const base = { view, days, limited: false, cards: [] as MockStatCard[], chart: null as MockOverviewChart | null, progress: null as MockOverviewProgress[] | null, table: null as MockOverviewTableRow[] | null, speed: null as OverviewSpeed | null, passedOver: who === 'tp' ? now(1) : 0, quotas: (view === 'leader' || readable.length ? readable : null) as MockOverviewQuota[] | null, activity }
 
   if (view === 'requester') {
     const open = empty ? [] : requests().filter((r) => !r.done).sort((x, y) => Date.parse(y.created_at) - Date.parse(x.created_at))
@@ -1134,6 +1139,7 @@ function overviewBody(who: string, days: OverviewDays, empty: boolean) {
   const issued = table.reduce((n, r) => n + r.approved, 0)
   return {
     ...base,
+    speed: view === 'leader' ? { avgHours: finished ? 27.4 : null, before: period(62) ? 29.9 : null, count: finished, countBefore: period(62) } : null,
     cards: [
       statCard('running', 'Đang xử lý', table.reduce((n, r) => n + r.running, 0)),
       statCard('stale', 'Hồ sơ chờ quá 3 ngày', stale),
@@ -1142,10 +1148,6 @@ function overviewBody(who: string, days: OverviewDays, empty: boolean) {
     ],
     chart: flow(),
     table,
-    quotas: view === 'leader'
-      ? (empty ? [] : [['hcth', 18500000, 50000000] as const, ['qtvt', 29200000, 30000000] as const, ['khoa-cntt', 7000000, 40000000] as const]
-        .map(([unit, used, limit]) => ({ code: unit, unit: codeLabel(unit, SOURCES.dinh_muc_con_lai.cot.don_vi.gia_tri), used, limit, left: limit - used })))
-      : null,
   }
 }
 
@@ -1167,7 +1169,7 @@ export function lineage(who: string, days: OverviewDays, so: string | null, { qu
   const card = o.cards.find((c) => c.id === so)
   const key = /^process\.(\w+)$/.exec(so as string)?.[1] as keyof MockOverviewTableRow | undefined
   const row = quyTrinh && o.table?.find((r) => r.key === quyTrinh)
-  const quota = so === 'quota.used' && o.quotas?.find((q) => q.code === donVi)
+  const quota = so === 'quota.used' && o.view === 'leader' && o.quotas?.find((q) => q.code === donVi)
   if (card) ({ label, value, trend } = card)
   else if (row && COLUMN[key!]) {
     label = `${row.name} · ${COLUMN[key!]}`
@@ -1331,7 +1333,7 @@ export function progress(boards: OperationsBoardResponse[], query: URLSearchPara
       startTime: x.startTime, since: x.since, hours: x.hours, overdue: x.overdue, taskId, href: x.href ?? null, remind: !taskId && x.overdue && remindable.includes(item) ? item : null }
   }))).sort(byWait)
   const all = everything.filter((r) => !step || boards.find((b) => b.key === r.processKey)!.columns.some((c) => c.id === step && c.name === r.step))
-  const slowest = [...Map.groupBy(everything.filter((r) => r.waitsFor === 'group'), (r) => r.processKey).values()].map((list) => ({ key: list[0]!.processKey, process: list[0]!.process, name: list[0]!.step!,
+  const slowest = [...Map.groupBy(everything.filter((r) => r.waitsFor === 'group'), (r) => r.processKey).values()].filter((list) => list[0]!.overdue).map((list) => ({ key: list[0]!.processKey, process: list[0]!.process, name: list[0]!.step!,
     step: boards.find((b) => b.key === list[0]!.processKey)!.columns.find((c) => c.name === list[0]!.step)!.id, waiting: list.filter((r) => r.step === list[0]!.step).length, since: list[0]!.since! }))
   const kept = all.filter((r) => (only === 'qua-han' ? r.overdue : only === 'nguoi-gui' ? r.waitsFor === 'sender' : true))
   const size = 50, page = Math.min(Number(query.get('trang') ?? 1), Math.max(1, Math.ceil(kept.length / size)))
@@ -1341,7 +1343,7 @@ export function progress(boards: OperationsBoardResponse[], query: URLSearchPara
 
 // GET /api/progress/thuong-cham, and the times behind it (thayDoiPaths) for the processes of the mock's boards.
 export const boardPaths = (key: string) => ({ ...thayDoiPaths('admin', 'mua-sam', 1), key, name: NAME[key]! })
-export const usuallySlow = (who: string): UsuallySlow[] => operations(who).map(({ key }) => { const [slow] = boardPaths(key).thoiGian.sort((a, b) => b.gioTrungBinh - a.gioTrungBinh); return { key, process: NAME[key]!, step: slow!.buoc, name: slow!.ten!, hours: slow!.gioTrungBinh, done: slow!.so } })
+export const usuallySlow = (who: string): UsuallySlow[] => operations(who).map(({ key }) => { const [slow, next] = boardPaths(key).thoiGian.sort((a, b) => b.gioTrungBinh - a.gioTrungBinh); return { key, process: NAME[key]!, step: slow!.buoc, name: slow!.ten!, hours: slow!.gioTrungBinh, done: slow!.so, next: next!.gioTrungBinh } })
 
 export function operationsBoard(key: string, empty = false): OperationsBoardResponse {
   const boards = BOARDS()
@@ -1910,7 +1912,7 @@ export const thayDoiPaths = (who: string, key: string, phienBan?: string | numbe
   const taken = used ? Object.entries(TD_TAKEN).map(([k, so]) => { const [tu, den] = k.split('>'); return { ...edge([tu, den], so), thietKe: TD_DESIGNED.some(([x, y]) => x === tu && y === den) } }).sort((p, q) => q.so - p.so || p.tu.localeCompare(q.tu) || p.den.localeCompare(q.den)) : []
   return {
     key, name: PROCESS_NAME[key], phienBan: v,
-    soHoSo: used ? 5 : 0, soXong: used ? 4 : 0, canh: taken,
+    soHoSo: used ? 5 : 0, soXong: used ? 3 : 0, dangMo: used ? 1 : 0, daRut: used ? 1 : 0, daHuy: 0, canh: taken,
     chuaDi: TD_DESIGNED.filter(([x, y]) => !TD_TAKEN[`${x}>${y}`] || !used).map(([x, y]) => ({ tu: x, den: y, tuTen: tdNames[x], denTen: tdNames[y] })),
     lapLai: used ? [{ buoc: 'tpReview', ten: tdNames.tpReview, soHoSo: 1 }] : [],
     thoiGian: used ? [{ buoc: 'tpReview', ten: tdNames.tpReview, so: 6, gioTrungBinh: 4.5, dangCho: 2, choLauNhat: 150 }, { buoc: 'bgdReview', ten: tdNames.bgdReview, so: 5, gioTrungBinh: 22, dangCho: 0, choLauNhat: null }, { buoc: 'supplement', ten: tdNames.supplement, so: 1, gioTrungBinh: 9.5, dangCho: 0, choLauNhat: null }] : [],

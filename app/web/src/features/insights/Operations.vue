@@ -14,7 +14,7 @@ import { t, T } from '../../core/terms.ts'
 import type { NhacFeedback } from '../ekg/nhac.ts'
 import NhacDialog, { type NhacItem } from '../ekg/NhacDialog.vue'
 import { waited, waitedFor } from '../requests/inbox.ts'
-import { averageTime } from '../thay-doi/thay-doi.ts'
+import { asShown, averageTime } from '../thay-doi/thay-doi.ts'
 import { appOf, nounOf, type AppRef } from './app-lists.ts'
 import OperationsBoard from './OperationsBoard.vue'
 import { WHO_OPENS, hrefOf, progressPath, readView, standing, viewQuery, type ProgressFilter, type ProgressView } from './operations-view.ts'
@@ -81,7 +81,8 @@ const SLOW = 3
 const allSlow = ref(false)
 const slowest = computed(() => (found.value?.slowest ?? []).filter((s) => !chosen.value || s.key === chosen.value))
 
-const usually = computed(() => usual.value.find((s) => !chosen.value || s.key === chosen.value))
+// Of finished runs only. Under a minute nothing is slow, and two steps that read the same are not one slower than the other.
+const usually = computed(() => usual.value.find((s) => (!chosen.value || s.key === chosen.value) && asShown(s.hours) > 0 && (s.next === null || asShown(s.next) < asShown(s.hours))))
 
 const EMPTY: Record<ProgressFilter, () => string> = { '': () => `Không có ${noun.value} nào đang xử lý.`, 'qua-han': () => `Không có ${noun.value} nào quá hạn.`, 'nguoi-gui': () => `Không có ${noun.value} nào chờ ${t('nguoiGui')}.` }
 
@@ -123,7 +124,7 @@ async function onReminded(said: NhacFeedback) {
         </div>
       </div>
 
-      <UiPanel v-if="!columns && !view.step && slowest.length" id="cham-nhat" title="Chậm nhất hiện giờ" :description="`Bước đang để ${t('hoSo')} chờ lâu nhất của mỗi ${t('quyTrinh')}.`" flush>
+      <UiPanel v-if="!columns && !view.step && slowest.length" id="cham-nhat" title="Chậm nhất hiện giờ" :description="`Bước đang để ${t('hoSo')} chờ quá 3 ngày, lâu nhất trong mỗi ${t('quyTrinh')}.`" flush>
         <ul class="divide-y divide-ash">
           <UiRow v-for="s in allSlow ? slowest : slowest.slice(0, SLOW)" :id="`cham-${s.key}`" :key="s.key" :title="s.process" :href="routeOf('operations', {}, viewQuery({ process: s.key, step: s.step }))">
             <p class="mt-0.5 text-body text-charcoal wrap-anywhere">{{ s.name }}: {{ number(s.waiting) }} đang chờ, lâu nhất {{ waitedFor(s.since) }}</p>
@@ -131,11 +132,6 @@ async function onReminded(said: NhacFeedback) {
         </ul>
         <div v-if="slowest.length > SLOW" class="border-t border-ash px-4.5 py-1"><UiButton id="cham-nhat-them" variant="quiet" :aria-expanded="allSlow" @click="allSlow = !allSlow">{{ allSlow ? 'Thu gọn' : `Xem thêm ${slowest.length - SLOW} ${t('quyTrinh')}` }}</UiButton></div>
       </UiPanel>
-
-      <p v-if="!columns && !view.step && usually" id="thuong-cham" class="text-body text-charcoal wrap-anywhere">
-        Thường chậm nhất: <b class="font-semibold">{{ usually.name }}</b><template v-if="!chosen"> của {{ usually.process }}</template>, trung bình {{ averageTime(usually.hours) }} ({{ number(usually.done) }} lượt đã xong).
-        <a :href="routeOf('operations', {}, { ...viewQuery({ process: usually.key }), xem: 'cot', mo: 'thoi-gian' })" class="font-semibold text-blue-deep underline underline-offset-2">Xem thời gian từng bước</a>
-      </p>
 
       <OperationsBoard v-if="columns" :key="chosen" :times="route.query.mo === 'thoi-gian'" :process-key="chosen" :apps="apps" :leader="leader" :busy="busy" :call-api="callApi" :paths="paths" />
       <UiPanel v-else id="tien-do" flush>
@@ -161,6 +157,11 @@ async function onReminded(said: NhacFeedback) {
           <template v-if="view.only || view.step || view.process" #action><UiButton id="bo-loc" @click="navigate('operations')">Xem tất cả</UiButton></template>
         </UiEmpty>
       </UiPanel>
+
+      <p v-if="!columns && !view.step && usually" id="thuong-cham" class="text-body text-charcoal wrap-anywhere">
+        Tính riêng các lượt đã xong, bước thường lâu nhất là <b class="font-semibold">{{ usually.name }}</b><template v-if="!chosen"> của {{ usually.process }}</template>: trung bình {{ averageTime(usually.hours) }}, {{ number(usually.done) }} lượt. {{ T('hoSo') }} đang chờ không nằm trong số này.
+        <a :href="routeOf('operations', {}, { ...viewQuery({ process: usually.key }), xem: 'cot', mo: 'thoi-gian' })" class="font-semibold text-blue-deep underline underline-offset-2">Xem thời gian từng bước</a>
+      </p>
     </template>
 
     <NhacDialog :item="reminding" :call-api="callApi" @close="reminding = null" @done="onReminded" />

@@ -75,6 +75,14 @@ async function harness(t: TestContext, user: MockUser) {
 const U = (username: string, roles: string[]): MockUser => ({ username, roles, token: 'user' })
 const listPath = (state: HarnessState) => state.paths.find((p) => p.path.startsWith('/data/hop_den?select=seq,'))!.path
 
+test('a record of a process that is in use no more is never called by its key, in the list and on its page', async (t) => {
+  const { state, call } = await harness(t, U('gd', ['ban-giam-doc']))
+  state.rows = [{ ...ROWS[0]!, quy_trinh: 'muon-xe' }]
+  state.detail = [{ ...ROWS[0], quy_trinh: 'muon-xe', noi_dung: { decider: { name: 'Trưởng phòng' } } }]
+  assert.equal((await call('/api/hop-den')).json().items[0].process, 'Quy trình không còn dùng')
+  assert.equal((await call('/api/hop-den/5')).json().process, 'Quy trình không còn dùng')
+})
+
 test('a leader reads every record; the list is newest first with the body fields as arrow selects', async (t) => {
   const { state, call } = await harness(t, U('gd', ['ban-giam-doc']))
   state.rows = state.rows.map((r, i) => (i ? r : { ...r, level: 'cao', amount: 18_500_000, why: 'Ngân sách 88% sau khoản này' }))
