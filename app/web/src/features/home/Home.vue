@@ -138,14 +138,6 @@ const nothing = computed(() => [props.tasks, props.requests, props.processes, pr
 
       <Told :list="props.told" :busy="busy" />
 
-      <section v-if="doors.length" aria-label="Quản lý">
-        <ul :class="card" class="divide-y divide-ash overflow-hidden">
-          <UiRow v-for="d in doors" :key="d.id" :title="d.title" :meta="d.meta" :href="d.href">
-            <template #action><UiButton :id="`door-${d.id}`" size="sm" :variant="d.main ? 'primary' : 'secondary'" :href="d.href">{{ d.verb }}<span v-if="!d.main" class="sr-only"> {{ d.title }}</span></UiButton></template>
-          </UiRow>
-        </ul>
-      </section>
-
       <section v-if="firstVisit" aria-labelledby="choices-title" class="flex flex-col gap-3">
         <h2 id="choices-title" class="font-display text-heading font-bold">Bạn muốn gửi gì?</h2>
         <ul id="choices" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -172,6 +164,15 @@ const nothing = computed(() => [props.tasks, props.requests, props.processes, pr
         <ul v-if="recent.length" id="recent" :class="card" class="divide-y divide-ash overflow-hidden">
           <UiRow short v-for="r in recent" :key="r.process_instance_id" :title="r.title || r.process || ''" :meta="[r.process !== r.title && r.process, `gửi ${shortDateTime(r.created_at)}`].filter(Boolean).join(' · ')" :href="routeOf('track', { id: r.process_instance_id }, { tu: 'home' })">
             <template #status><UiBadge :tone="toneOf('request', r)">{{ requestStatus(r) }}</UiBadge></template>
+          </UiRow>
+        </ul>
+      </section>
+
+      <section v-if="doors.length" aria-labelledby="doors-title" class="flex flex-col gap-3">
+        <h2 id="doors-title" class="font-display text-heading font-bold">Quản lý</h2>
+        <ul :class="card" class="divide-y divide-ash overflow-hidden">
+          <UiRow v-for="d in doors" :key="d.id" :title="d.title" :meta="d.meta" :href="d.href">
+            <template #action><UiButton :id="`door-${d.id}`" size="sm" :variant="d.main ? 'primary' : 'secondary'" :href="d.href">{{ d.verb }}<span v-if="!d.main" class="sr-only"> {{ d.title }}</span></UiButton></template>
           </UiRow>
         </ul>
       </section>
