@@ -50,13 +50,14 @@ async function save() {
 <template>
   <UiSheet open title="Chia sẻ" :description="sheet.name" :busy="busy" full @close="emit('close')" @submit="save">
     <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
+    <p tabindex="-1" data-autofocus class="rounded-md bg-paper px-3.5 py-2.5 text-body wrap-anywhere focus:outline-none">{{ sharedWords(wanted, name) || 'Chỉ bạn thấy sổ này' }}.</p>
     <UiField v-if="units.length" id="unit" :label="`Mọi người trong ${only || `${t('donVi')} của bạn`}`" :hint="`Ai chuyển sang ${t('donVi')} khác thì không còn thấy sổ.`"><UiSelect id="unit" v-model="unit" :options="unitOptions" /></UiField>
+    <UiField v-if="!sheet.head || sheet.editor" id="editor" label="Ai được sửa" hint="Nhóm này xem, thêm và sửa các dòng. Xóa dòng, đổi cột và đổi trạng thái vẫn chỉ mình bạn làm được."><UiSelect id="editor" v-model="editor" :options="[{ value: '', label: 'Chỉ mình tôi' }, ...groups.filter((x) => !sheet.head || x.value === sheet.editor)]" /></UiField>
+    <!-- Last of the fields: its list is in the page and would push away what stands below it. For the same reason the sheet opens on the sentence. -->
     <div class="flex flex-col gap-1">
       <GroupPicker id-prefix="readers" :legend="units.length ? 'Nhóm khác được xem' : 'Ai được xem'" :choices="choices" :model-value="readers" @change="readers = $event" />
       <p class="text-micro text-fog">Chọn được nhiều nhóm. Các nhóm này chỉ xem, không sửa được. Bỏ nhóm nào thì nhóm đó không còn thấy sổ.</p>
     </div>
-    <UiField v-if="!sheet.head || sheet.editor" id="editor" label="Ai được sửa" hint="Nhóm này xem, thêm và sửa các dòng. Xóa dòng, đổi cột và đổi trạng thái vẫn chỉ mình bạn làm được."><UiSelect id="editor" v-model="editor" :options="[{ value: '', label: 'Chỉ mình tôi' }, ...groups.filter((x) => !sheet.head || x.value === sheet.editor)]" /></UiField>
-    <p class="rounded-md bg-paper px-3.5 py-2.5 text-body wrap-anywhere">{{ sharedWords(wanted, name) || 'Chỉ bạn thấy sổ này' }}.</p>
     <RegisterWorkflows :book="sheet.id" />
     <template #footer><UiButton :disabled="busy" @click="emit('close')">Hủy</UiButton><UiButton id="save-share" type="submit" variant="primary" :loading="busy">Lưu</UiButton></template>
   </UiSheet>

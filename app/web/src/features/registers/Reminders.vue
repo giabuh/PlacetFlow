@@ -80,8 +80,7 @@ const preview = computed(() => {
 const name = (id: string | undefined) => props.teams.find((x) => x.id === id)?.name ?? id ?? ''
 const typed = computed(() => props.sheet.fields[team.value]?.type === 'team')
 const unmatched = computed(() => preview.value?.results.filter((r) => r.status === 'unmatched').length ?? 0)
-const early = (n: number) => (n ? `Trước ${n} ngày` : 'Đúng ngày')
-const leads = LEADS.map((n) => ({ value: n, label: early(n) }))
+const leads = LEADS.map((n) => ({ value: n, label: n ? `${n} ngày` : 'Đúng ngày' }))
 // In one quiet line, for the header of the register.
 const when = (c: Rule) => [c.schedule && `lúc ${c.schedule.time}`, `${c.before ? `${c.before} ngày trước ngày` : 'khi đến ngày'} trong cột “${props.sheet.fields[c.due]?.name}”`].filter(Boolean).join(', ')
 const line = computed(() => (current.value?.config ? `Đang nhắc nhóm phụ trách ${when(current.value.config)}.` : ''))
