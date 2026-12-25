@@ -12,7 +12,7 @@ type DimensionChip = GoiYChip & { chieu: string }
 const MUC: Record<string, GoiYMuc> = { thap: 'ok', 'trung-binh': 'luu-y', cao: 'xem-ky', 'nghiem-trong': 'chan' }
 const ORDER: readonly GoiYMuc[] = ['chan', 'xem-ky', 'luu-y', 'ok', 'chua-kiem-tra']
 const worse = (a: DimensionChip, b: DimensionChip): boolean => ORDER.indexOf(a.muc) <= ORDER.indexOf(b.muc)
-const one = (x: number): string => String(Math.round(x * 10) / 10).replace('.', ',')
+export const one = (x: number): string => String(Math.round(x * 10) / 10).replace('.', ',')
 // 9,9 tr · 1,1 tỷ · 850 nghìn: the suggestion's short money; the proof keeps the full amount.
 export function gon(n: number): string {
   const a = Math.abs(n)
@@ -25,9 +25,9 @@ const pct = (x: number): string => `${Math.round(x * 100)}%`
 const NHAN: Record<string, (x: ImpactFactor) => string> = {
   'budget.usage': (x) => `Ngân sách ${x.facts!.used}% sau khoản này`,
   'budget.crowded': (x) => `${x.facts!.count} đề nghị đang chờ vượt phần còn lại`,
-  'budget.none': () => 'Chưa có định mức ngân sách',
+  'budget.none': () => 'Phòng chưa có ngân sách năm nay',
   'budget.runOut': () => 'Ngân sách hết trước cuối năm',
-  'budget.nearThreshold': (x) => `Sát ngưỡng trưởng phòng ${gon(x.facts!.headThreshold as number)}`,
+  'budget.nearThreshold': (x) => `Sát mức trưởng phòng được duyệt ${gon(x.facts!.headThreshold as number)}`,
   'knockon.pendingShortfall': (x) => `Thiếu tiền cho ${x.facts!.count} đề nghị đang chờ`,
   'knockon.recurring': () => 'Sắp có khoản tiếp theo',
   'precedent.insufficient': () => 'Chưa đủ tiền lệ',
@@ -58,7 +58,7 @@ function priceChip(p: ImpactPrice): DimensionChip {
   const muc: GoiYMuc = p.diff >= T.priceBlock ? 'chan' : p.diff >= T.priceWarn ? 'luu-y' : 'ok'
   // From twice the usual on, a share says nothing any more: "+2567%".
   const nhan = muc === 'ok' ? 'Giá đúng mức thường gặp' : p.diff >= 1 ? `Giá gấp ${one(1 + p.diff)} lần mức thường gặp` : `Giá cao hơn mức thường gặp ${pct(p.diff)}`
-  return { ma: 'gia', chieu: 'precedent', muc, nhan, canCu: [{ fact: `trung vị ${gon(p.median)} của ${p.amounts.length} khoản cùng loại đã hoàn thành` }], lienQuan: [] }
+  return { ma: 'gia', chieu: 'precedent', muc, nhan, canCu: [{ fact: `giá thường gặp ${gon(p.median)}, theo ${p.amounts.length} khoản cùng loại đã hoàn thành` }], lienQuan: [] }
 }
 
 // One chip for every stale source (spec nguồn cũ): the checks above may have missed what those sources would have shown.

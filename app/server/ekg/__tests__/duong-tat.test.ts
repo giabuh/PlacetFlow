@@ -74,7 +74,7 @@ test('anything unsure is left to the model', () => {
     'Anh Nguyễn Văn An đã gửi bao nhiêu đề nghị?', 'Doanh thu tháng 10 của công ty là bao nhiêu?', 'Giá vàng hôm nay bao nhiêu?',
     'Ngân sách còn bao nhiêu?', 'Vì sao hay bị trả lại?', 'Tháng này đã chi bao nhiêu?', 'Năm nay đã chi bao nhiêu cho in ấn?',
     'Đã chi bao nhiêu cho Công ty Quảng Cáo Sao?', 'Có bao nhiêu đề nghị trên 5 triệu?', 'Có bao nhiêu đề nghị bị từ chối hoặc phải bổ sung?',
-    'Còn năm 2025?', 'Phòng Kinh doanh', 'Có bao nhiêu đề nghị vượt ngân sách?', 'Phòng Marketing và Phòng Kinh doanh còn bao nhiêu ngân sách?',
+    'Còn năm 2025?', 'Phòng Kinh doanh', 'Có bao nhiêu đề nghị vượt ngân sách?',
     'Có nên in 500 tờ rơi không?', 'Phòng nào sắp hết ngân sách năm 2025?', '',
   ]) assert.equal(plan(q), null, q)
   assert.equal(plan('Việc nào nên duyệt trước?', CAT, { yearNow: 2026 }), null, 'no task reader')
@@ -133,13 +133,13 @@ test('a budget, the reasons and the waiting tasks answered from their facts', ()
   const budget = { key: 'Budget:kd:2026', id: 'Budget:kd:2026', kind: 'Budget', loai: 'Ngân sách', ten: 'Ngân sách Phòng Kinh doanh 2026',
     chiTiet: ['Năm: 2026', 'Đơn vị: Phòng Kinh doanh', 'Hạn mức: 800.000.000 đ', 'Đã duyệt: 452.300.000 đ', 'Đang chờ: 0 đ', 'Còn lại: 347.700.000 đ'] }
   assert.deepEqual(vietTraLoi([{ cong_cu: 'ngan_sach', don_vi: 'kd' }], [{ facts: [budget] }]), {
-    text: 'Ngân sách Phòng Kinh doanh 2026: hạn mức 800.000.000 đ, đã duyệt 452.300.000 đ, đang chờ 0 đ, còn lại 347.700.000 đ.', trichDan: ['Budget:kd:2026'] })
+    text: 'Ngân sách Phòng Kinh doanh 2026: đã duyệt 452.300.000 đ trên 800.000.000 đ, còn 347.700.000 đ.', trichDan: ['Budget:kd:2026'] })
   assert.equal(vietTraLoi([{ cong_cu: 'ngan_sach' }], [{ facts: [] }]), null, 'no budget')
 
   const mkt = { key: 'Budget:mkt:2026', id: 'Budget:mkt:2026', kind: 'Budget', loai: 'Ngân sách', ten: 'Ngân sách Phòng Marketing 2026',
     chiTiet: ['Năm: 2026', 'Đơn vị: Phòng Marketing', 'Hạn mức: 600.000.000 đ', 'Đã duyệt: 524.962.000 đ', 'Đang chờ: 25.932.000 đ',
-      'Còn lại: 49.106.000 đ (nếu duyệt hết các khoản đang chờ)',
-      'Tỷ lệ hạn mức: đã duyệt 87% hạn mức, đang chờ 4% (tính cả khoản đang chờ là 91%); còn lại 49.106.000 đ (9% hạn mức) nếu duyệt hết các khoản đang chờ',
+      'Còn lại: 75.038.000 đ', 'Nếu duyệt hết khoản đang chờ: còn 49.106.000 đ',
+      'Tỷ lệ hạn mức: đã duyệt 87% hạn mức, đang chờ 4% (tính cả khoản đang chờ là 91%); còn lại 75.038.000 đ, nếu duyệt hết các khoản đang chờ thì còn 49.106.000 đ (9% hạn mức)',
       'Dự kiến hết: tính theo khoản đã duyệt còn khoảng 29 ngày thì hết (khoảng 10/12/2026), tính cả khoản đang chờ còn khoảng 19 ngày (khoảng 30/11/2026), hết trước cuối năm'] }
   const kho = { key: 'Budget:kho:2026', id: 'Budget:kho:2026', kind: 'Budget', loai: 'Ngân sách', ten: 'Ngân sách Phòng Kho vận 2026',
     chiTiet: ['Năm: 2026', 'Đơn vị: Phòng Kho vận', 'Hạn mức: 400.000.000 đ', 'Đã duyệt: 311.336.000 đ', 'Đang chờ: 0 đ',
@@ -148,7 +148,7 @@ test('a budget, the reasons and the waiting tasks answered from their facts', ()
       'Dự kiến hết: còn khoảng 122 ngày thì hết, không hết trước cuối năm'] }
   const sapHet = vietTraLoi([{ cong_cu: 'ngan_sach', sap_het: true, nam: 2026 }], [{ facts: [mkt, kho] }])
   assert.deepEqual(sapHet, {
-    text: 'Đơn vị dự kiến hết ngân sách sớm nhất là Phòng Marketing: đã duyệt 87% hạn mức, đang chờ 4% (tính cả khoản đang chờ là 91%); còn lại 49.106.000 đ (9% hạn mức) nếu duyệt hết các khoản đang chờ. Theo tốc độ chi, tính theo khoản đã duyệt còn khoảng 29 ngày thì hết (khoảng 10/12/2026), tính cả khoản đang chờ còn khoảng 19 ngày (khoảng 30/11/2026), hết trước cuối năm.',
+    text: 'Đơn vị dự kiến hết ngân sách sớm nhất là Phòng Marketing: đã duyệt 87% hạn mức, đang chờ 4% (tính cả khoản đang chờ là 91%); còn lại 75.038.000 đ, nếu duyệt hết các khoản đang chờ thì còn 49.106.000 đ (9% hạn mức). Theo tốc độ chi, tính theo khoản đã duyệt còn khoảng 29 ngày thì hết (khoảng 10/12/2026), tính cả khoản đang chờ còn khoảng 19 ngày (khoảng 30/11/2026), hết trước cuối năm.',
     trichDan: ['Budget:mkt:2026'],
   })
   const khongHet = vietTraLoi([{ cong_cu: 'ngan_sach', sap_het: true, nam: 2026 }], [{ facts: [kho] }])
@@ -211,12 +211,12 @@ test('the budgets of all units are told at once, one line each, nobody is asked 
   assert.deepEqual(plan('Ngân sách năm 2025 của các đơn vị còn bao nhiêu?'), all(2025))
   assert.deepEqual(plan('Tháng này các phòng đã tiêu bao nhiêu, còn bao nhiêu?', CAT, { ...OPTS, thangNay: 12 }), [{ ...DA, nhom_theo: 'don_vi', thoi_gian: '2026-12' }, ...all()])
   const f = (ma: string, ten: string, ...chiTiet: string[]) => ({ key: ma, id: ma, kind: 'Budget', loai: 'Ngân sách', ten: `Ngân sách ${ten} 2026`, chiTiet: ['Năm: 2026', `Đơn vị: ${ten}`, ...chiTiet] })
-  const kt = f('a', 'Phòng Kế toán', 'Hạn mức: 150.000.000 đ', 'Đã duyệt: 109.500.000 đ', 'Đang chờ: 128.000.000 đ', 'Còn lại: -87.500.000 đ (nếu duyệt hết các khoản đang chờ)')
+  const kt = f('a', 'Phòng Kế toán', 'Hạn mức: 150.000.000 đ', 'Đã duyệt: 109.500.000 đ', 'Đang chờ: 128.000.000 đ', 'Còn lại: 40.500.000 đ')
   const rows = [kt, f('b', 'Phòng Marketing', 'Hạn mức: 10.000.000 đ', 'Đã duyệt: 12.000.000 đ', 'Đang chờ: 0 đ'), f('c', 'Phòng A', 'Hạn mức: 5 đ', 'Đã duyệt: 0 đ'), f('d', 'Phòng B', 'Hạn mức: 5 đ', 'Đã duyệt: 1 đ')]
   const out = vietTraLoi(all() as RawPlanStep[], [{ facts: rows }])!
-  assert.equal(out.text, 'Ngân sách năm 2026 của 4 đơn vị bạn được xem:\n• Phòng Kế toán: đã duyệt 109.500.000 đ trên 150.000.000 đ, còn 40.500.000 đ; đang chờ duyệt 128.000.000 đ\n• Phòng Marketing: đã duyệt 12.000.000 đ trên 10.000.000 đ, vượt 2.000.000 đ\n• Phòng A: đã duyệt 0 đ trên 5 đ, còn 5 đ\n• Phòng B: đã duyệt 1 đ trên 5 đ, còn 4 đ')
+  assert.equal(out.text, 'Ngân sách năm 2026 của 4 đơn vị bạn được xem:\n• Phòng Kế toán: đã duyệt 109.500.000 đ trên 150.000.000 đ, còn 40.500.000 đ. Nếu duyệt hết 128.000.000 đ đang chờ thì thiếu 87.500.000 đ.\n• Phòng Marketing: đã duyệt 12.000.000 đ trên 10.000.000 đ, vượt 2.000.000 đ.\n• Phòng A: đã duyệt 0 đ trên 5 đ, còn 5 đ.\n• Phòng B: đã duyệt 1 đ trên 5 đ, còn 4 đ.')
   assert.deepEqual(out.trichDan, ['a', 'b', 'c', 'd'])
-  assert.match(vietTraLoi(all() as RawPlanStep[], [{ facts: [kt] }])!.text, /đang chờ 128\.000\.000 đ, vượt 87\.500\.000 đ \(nếu duyệt hết các khoản đang chờ\)\.$/, 'never a negative amount')
+  assert.match(vietTraLoi(all() as RawPlanStep[], [{ facts: [kt] }])!.text, /còn 40\.500\.000 đ\. Nếu duyệt hết 128\.000\.000 đ đang chờ thì thiếu 87\.500\.000 đ\.$/, 'never a negative amount')
 })
 
 const read = (q: string, truoc?: PreviousTurn | null, cat: DuongTatCatalog = CAT) => hieuNhanh(q, cat, { ...OPTS, truoc })
@@ -443,7 +443,7 @@ test('a reminder of a date is a register: a head gets the steps, others whom to 
 test('a question with no guide names only what this person can do', () => {
   const nv = huongDan('làm sao để in danh bạ', ['nhan-vien'])!.text
   assert.doesNotMatch(nv, /vai trò|thiết lập từ tệp|quy chế/)
-  assert.match(nv, /hãy hỏi trưởng đơn vị của bạn/)
+  assert.match(nv, /hãy hỏi trưởng phòng của bạn/)
   assert.match(huongDan('làm sao để in danh bạ', ['quan-tri-he-thong'])!.text, /thêm người, vai trò/)
 })
 

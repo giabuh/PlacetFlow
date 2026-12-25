@@ -194,7 +194,7 @@ try {
     await page.keyboard.press('Enter')
     await panel.getByRole('alert').getByText('Trợ lý đang bận').waitFor()
     await panel.getByRole('button', { name: 'Thử lại' }).click()
-    await panel.getByText(answer).waitFor()
+    await panel.getByText(/còn 11\.500\.000 đ\. Nếu duyệt hết 18\.500\.000 đ đang chờ thì thiếu 7\.000\.000 đ\./).waitFor()
     assert.equal(await panel.getByRole('alert').count(), 0)
     await page.close()
   }
