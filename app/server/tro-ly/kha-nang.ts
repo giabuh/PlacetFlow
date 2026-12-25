@@ -69,7 +69,7 @@ export const DANH_MUC: CapDef[] = [
     id: 'kiem-tra-chi',
     nhom: 'tra-cuu',
     ten: 'Kiểm tra trước khi chi',
-    moTa: 'Kiểm tra ngân sách đơn vị, so giá các lần mua trước và lý do hay bị trả trước khi gửi.',
+    moTa: 'Trước khi gửi: so giá các lần mua trước, xem lý do hay bị trả và ngân sách của phòng nếu bạn được xem.',
     dieuKien: () => '',
     nut: () => [{ nhan: 'Thử câu mẫu', loai: 'dien-o', cau: 'Mua 5 laptop khoảng 80 triệu được không?' }],
     duocDung: () => true,

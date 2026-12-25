@@ -116,7 +116,7 @@ test('what is spent and what is left: both are answered, for one unit, the own o
     ['phong marketing da tieu bao nhieu con bao nhieu', [[GIAM_DOC, NS_MKT], [NV, `${CHI_THAY}\n${KHONG_MKT}`]]],
     ['Phòng mình đã chi bao nhiêu và còn lại bao nhiêu?', [[KE_TOAN, NS_KT], [TP, NS_MKT], [NV, `${CHI_THAY}\n${KHONG_MKT}`]]],
     ['Ngân sách phòng mình còn bao nhiêu?', [[KE_TOAN, NS_KT], [TP, NS_MKT], [NV, KHONG_MKT]]],
-    ['Phòng mình còn bao nhiêu tiền?', [[TP, NS_MKT], [NV, KHONG_MKT]]],
+    ['Phòng mình còn bao nhiêu tiền?', [[TP, NS_MKT], [NV, KHONG_MKT], [GIAM_DOC, CA_BA]]],
     ['Các phòng đã tiêu bao nhiêu, còn bao nhiêu?', [[KE_TOAN, CA_BA], [GIAM_DOC, CA_BA], [TP, `${NS_MKT}\n${CHI_MINH}`]]],
     ['Tất cả các phòng còn bao nhiêu ngân sách?', [[KE_TOAN, CA_BA], [TP, `${NS_MKT}\n${CHI_MINH}`], [NV, KHONG_CAC_PHONG]]],
     ['Tháng này các phòng đã tiêu bao nhiêu, còn bao nhiêu?', [

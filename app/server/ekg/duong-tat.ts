@@ -309,8 +309,8 @@ function ke(question: string, cat: DuongTatCatalog, { yearNow, thangNay = null, 
     && !sapHet && !has('de nghi', 'ho so', 'viec', 'tra lai', 'vi sao', 'tai sao', 'ly do', 'nguyen nhan')) {
     if (!(conLai || spent || has('con', 'bao nhieu', 'da dung')) || group !== undefined || periods.length > 1 || statuses.some((s) => s === 'tu-choi' || s === 'bo-sung')) return null
     const named = cacDonVi ?? (names.don_vi ? [names.don_vi] : null)
-    // "Phòng mình" that cannot be told: ask back, unless the asker reads no budget anyway.
-    if (!named && !tatCa && (roles ? mine && readsBudget(roles) : mine || cat.lists.don_vi.size > 1)) return cat.lists.don_vi.size > 1 ? { hoiLai: 'don_vi' } : null
+    // An asker not known: ask back which unit. Somebody known without a unit of their own gets every budget they may read.
+    if (!named && !tatCa && !roles && (mine || cat.lists.don_vi.size > 1)) return cat.lists.don_vi.size > 1 ? { hoiLai: 'don_vi' } : null
     const units = named ?? (tatCa ? null : own ? [own] : roles && !readsBudget(roles) && mineUnit ? [mineUnit.filter] : null)
     const headOf = (code: string) => cat.lists.don_vi.get(code)?.head
     const xem = !roles || (units ? units.every((u) => readsBudget(roles, [headOf(u)])) : readsBudget(roles, [...cat.lists.don_vi.values()].map((e) => e.head)))
