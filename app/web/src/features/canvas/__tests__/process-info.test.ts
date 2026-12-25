@@ -66,7 +66,9 @@ test('"Công khai": off by default; on, it shows the code, the two addresses and
   await page.change('p-ck-tien-to', 'b')
   await page.change('p-ck-tran', '50')
   await page.change('p-ck-xen-ke', '99')
-  await page.change('p-ck-gio-mo', '08:00')
+  await page.click('p-ck-gio-mo')
+  await page.settle()
+  ;(page.find((p) => p.role === 'listbox')!.children.find((o) => o.text.trim() === '08:00' || o.children.some((c) => c.text.trim() === '08:00'))!.props.onClick as () => void)()
   assert.deepEqual(lists, [datCongKhai(on, { ma: 'ho-tich' }), datCongKhai(on, { tienTo: 'B' }), datCongKhai(on, { tranTuXa: 50 }), datCongKhai(on, { xenKe: 10 }), datCongKhai(on, { gioMo: '08:00' })])
 })
 

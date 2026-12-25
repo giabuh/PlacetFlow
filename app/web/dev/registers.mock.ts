@@ -26,10 +26,10 @@ export const ownBook = (id?: string) => structuredClone(books.find((b) => b.id =
 const uuid = (n: number) => String(n).padStart(8, '0') + '-0000-4000-8000-000000000000'
 // ?so-luong=N gives the viewer N registers; from the third on, two of them cannot take rows from a workflow.
 function seed(count: number, id: string) {
-  const book = (n: number, name: string, fields: Book['fields'], more: Partial<Book> = {}) => books.push({ id: uuid(n), owner: id, reader: null, editor: null, parent: null, revision: 1, name, fields, ...more })
+  const book = (n: number, name: string, fields: Book['fields'], more: Partial<Book> = {}) => books.push({ id: uuid(n), owner: id, readers: [], editor: null, parent: null, revision: 1, name, fields, ...more })
   book(1, 'Hàng trong kho', [{ name: 'Mã hàng', type: 'text', required: true }, { name: 'Số lượng dự kiến', type: 'number', required: false }, { name: 'Tình trạng kiểm tra', type: 'status', required: true }, { name: 'Ngày nhập gần nhất', type: 'date', required: false }])
   if (count > 1) book(2, 'Vị trí trong kho', [{ name: 'Khu vực', type: 'text', required: true }], { parent: uuid(1) })
-  if (count > 2) book(3, 'Tài sản của phòng khác', [{ name: 'Tên', type: 'text', required: true }], { owner: 'chu-so-khac', reader: 'quan-tri-quy-trinh' })
+  if (count > 2) book(3, 'Tài sản của phòng khác', [{ name: 'Tên', type: 'text', required: true }], { owner: 'chu-so-khac', readers: ['quan-tri-quy-trinh'] })
   if (count > 3) book(4, 'Danh mục vật tư, phụ tùng và thiết bị dùng chung cho tất cả các kho khu vực', Array.from({ length: 12 }, (_, i) => ({ name: 'Thông tin kỹ thuật bổ sung của vật tư số ' + (i + 1), type: i % 3 ? 'text' as const : 'number' as const, required: i === 1 })))
   for (let n = 5; n <= count; n++) book(n, 'Sổ theo dõi ' + n, [{ name: 'Tên', type: 'text', required: false }])
   for (const b of books) rows.set(b.id, [])
@@ -40,14 +40,14 @@ function seedUsed(id: string, manager: boolean) {
   const day = (offset: number) => new Date(Date.parse(today()) + offset * 86_400_000).toISOString().slice(0, 10)
   const things = ['Máy in Canon LBP 2900', 'Máy chiếu hội trường A có màn treo tường và bộ khuếch đại âm thanh dùng cho hội nghị trên hai trăm người', 'Máy lạnh phòng họp', 'Máy photocopy Ricoh', 'Bình chữa cháy tầng 3']
   books.push(
-    { id: uuid(101), owner, reader: 'ctsv', editor: null, parent: null, revision: 1, name: 'Thiết bị văn phòng', fields: [
+    { id: uuid(101), owner, readers: ['ctsv'], editor: null, parent: null, revision: 1, name: 'Thiết bị văn phòng', fields: [
       { name: 'Tên thiết bị', type: 'text', required: true }, { name: 'Nhóm phụ trách', type: 'team', required: false }, { name: 'Ngày kiểm tra', type: 'date', required: false },
       { name: 'Giá mua', type: 'number', required: false }, { name: 'Ghi chú', type: 'text', required: false }, { name: 'Tình trạng', type: 'lifecycle', required: true }] },
-    { id: uuid(102), owner, reader: null, editor: 'ctsv', parent: uuid(101), revision: 1, name: 'Lịch sử sửa chữa', fields: [{ name: 'Nội dung', type: 'text', required: true }, { name: 'Kết quả', type: 'status', required: true }, { name: 'Ngày sửa', type: 'date', required: false }] },
-    { id: uuid(103), owner: 'chu-so-khac', reader: 'ctsv', editor: null, parent: null, revision: 1, name: 'Danh bạ nhà cung cấp dịch vụ bảo trì, sửa chữa và cung ứng vật tư', fields: [{ name: 'Tên', type: 'text', required: true }, { name: 'Điện thoại', type: 'text', required: false }] },
-    { id: uuid(105), owner: 'tp.hcth', reader: 'ban-giam-doc', editor: null, unit: 'hcth', unit_edit: false, parent: null, revision: 1, name: 'Tồn kho văn phòng phẩm', fields: [
+    { id: uuid(102), owner, readers: [], editor: 'ctsv', parent: uuid(101), revision: 1, name: 'Lịch sử sửa chữa', fields: [{ name: 'Nội dung', type: 'text', required: true }, { name: 'Kết quả', type: 'status', required: true }, { name: 'Ngày sửa', type: 'date', required: false }] },
+    { id: uuid(103), owner: 'chu-so-khac', readers: ['ctsv'], editor: null, parent: null, revision: 1, name: 'Danh bạ nhà cung cấp dịch vụ bảo trì, sửa chữa và cung ứng vật tư', fields: [{ name: 'Tên', type: 'text', required: true }, { name: 'Điện thoại', type: 'text', required: false }] },
+    { id: uuid(105), owner: 'tp.hcth', readers: ['ban-giam-doc', 'tp-qtvt'], editor: null, unit: 'hcth', unit_edit: false, parent: null, revision: 1, name: 'Tồn kho văn phòng phẩm', fields: [
       { name: 'Tên hàng', type: 'text', required: true }, { name: 'Số lượng', type: 'number', required: false }, { name: 'Ngày kiểm kê', type: 'date', required: false }] },
-    { id: uuid(104), owner, reader: 'ctsv', editor: null, parent: null, revision: 1, name: 'Chìa khóa phòng cũ', retired_at: '2026-11-02T02:00:00Z', fields: [{ name: 'Phòng', type: 'text', required: true }] })
+    { id: uuid(104), owner, readers: ['ctsv'], editor: null, parent: null, revision: 1, name: 'Chìa khóa phòng cũ', retired_at: '2026-11-02T02:00:00Z', fields: [{ name: 'Phòng', type: 'text', required: true }] })
   rows.set(uuid(101), Array.from({ length: 60 }, (_, i) => ({ id: uuid(1000 + i), code: 'TB-' + String(i + 1).padStart(3, '0'), linked: null, retirement_reason: i === 4 ? 'Hỏng động cơ, chi phí sửa cao hơn mua mới' : null,
     fields: [things[i % 5]!, i % 7 === 6 ? '' : 'ctsv', day(i < 4 ? i * 3 - 9 : i === 6 ? -2 : i * 4), i % 4 ? 1_250_000 * (i + 1) : '', i % 6 ? '' : 'Mượn từ phòng khác, cần trả lại khi có yêu cầu. '.repeat(i ? 1 : 6).trim(), i === 4 ? lifecycle.pending : i > 55 ? lifecycle.retired : lifecycle.active] })))
   rows.set(uuid(102), [{ id: uuid(2000), code: 'SC-01', linked: uuid(1001), fields: ['Thay bóng đèn', 'Đã xác nhận', day(-40)] }])
@@ -55,7 +55,7 @@ function seedUsed(id: string, manager: boolean) {
   rows.set(uuid(104), [{ id: uuid(4000), code: 'P1', linked: null, fields: ['Phòng 101'] }])
   rows.set(uuid(105), [['VPP-01', 'Giấy in A4 (ram)', 1250, day(-14)], ['VPP-02', 'Mực in Canon 303', 12, day(-4)], ['VPP-03', 'Bìa còng 7 phân', 48, day(60)]].map(([code, ...fields], i) => ({ id: uuid(5000 + i), code: String(code), linked: null, fields })))
   memory.used.add(uuid(1000))
-  memory.inspection(books[0]!, undefined, { config: { due: 2, team: 1, api: null, webhook: null, plugin: null, data: true, workflow: true, schedule: { time: '08:00', zone: 'Asia/Ho_Chi_Minh' } } })
+  memory.inspection(books[0]!, undefined, { config: { due: 2, before: 7, team: 1, api: null, webhook: null, plugin: null, data: true, workflow: true, schedule: { time: '08:00', zone: 'Asia/Ho_Chi_Minh' } } })
   memory.sweep(books[0]!, 'schedule')
   open.set(uuid(101), workflows())
 }
@@ -71,7 +71,7 @@ export function registerMock(route: string, get: boolean, body: unknown, id: str
   if (wanted && !books.length) seed(wanted, id)
   if (asked.get('so') === 'mau' && !books.length) seedUsed(id, manager)
   if (asked.has('retirement') && !books.length) {
-    books.push({ id: 'asset-demo', owner: manager ? id : 'asset-owner', reader: null, editor: 'ctsv', parent: null,
+    books.push({ id: 'asset-demo', owner: manager ? id : 'asset-owner', readers: [], editor: 'ctsv', parent: null,
       name: 'Thiết bị', revision: 1, fields: [{ name: 'Ghi chú', type: 'text', required: false }, { name: 'Tình trạng', type: 'lifecycle', required: true }] })
     rows.set('asset-demo', [{ id: 'asset-1', code: 'TB-01', linked: null, fields: ['Máy in', manager ? lifecycle.pending : lifecycle.active], retirement_reason: manager ? 'Hỏng động cơ' : null }])
     open.set('asset-demo', workflows())

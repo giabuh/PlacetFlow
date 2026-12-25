@@ -12,6 +12,8 @@ import type { BulletinLink } from '../../../../server/tro-ly/types.ts'
 import { revealTarget, showTarget } from '../../core/target.ts'
 import type { SharedList } from '../../core/shared-list.ts'
 import type { Notice } from '../../../../server/registers/automation.ts'
+import { daysLate } from '../../../../server/registers/inspection-list.ts'
+import { today } from '../../../../server/workflow/day.ts'
 import { filterQuery, forMe, waitedFor, waitingCount, type WorkItem } from '../requests/inbox.ts'
 import type { AdminProcessRow } from '../../../../server/workflow/types.ts'
 import { kc, api } from '../../core/api.ts'
@@ -175,11 +177,13 @@ const mine = computed(() => forMe(work.value))
 const own = computed((): OwnRow[] => {
   const waiting = mine.value, count = waitingCount(work.value, props.dues?.value), dues = props.dues?.value.length ?? 0
   const late = waiting.filter((x) => x.overdue)
+  // The longest late first, as the list comes.
+  const passed = (props.dues?.value ?? []).map((n) => daysLate(n.due, today())).filter((n) => n > 0)
   const oldest = late.reduce<WorkItem | null>((a, b) => (a && a.createTime! <= b.createTime! ? a : b), null)
   const stale = data.value?.view === 'admin' ? cardOf('stale')?.value ?? 0 : 0
   return [
-    ...count ? [{ id: 'viec-cua-toi', gap: late.length > 0, sauGap: props.leader && !late.length, nhan: `Mở ${T('hopViec')}`, ketLuan: `${number(count)} việc đang chờ bạn${late.length ? `, ${number(late.length)} việc quá 3 ngày` : ''}`,
-      chiTiet: [oldest ? `Chờ lâu nhất: ${oldest.title || oldest.name}, từ ${ago(oldest.createTime!).toLocaleLowerCase('vi')}.` : waiting.length && 'Chưa có việc nào chờ quá 3 ngày.', dues && `${waiting.length ? 'Trong đó có' : 'Có'} ${number(dues)} dòng đến hạn trong sổ dữ liệu.`].filter(Boolean).join(' ') }] : [],
+    ...count ? [{ id: 'viec-cua-toi', gap: late.length + passed.length > 0, sauGap: props.leader && !late.length && !passed.length, nhan: `Mở ${T('hopViec')}`, ketLuan: `${number(count)} việc đang chờ bạn${late.length ? `, ${number(late.length)} việc quá 3 ngày` : ''}${passed.length ? `, ${number(passed.length)} dòng quá hạn` : ''}`,
+      chiTiet: [oldest ? `Chờ lâu nhất: ${oldest.title || oldest.name}, từ ${ago(oldest.createTime!).toLocaleLowerCase('vi')}.` : waiting.length && 'Chưa có việc nào chờ quá 3 ngày.', dues && `${waiting.length ? 'Trong đó có' : 'Có'} ${number(dues)} dòng đến hạn trong sổ dữ liệu${passed.length ? `, trễ nhất ${number(Math.max(...passed))} ngày` : ''}.`].filter(Boolean).join(' ') }] : [],
     ...stuck.value.map((p) => ({ id: `ket-${p.key}`, gap: true, nhan: 'Xem việc bị kẹt', ketLuan: `${number(p.n)} bước tự động bị lỗi trong ${p.name}`, chiTiet: `Các ${t('hoSo')} này đứng yên cho tới khi có người cho chạy lại.` })),
     ...stale ? [{ id: 'cho-lau', gap: false, nhan: `Xem ${t('hoSo')}`, ketLuan: `${number(stale)} ${t('hoSo')} chờ duyệt quá 3 ngày`, chiTiet: `Trong các ${t('quyTrinh')} bạn quản lý.` }] : [],
   ]

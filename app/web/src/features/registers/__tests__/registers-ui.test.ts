@@ -11,6 +11,8 @@ import { PAGE } from '../../workspace/context.ts'
 import type { Actor, Entry, Field } from '../../../../../server/registers/model.ts'
 import { changeWords } from '../history.ts'
 import { kept, NEW, rowOf } from '../kept.ts'
+import { showDay, today } from '../../../../../server/workflow/day.ts'
+import { toasts } from '../../../ui/toast.ts'
 
 // Asked before the hooks of mount-sfc: the calls of the screen go to the function below.
 register('data:text/javascript,' + encodeURIComponent(`export const load = (url, context, next) => url.endsWith('/web/src/core/api.ts')
@@ -33,7 +35,7 @@ beforeEach(() => kept.clear())
 // The real rules of the server over registers in memory. before: what happens on the server ahead of the answer to the next change.
 function serve(fields = FIELDS, rows: Entry[] = [], who: Actor = OWNER) {
   const memory = registerMemory(() => TEAMS, () => UNITS, () => STAFF)
-  memory.books.push({ id: ID, owner: 'me', name: 'Kho', parent: null, reader: 'ctsv', editor: null, revision: 1, fields: structuredClone(fields) })
+  memory.books.push({ id: ID, owner: 'me', name: 'Kho', parent: null, readers: ['ctsv'], editor: null, revision: 1, fields: structuredClone(fields) })
   memory.rows.set(ID, rows)
   const hold = { before: undefined as undefined | (() => void), calls: [] as string[] }
   const went: [string, Record<string, unknown>?][] = []
@@ -72,6 +74,7 @@ const choose = async (page: MountedPage, id: string, label: string) => {
   ;(option.props.onClick as () => void)()
   await settle(page)
 }
+const addReader = async (page: MountedPage, group: string) => { ;(page.need('readers-q').props.onFocus as () => void)(); await settle(page); await click(page, 'readers-o-' + group) }
 const menu = async (page: MountedPage, label: string) => { await click(page, 'register-menu'); await press(page, label) }
 
 test('the list says what each register holds and what this person may do with it; a retired one stands apart', async () => {
@@ -325,15 +328,48 @@ test('the owner turns on reminders in one sentence, gives the blank rows to a gr
   const { memory, mount } = serve(DUE, [row(1, ['Máy in', 'ctsv', '2020-01-20']), row(2, ['Máy chiếu', '', '2020-01-21']), row(3, ['Quạt', 'ctsv', '2999-01-01'])])
   const page = await mount('RegisterPage.vue')
   await menu(page, 'Nhắc đến hạn')
+  assert.equal(page.el('reminder-preview'), null, 'nothing is due before a day was chosen')
+  await press(page, 'Lưu')
+  assert.match(page.text, /Chọn cột ghi ngày cần nhắc/)
+  await choose(page, 'inspection-date', 'Kiểm tra')
   assert.match(page.text, /Hôm nay sẽ nhắc 1 dòng/)
   assert.match(page.text, /1 dòng chưa có nhóm phụ trách/)
   await choose(page, 'everybody', 'Cán bộ Công tác sinh viên')
   await press(page, 'Giao 1 dòng')
   assert.match(page.text, /Hôm nay sẽ nhắc 2 dòng/)
-  await type(page, 'inspection-time', '00:00')
+  await choose(page, 'inspection-time', '00:00')
   await press(page, 'Lưu')
+  assert.match(page.text, /Đang nhắc nhóm phụ trách lúc 00:00, khi đến ngày trong cột “Kiểm tra”\./, 'the page says that it is on')
   assert.deepEqual(memory.notices({ id: 'binh', roles: ['ctsv'] }).map((n) => n.label), ['Máy in', 'Máy chiếu'])
   assert.deepEqual(memory.notices({ id: 'x', roles: ['kho'] }), [])
+})
+
+test('a reminder set some days ahead tells the row before its day, and it is late only after it', async () => {
+  const in10 = new Date(Date.parse(today()) + 10 * 864e5).toISOString().slice(0, 10), ago14 = new Date(Date.parse(today()) - 14 * 864e5).toISOString().slice(0, 10)
+  const { memory, mount, now } = serve(DUE, [row(1, ['Hợp đồng vệ sinh', 'ctsv', in10]), row(2, ['Bình chữa cháy', 'ctsv', ago14])], { id: 'me', roles: ['quan-tri-quy-trinh', 'ctsv'] })
+  const page = await mount('RegisterPage.vue')
+  await menu(page, 'Nhắc đến hạn')
+  await choose(page, 'inspection-date', 'Kiểm tra')
+  await choose(page, 'inspection-before', '7 ngày')
+  assert.match(page.text, /Hôm nay sẽ nhắc 1 dòng/)
+  await choose(page, 'inspection-before', '14 ngày')
+  assert.match(page.text, /Hôm nay sẽ nhắc 2 dòng/)
+  await choose(page, 'inspection-time', '00:00')
+  await press(page, 'Lưu')
+  assert.match(page.text, /lúc 00:00, 14 ngày trước ngày trong cột “Kiểm tra”\./)
+  assert.deepEqual(memory.notices({ id: 'me', roles: ['quan-tri-quy-trinh', 'ctsv'] }).map((n) => n.label), ['Bình chữa cháy', 'Hợp đồng vệ sinh'], 'the longest late first')
+
+  const seen = await mount('RegisterPage.vue')
+  assert.match(seen.text, /2 dòng chờ bạn kiểm tra, 1 dòng quá hạn[\s\S]*quá 14 ngày[\s\S]*còn 10 ngày/)
+  const red: string[] = []
+  seen.find((p) => { if (/text-red-deep/.test(String(p.class))) red.push('x'); return false })
+  assert.equal(red.length, 1, 'only the one that is late is red')
+  // Done before the day: the next time counts from that day, not from today.
+  await click(seen, 'checked-' + now()[0]!.id)
+  assert.match(seen.text, new RegExp(`Hạn lần này: ${String(showDay(in10))}, còn 10 ngày[\\s\\S]*tính từ ${String(showDay(in10))}`))
+  await press(seen, '+12 tháng')
+  await press(seen, 'Lưu')
+  assert.equal(String(now()[0]!.fields[2]).slice(0, 4), String(Number(in10.slice(0, 4)) + 1))
 })
 
 test('a register without the columns for it says so and offers them', async () => {
@@ -352,11 +388,11 @@ test('"Đã kiểm tra" asks for the next day and writes it, also for somebody w
   memory.inspection(memory.books[0]!, undefined, { config: { due: 2, team: 1, api: null, webhook: null, plugin: null, data: true, workflow: false, schedule: null } })
   memory.sweep(memory.books[0]!, 'schedule')
   const page = await mount('RegisterPage.vue')
-  assert.match(page.text, /1 dòng đến hạn, chờ bạn kiểm tra/)
+  assert.match(page.text, /1 dòng chờ bạn kiểm tra, 1 dòng quá hạn/)
   await click(page, 'checked-' + now()[0]!.id)
   await press(page, 'Lưu')
   assert.match(page.text, /Chọn một ngày sau hôm nay/)
-  await press(page, '1 năm nữa')
+  await press(page, '+12 tháng')
   await press(page, 'Lưu')
   assert.ok(String(now()[0]!.fields[2]) > new Date().toISOString().slice(0, 10))
 })
@@ -387,28 +423,44 @@ test('the block of an application leads to its own register, leaves out hidden c
   assert.doesNotMatch(page.text, /Kiểm tra/)
 })
 
+test('on the phone a day of the calendar says which row waits, and shows no empty state or time', async () => {
+  const line = (id: string, taskId: string | null) => ({ id, title: id, startedAt: '', taskId, values: { ngay: today() } })
+  const page = await mountSfc('features/workspace/blocks/RecordCalendar.vue', { found: { rows: [line('ML-01', 'ML-01'), line('ML-02', null)] }, fields: [{ id: 'ngay', name: 'Hạn', type: 'date' }], provide: { [PAGE]: ref({ device: 'phone' }) } })
+  assert.equal(page.text.match(/Chờ bạn xử lý/g)?.length, 1)
+  assert.equal(page.find((p) => 'datetime' in p), null)
+  assert.equal(page.find((p) => /size-2|rounded-pill/.test(String(p.class))), null)
+})
+
 test('the head of a unit opens a register to everybody in it, lets another group read, and is told who sees it now', async () => {
   const { memory, mount } = serve(FIELDS, [row(1, [1, '', ''])], HEAD)
-  Object.assign(memory.books[0]!, { reader: null })
+  Object.assign(memory.books[0]!, { readers: [] })
   const page = await mount('RegisterPage.vue')
   await click(page, 'share')
   assert.equal(page.el('editor'), null, 'editing does not leave the unit, so it is not offered')
   await choose(page, 'unit', 'Được xem và sửa')
-  await choose(page, 'reader', 'Tổ kho')
+  await addReader(page, 'kho')
+  await addReader(page, 'ctsv')
   await press(page, 'Lưu')
-  assert.match(words(page.need('share-result')), /Đã chia sẻ Kho[\s\S]*Mọi người trong Phòng Kho vận được sửa: 1 người khác\.[\s\S]*Tổ kho được xem: 2 người\.[\s\S]*sẽ thấy sổ ở mục “Dữ liệu đối chiếu”/)
-  const { reader, editor, unit, unit_edit } = memory.books[0]!
-  assert.deepEqual({ reader, editor, unit, unit_edit }, { reader: 'kho', editor: null, unit: 'kv', unit_edit: true })
-  assert.match(page.text, /1 dòng\. Mọi người trong Phòng Kho vận được sửa, Tổ kho được xem\./)
+  assert.match(words(page.need('share-result')), /Đã chia sẻ Kho[\s\S]*Mọi người trong Phòng Kho vận được sửa: 1 người khác\.[\s\S]*Cán bộ Công tác sinh viên được xem: 2 người\.[\s\S]*Tổ kho được xem: 2 người\.[\s\S]*sẽ thấy sổ ở mục “Dữ liệu đối chiếu”/)
+  const { readers, editor, unit, unit_edit } = memory.books[0]!
+  assert.deepEqual({ readers, editor, unit, unit_edit }, { readers: ['ctsv', 'kho'], editor: null, unit: 'kv', unit_edit: true })
+  assert.match(page.text, /1 dòng\. Mọi người trong Phòng Kho vận được sửa, Cán bộ Công tác sinh viên và Tổ kho được xem\./)
   assert.equal((await memory.ask(AN) as unknown[]).length, 1)
   await menu(page, 'Lịch sử thay đổi')
   assert.equal(page.el('share-result'), null)
-  assert.match(page.text, /Chia sẻ: Mọi người trong Phòng Kho vận được sửa, Tổ kho được xem/)
+  assert.match(page.text, /Chia sẻ: Mọi người trong Phòng Kho vận được sửa, Cán bộ Công tác sinh viên và Tổ kho được xem/)
+  assert.equal(changeWords({ action: 'share', details: { reader: 'kho', editor: null } }, [], TEAMS), 'Chia sẻ: Tổ kho được xem', 'as it was kept while there was one')
+  // Taking one away: it loses the register, the other keeps it.
+  await click(page, 'share')
+  ;(page.find((p) => /^Bỏ Tổ kho/.test(String(p['aria-label'])))!.props.onClick as (e: Event) => void)({ stopPropagation() {} } as Event)
+  await settle(page)
+  await press(page, 'Lưu')
+  assert.deepEqual([(await memory.ask({ id: 'k', roles: ['kho'] }) as unknown[]).length, (await memory.ask({ id: 'c', roles: ['ctsv'] }) as unknown[]).length], [0, 1])
 })
 
 test('sharing with a group that holds nobody else is not told as a success', async () => {
   const { memory, mount } = serve(FIELDS, [], HEAD)
-  Object.assign(memory.books[0]!, { reader: null })
+  Object.assign(memory.books[0]!, { readers: [] })
   STAFF.an = 'khac'
   try {
     const page = await mount('RegisterPage.vue')
@@ -421,25 +473,38 @@ test('sharing with a group that holds nobody else is not told as a success', asy
 
 test('a register with a day says that reminding is off; the head turns it on for everybody in the unit', async () => {
   const { memory, mount } = serve([DUE[0]!, DUE[2]!], [row(1, ['Kệ', '2020-01-20']), row(2, ['Xe nâng', '2020-01-21']), row(3, ['Cân', '2999-01-01'])], HEAD)
-  Object.assign(memory.books[0]!, { reader: null })
+  Object.assign(memory.books[0]!, { readers: [] })
   const page = await mount('RegisterPage.vue')
-  assert.match(words(page.need('reminder-off')), /Chưa bật nhắc\. 2 dòng đã đến hạn mà chưa ai được nhắc/)
+  assert.match(words(page.need('reminder-off')), /Sổ có ngày cần nhắc không\?/)
+  assert.doesNotMatch(page.text, /đến hạn mà/, 'the day of a past count is no deadline')
   await click(page, 'reminder-on')
-  assert.match(page.text, /2 dòng đã đến hạn nhưng chưa có nhóm phụ trách\.[\s\S]*một cột ghi nhóm nào lo dòng đó/)
+  assert.match(page.text, /một cột ghi nhóm nào lo dòng đó/)
   await click(page, 'reminder-columns')
   await press(page, 'Lưu')
-  assert.match(words(page.need('reminder-preview')), /^\s*2 dòng đã đến hạn nhưng chưa có nhóm phụ trách\.\s*$/, 'not "nothing today"')
+  await choose(page, 'inspection-date', 'Kiểm tra')
+  assert.match(words(page.need('reminder-preview')), /^\s*2 dòng cần nhắc nhưng chưa có nhóm phụ trách\.\s*$/, 'not "nothing today"')
   await choose(page, 'everybody', 'Mọi người trong Phòng Kho vận')
   assert.match(page.text, /Mọi người trong Phòng Kho vận cũng sẽ xem được sổ này/)
   await press(page, 'Giao 3 dòng')
   assert.match(page.text, /Hôm nay sẽ nhắc 2 dòng/)
-  await type(page, 'inspection-time', '00:00')
+  assert.match(toasts.at(-1)!.message!, /Mọi người trong Phòng Kho vận giờ cũng xem được sổ này/, 'the answer says that it opened the register')
+  await choose(page, 'inspection-time', '00:00')
   await press(page, 'Lưu')
   assert.equal(page.el('reminder-off'), null)
   assert.deepEqual(memory.notices(AN).map((n) => n.label), ['Kệ', 'Xe nâng'])
   assert.equal(memory.notices(HEAD).length, 2)
   assert.deepEqual(memory.notices({ ...AN, unit: 'khac' }), [])
   assert.equal(memory.books[0]!.unit_edit, false)
+})
+
+test('a register whose only day is of another meaning gets a column for the reminder', async () => {
+  const { memory, mount } = serve([DUE[0]!, DUE[1]!, { name: 'Ngày kiểm kê', type: 'date', required: false }], [row(1, ['Kệ', '', '2020-01-20'])])
+  const page = await mount('RegisterPage.vue')
+  await click(page, 'reminder-on')
+  await click(page, 'reminder-date-column')
+  await press(page, 'Lưu')
+  assert.deepEqual(memory.books[0]!.fields.slice(3).map((f) => [f.name, f.type]), [['Ngày cần nhắc', 'date']])
+  assert.ok(page.el('inspection-date'), 'straight back to the reminder')
 })
 
 test('who wants no reminders says so once', async () => {

@@ -7,6 +7,8 @@ import { cameToResult, outcomeOf } from '../workflow/progress.ts'
 import { isSystemProcess } from '../workflow/system.ts'
 import { DEFAULT_TERMS, t, T } from '../org/terms.ts'
 import type { Notice } from '../registers/automation.ts'
+import { daysLate } from '../registers/inspection-list.ts'
+import { today } from '../workflow/day.ts'
 import { verdictLabel } from '../requests/verdict.ts'
 import type { TermKey, Terms } from '../org/types.ts'
 import type {
@@ -147,7 +149,7 @@ function figures(input: OverviewInput) {
   // What the viewer can do now, counted as the inbox and the menu count it (web inbox.ts waitingCount): a case they sent waits for somebody else,
   // a hand-over or a supplement counts whatever process it belongs to, and so does a register row that is due.
   const forMe = (input.tasks ?? []).filter((t) => !t.own)
-  const lateForMe = forMe.filter(isStale).length
+  const lateForMe = forMe.filter(isStale).length, lateDues = (input.dues ?? []).filter((n) => daysLate(n.due, today(now.getTime())) > 0).length
   // Each own decision keeps its request, so its lineage can name it.
   // A question of Dữ liệu của phòng they settled is work they did, as "Đã xử lý" lists it, though its process stands in no table.
   const ownRows: OwnRow[] = [...instances, ...(view === 'reviewer' ? (input.instances ?? []).filter((i) => isSystemProcess(i.processKey)) : [])].flatMap((i) => (i.trail ?? []).filter((r) => r.by === username).map((r) => ({ ...r, instance: i })))
@@ -178,7 +180,7 @@ function figures(input: OverviewInput) {
   } else if (view === 'reviewer') {
     scopeDocuments = documents.filter((d) => roles.includes(d.issuer_group))
     cards = [
-      nowFig<OverviewTask | Notice>('waiting', 'Việc đang chờ tôi', 'viec', [...forMe, ...input.dues ?? []], (x) => ('due' in x ? x.due : x.createTime), lateForMe > 0 ? `${lateForMe} việc quá 3 ngày` : null),
+      nowFig<OverviewTask | Notice>('waiting', 'Việc đang chờ tôi', 'viec', [...forMe, ...input.dues ?? []], (x) => ('due' in x ? x.due : x.createTime), [lateForMe && `${lateForMe} việc quá 3 ngày`, lateDues && `${lateDues} dòng quá hạn trong sổ`].filter(Boolean).join(', ') || null),
       nowFig('quick', 'Đạt kiểm tra, duyệt nhanh được', 'viec', forMe.filter((t) => t.review && t.aiVerdict === 'hop-le'), createTime),
       { ...periodFig('handled', 'Tôi đã xử lý trong kỳ', 'quyetDinh', handled, rowAt), trend: against(handled.length, handledIn(inPrevious).length) },
       periodFig('issued', `${T(terms, 'vanBan')} nhóm tôi cấp trong kỳ`, 'vanBan', scopeDocuments, issuedAt),

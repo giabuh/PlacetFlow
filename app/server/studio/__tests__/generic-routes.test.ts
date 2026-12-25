@@ -186,7 +186,7 @@ test('a blocking page finding is reported and never published', async () => {
   assert.equal(s.apps[0].pending, null)
 })
 
-const register = { id: '00000000-0000-4000-8000-000000000101', owner: 'u1', name: 'Sổ hàng', parent: null, reader: null, editor: null, revision: 1,
+const register = { id: '00000000-0000-4000-8000-000000000101', owner: 'u1', name: 'Sổ hàng', parent: null, readers: [], editor: null, revision: 1,
   fields: [{ name: 'Tên hàng', type: 'text', required: true }] }
 const linked = () => {
   const graph = graphOf()
