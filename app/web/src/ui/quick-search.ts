@@ -6,10 +6,11 @@
 import { plain } from './table.ts'
 import { t, T } from '../core/terms.ts'
 import { parseRoute } from '../core/router.ts'
-import { handledNow } from './status.ts'
+import { handledNow, requestStatus, type RequestStatusLike } from './status.ts'
 import { decisionLabel } from '../features/ekg/hop-den.ts'
 import { APPS, processTitle } from '../layout/nav.ts'
 import { inline } from '../features/workspace/view.ts'
+import { docCode } from '../features/documents/thu-hoi.ts'
 
 export type QuickRouteTarget = {
   name: string
@@ -33,10 +34,10 @@ export type QuickGroup = {
 export type QuickPageInput = { id?: string; title?: string; sub?: string; words?: string }
 export type QuickDataInput = { name: string; sub: string; to: QuickRouteTarget } // a file of the unit or a register
 export type QuickProcessInput = { key?: string; name?: string | null; department?: string | null }
-export type QuickRequestInput = { process_instance_id?: string; title?: string; status?: string; process?: string | null }
+export type QuickRequestInput = Partial<RequestStatusLike> & { process_instance_id?: string; title?: string; process?: string | null }
 export type QuickTaskInput = { id?: string; title?: unknown; name?: string; process?: string | null }
 export type QuickHandledInput = { processInstanceId?: string; title?: unknown; waitingFor?: string | null; ending?: string | null; decision?: string | null; process?: string | null; href?: string | null }
-export type QuickDocumentInput = { id?: string; title?: string | null; doc_type_label?: string; full_name?: string; holder_id?: string }
+export type QuickDocumentInput = { id?: string; title?: string | null; doc_type_label?: string; full_name?: string; holder_id?: string; issued_at?: string }
 
 export type QuickAppInput = { key: string; name: string; subject: string; canStart: boolean }
 export type QuickAppPageInput = { app: string; id: string; title: string }
@@ -51,12 +52,17 @@ export type QuickSources = {
   tasks?: QuickTaskInput[] | null
   handled?: QuickHandledInput[] | null
   documents?: QuickDocumentInput[] | null
+  docsPage?: boolean // this person has the page of the papers; otherwise a paper of theirs opens the page that checks it
+  assistant?: boolean
 }
 
 // In the words of the menu: what a person sees there is what a group is called.
 export const GROUPS = (): [string, string, string, string, string, string, string] => ['Trang', T('hopViec'), 'Đã xử lý', `${T('deNghi')} của tôi`, `Tạo ${t('deNghi')}`, `${T('vanBan')} đã cấp`, 'Dữ liệu']
+export const ASK = 'Hỏi Trợ lý'
+// What people look for by a word no page of theirs carries, as a question the assistant answers from what they may read.
+const QUESTIONS = ['Nhà cung cấp nào được mua nhiều nhất?']
 // Applications come first in the list.
-const ORDER = () => [APPS, ...GROUPS()]
+const ORDER = () => [APPS, ...GROUPS(), ASK]
 const PER_GROUP = 5
 const TOTAL = 20
 
@@ -65,7 +71,7 @@ const list = <T>(rows: T[] | null | undefined): T[] => (Array.isArray(rows) ? ro
 
 // Every source may still be null (not loaded yet) or fail to load: it then adds nothing. A row without what it
 // opens with (an id, a key) is left out, so Enter never leads nowhere.
-export function quickItems({ apps, appPages, pages, data, processes, requests, tasks, handled, documents }: QuickSources = {}): QuickItem[] {
+export function quickItems({ apps, appPages, pages, data, processes, requests, tasks, handled, documents, docsPage = true, assistant }: QuickSources = {}): QuickItem[] {
   const [PAGE, TASK, DONE, REQUEST, PROCESS, DOCUMENT, DATA] = GROUPS()
   const mine = new Map(list(apps).map((a) => [a.key, a]))
   return [
@@ -80,10 +86,15 @@ export function quickItems({ apps, appPages, pages, data, processes, requests, t
     ...list(tasks).filter((x) => x.id).map((x) => item(TASK, x.title || x.name, [x.name, x.process].filter(Boolean).join(' · '), 'task', { id: x.id! })),
     // Only with the address the server gave: the tracking page is the sender's.
     ...list(handled).filter((x) => x.href).map((x) => { const to = parseRoute(x.href); return { ...item(DONE, x.title, [handledNow(x), x.process].filter(Boolean).join(' · '), to.name, to.params), ...(x.decision && { words: `Bạn đã ${decisionLabel(x.decision)}` }) } }),
-    ...list(requests).filter((r) => r.process_instance_id).map((r) => item(REQUEST, r.title, [r.status, r.process].filter(Boolean).join(' · '), 'track', { id: r.process_instance_id! })),
+    ...list(requests).filter((r) => r.process_instance_id).map((r) => item(REQUEST, r.title, [r.status && requestStatus(r as RequestStatusLike), r.process].filter(Boolean).join(' · '), 'track', { id: r.process_instance_id! })),
     ...list(processes).filter((p) => p.key && !mine.get(p.key)?.canStart).map((p) => item(PROCESS, processTitle(p), p.department, 'start', { key: p.key! })),
-    // A paper is known by what it was asked for. The documents page filters by the same words, so the item opens it already narrowed to it.
-    ...list(documents).filter((d) => d.id).map((d) => item(DOCUMENT, d.title || d.doc_type_label, [d.title && d.doc_type_label, d.full_name, d.holder_id].filter(Boolean).join(' · '), 'docs', {}, { q: d.title || d.holder_id || d.full_name || d.id! })),
+    // A paper is known by what it was asked for, and by both codes that stand on it. The documents page finds it by the short one, which no
+    // other of the list shares, so the item opens it already narrowed to it.
+    ...list(documents).filter((d) => d.id).map((d) => {
+      const code = docCode(d.id, d.issued_at), sub = [d.title && d.doc_type_label, d.full_name, d.holder_id].filter(Boolean).join(' · ')
+      return { ...item(DOCUMENT, d.title || d.doc_type_label, sub, docsPage ? 'docs' : 'verify', docsPage ? {} : { id: d.id! }, docsPage ? { q: code } : {}), words: `${code} ${code.replaceAll('-', '')} ${d.id}` }
+    }),
+    ...(assistant ? QUESTIONS.map((q) => item(ASK, q, '', 'assistant', {}, { q })) : []),
   ]
 }
 

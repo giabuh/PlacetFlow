@@ -13,6 +13,7 @@ import { dateError } from '../../ui/date.ts'
 import { filterRows, pageOf } from '../../ui/table.ts'
 import { date, dateTime } from '../../core/format.ts'
 import { LOAI_THU_HOI, docCode as codeFor } from './thu-hoi.ts'
+import { paperId } from './paper-code.ts'
 import BlockedTab from './BlockedTab.vue'
 import { useOpenFile } from './open-file.ts'
 import { pdfFilename, saveBlob } from './pdf.ts'
@@ -46,7 +47,8 @@ type ReissueFormField = ReissueField & { name: string }
 type ReissueState = { doc: DocItem; fields: ReissueFormField[]; kept: string; values: Record<string, string | number>; note: string; error: string }
 type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
 
-const props = defineProps({ busy: String, callApi: { type: Function as PropType<CallApi>, default: api } })
+// all: this person sees the papers of the whole organization.
+const props = defineProps({ busy: String, all: Boolean, callApi: { type: Function as PropType<CallApi>, default: api } })
 const run = inject(RUN)!
 const route = inject(ROUTE, null)
 
@@ -166,7 +168,7 @@ const chips = computed(() => [
 const docCode = (d: { id: string; issued_at?: string | null }) => codeFor(d.id, d.issued_at)
 // The code as it is shown, with and without its dashes, and the whole id of the printed address.
 const searchFields = (d: DocItem) => [d.title, d.doc_type_label, d.full_name, d.holder_id, docCode(d), docCode(d).replaceAll('-', ''), d.id]
-const shown = computed(() => filterRows(docs.value.filter(FILTERS[statusFilter.value]!), query.value, searchFields))
+const shown = computed(() => filterRows(docs.value.filter(FILTERS[statusFilter.value]!), paperId(query.value) ?? query.value, searchFields))
 const SIZE = 20
 const at = ref(1)
 watch([statusFilter, query], () => { at.value = 1 })
@@ -178,7 +180,7 @@ const facts = (d: DocItem) => [d.title && d.title !== d.doc_type_label && d.doc_
 type Act = 'tai' | 'kiem-tra' | 'cap-lai' | 'thu-hoi'
 const acts = (d: DocItem): MenuItem<Act>[] => [
   { id: 'tai', label: d.status === 'da-thu-hoi' ? 'Tải bản đã thu hồi' : 'Tải về' }, { id: 'kiem-tra', label: 'Mở trang kiểm tra' },
-  ...(d.can_reissue ? [{ id: 'cap-lai' as const, label: 'Cấp lại' }] : []), ...(d.can_revoke ? [{ id: 'thu-hoi' as const, label: 'Thu hồi', danger: true }] : []),
+  ...(d.can_reissue ? [{ id: 'cap-lai' as const, label: 'Cấp lại bản mới' }] : []), ...(d.can_revoke ? [{ id: 'thu-hoi' as const, label: 'Thu hồi', danger: true }] : []),
 ]
 const act = (d: DocItem, id: Act) => { if (id === 'tai') download(d); else if (id === 'kiem-tra') window.open(`/v/${d.id}`, '_blank', 'noopener'); else if (id === 'cap-lai') startReissue(d); else startRevoke(d) }
 
@@ -194,10 +196,12 @@ watch(inject(RELOAD)!, load)
     </UiAlert>
     <UiAlert v-if="said" tone="good">
       <p id="van-ban-xong" tabindex="-1" class="focus:outline-none">{{ said.text }}</p>
+      <p v-if="said.again">Cấp lại sẽ in một bản mới với nội dung đã được duyệt. Nếu chính nội dung đó sai, {{ t('nguoiGui') }} cần gửi {{ t('deNghi') }} mới.</p>
       <template v-if="said.again" #action><UiButton id="cap-lai-ngay" size="sm" :disabled="!!busy" @click="startReissue(said.again)">Cấp lại</UiButton></template>
     </UiAlert>
 
     <template v-if="docs.length">
+      <p v-if="!all" id="pham-vi" class="text-small text-steel">Chỉ gồm {{ t('vanBan') }} nhóm bạn đã cấp và {{ t('vanBan') }} cấp cho bạn. Cần {{ t('vanBan') }} khác, hãy hỏi nhóm đã cấp hoặc Ban Giám đốc.</p>
       <label class="flex min-h-10 items-center gap-2 rounded-input border border-field bg-canvas px-3 focus-frame">
         <UiIcon name="search" class="text-steel" />
         <input id="tim-van-ban" v-model="query" type="search" :placeholder="`Tìm theo nội dung, tên người hoặc mã ${t('vanBan')}`" :aria-label="`Tìm ${t('vanBan')} theo nội dung, tên người hoặc mã`" class="min-w-0 flex-1 bg-transparent text-body caret-blue outline-none placeholder:text-steel pointer-coarse:text-title" />
@@ -238,7 +242,7 @@ watch(inject(RELOAD)!, load)
 
     <UiDialog :open="!!revoking" danger :title="revoking ? `Thu hồi “${paperName(revoking)}” của ${nameOf(revoking)}?` : ''"
       description="Người quét mã QR trên giấy sẽ thấy “Đã thu hồi” ngay. Không hoàn tác được; muốn dùng tiếp thì phải cấp lại bản mới."
-      confirm-label="Thu hồi" :confirm-disabled="!loai || !ghiChu.trim()" :busy="!!busy" @close="revoking = null" @confirm="revoke">
+      confirm-label="Thu hồi" cancel-label="Không thu hồi" :confirm-disabled="!loai || !ghiChu.trim()" :busy="!!busy" @close="revoking = null" @confirm="revoke">
       <UiAlert v-if="revokeError" tone="error">{{ revokeError }}</UiAlert>
       <fieldset class="flex flex-col gap-1.5">
         <legend class="mb-1 text-small font-medium text-charcoal">Vì sao thu hồi? <span class="text-red" aria-label="bắt buộc">*</span> <span class="font-normal text-fog">(ai kiểm tra {{ t('vanBan') }} cũng thấy)</span></legend>
