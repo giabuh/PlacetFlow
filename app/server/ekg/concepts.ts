@@ -29,6 +29,8 @@ export const RESOLVE_BY: Record<string, string[]> = { Vendor: ['taxCode', 'bankA
 export const CONTACT: string[] = ['phone', 'email', 'bankAccount']
 // Roles that read every unit's budget besides the unit's own head (spec B4).
 export const BUDGET_READERS: string[] = ['tai-chinh', 'ke-toan', 'ban-giam-doc']
+// The same rule for somebody's roles, before anything is read (project.ts grants by it): heads are the head roles of the units asked about.
+export const readsBudget = (roles: string[], heads: Array<string | null | undefined> = []): boolean => roles.some((r) => BUDGET_READERS.includes(r) || heads.includes(r))
 
 const text = (v: unknown): string => String(v ?? '').trim()
 const digits = (v: unknown): string => text(v).replace(/\D/g, '')
