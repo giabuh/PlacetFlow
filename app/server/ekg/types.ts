@@ -1518,11 +1518,14 @@ export type PathDuration = {
   choLauNhat: number | null // whole hours of the longest of those
 }
 
-export type UsuallySlow = { key: string; process: string; step: string; name: string; hours: number; done: number } // done: how many the average is of
+export type UsuallySlow = { key: string; process: string; step: string; name: string; hours: number; done: number; next: number | null } // done: how many the average is of; next: the average of the second slowest step
 
 export type PathsResult = {
   soHoSo: number
-  soXong: number
+  soXong: number // reached an end of the process
+  dangMo: number
+  daRut: number // taken back by the sender
+  daHuy: number // ended in any other way without a result
   canh: PathEdge[]
   chuaDi: PathEdgeBase[]
   lapLai: PathLoop[]

@@ -42,25 +42,29 @@ export const startHref = (p: { key: string; congKhai?: string | null }, inApp: b
 
 // Who a request goes to and what comes out, for whoever is about to send it. The issuing step is the paper. Steps in a row that only some
 // requests pass are said as a choice, with what it depends on as far as the form tells it.
-type PathStep = { id: string; name: string; state: string; who?: string; review?: boolean }
+type PathStep = { id: string; name: string; state: string; who?: string; when?: string; review?: boolean }
+// Each name once: a step may be offered to several groups, and the next one to one of them again.
+const groups = (steps: PathStep[]) => [...new Set(steps.flatMap((s) => s.who!.split(' hoặc ')))].join(' hoặc ')
 const said = (s: PathStep) => (s.who && s.review ? `${s.who} duyệt` : s.who ? `${s.who} làm bước “${s.name}”` : `bước “${s.name}”`)
-export function pathOf(p: { steps?: PathStep[]; document?: string | null; fields?: { type: string; name?: string | null }[] }): { people: string; paper: string } {
+// higher: which requests go to a higher level, by the rule of the process.
+export function pathOf(p: { steps?: PathStep[]; document?: string | null; fields?: { type: string; name?: string | null }[] }): { people: string; paper: string; higher: string } {
   const steps = (p.steps ?? []).filter((s) => !(p.document && s.id === 'issue'))
-  const people: string[] = []
+  const people: string[] = [], higher: string[] = []
   for (let i = 0; i < steps.length;) {
     let end = i
     while (steps[end]?.state === 'maybe') end++
     const some = steps.slice(i, end)
     const depends = p.fields?.some((f) => isMoney({ type: f.type, name: f.name ?? '' })) ? 'số tiền và nội dung' : 'nội dung'
+    if (new Set(some.map((s) => s.who)).size > 1) higher.push(...some.filter((s) => s.who && s.review && s.when).map((s) => `${s.who} duyệt ${s.when}.`))
     if (!some.length) people.push(said(steps[end++]!))
     // The head of a unit who sends: whichever step it is, the same people decide.
     else if (some.every((s) => s.who && s.review && s.who === some[0]!.who) && some.length > 1) people.push(said(some[0]!))
     else if (some.length === 1) people.push(`có thể ${some[0]!.who ? '' : 'qua '}${said(some[0]!)}`)
-    else if (some.every((s) => s.who && s.review)) people.push(`${some.map((s) => s.who).join(' hoặc ')} duyệt, tùy ${depends}`)
+    else if (some.every((s) => s.who && s.review)) people.push(`${groups(some)} duyệt, tùy ${depends}`)
     else people.push(`${some.map(said).join(' hoặc ')}, tùy ${depends}`)
     i = end
   }
-  return { people: [...people.slice(0, 3), ...people.length > 3 ? [`${people.length - 3} bước nữa`] : []].join(', rồi '), paper: p.document ?? '' }
+  return { people: [...people.slice(0, 3), ...people.length > 3 ? [`${people.length - 3} bước nữa`] : []].join(', rồi '), paper: p.document ?? '', higher: higher.join(' ') }
 }
 
 // What a case is called inside a sentence: the application's subject, else the organization's own word.

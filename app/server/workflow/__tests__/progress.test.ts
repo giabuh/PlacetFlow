@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { parseXml } from '../bpmn.ts'
-import { flowGraph, endWarnings, endWord, outcomeOf, graphJson, requesterGraph, passedOver, planSteps, progressOf } from '../progress.ts'
+import { answerSteps, flowGraph, endWarnings, endWord, outcomeOf, graphJson, requesterGraph, passedOver, planSteps, progressOf, withAnswers } from '../progress.ts'
 import type { FlowGraphJson, FlowNode, PlannedStep } from '../types.ts'
 import { build } from '../../builder/build.ts'
 import { normalizeSpec } from '../../builder/spec-normalize.ts'
@@ -71,6 +71,15 @@ test('planSteps: a step done twice (bổ sung then duyệt) shows twice', () => 
   assert.deepEqual(ids(planSteps(xn, { trail: [ask], current: 'supplement' })), [['ctsvReview', 'done'], ['supplement', 'current'], ['ctsvReview', 'next'], ['issue', 'next']])
   assert.deepEqual(ids(planSteps(xn, { trail: [ask, ok], ended: true, approved: true })), [['ctsvReview', 'done'], ['ctsvReview', 'done'], ['issue', 'done']])
   assert.deepEqual(ids(planSteps(xn, { trail: [{ ...ask, decision: 'tu-choi' }], ended: true })), [['ctsvReview', 'done']])
+})
+
+test('an answered question: whoever asked comes next while no step is open, and the answer stands beside its question', () => {
+  const steps = planSteps(xn, { trail: [ask] })
+  assert.deepEqual(ids(steps), [['ctsvReview', 'done'], ['ctsvReview', 'next'], ['issue', 'next']])
+  const told = (o: Parameters<typeof planSteps>[1], ...at: string[]) => withAnswers(planSteps(xn, o), answerSteps(xn, at.map((x) => ({ at: x })), true)).map((s) => [s.id, s.state])
+  assert.deepEqual(told({ trail: [ask] }, '2026-10-29T02:00:00Z'), [['ctsvReview', 'done'], ['supplement', 'done'], ['ctsvReview', 'next'], ['issue', 'next']])
+  assert.deepEqual(told({ trail: [ask, ok], ended: true, approved: true }, '2026-10-29T02:00:00Z'), [['ctsvReview', 'done'], ['supplement', 'done'], ['ctsvReview', 'done'], ['issue', 'done']])
+  assert.deepEqual(told({ trail: [ask], current: 'supplement' }), [['ctsvReview', 'done'], ['supplement', 'current'], ['ctsvReview', 'next'], ['issue', 'next']], 'not answered yet')
 })
 
 test('planSteps: done steps carry the trail fields', () => {

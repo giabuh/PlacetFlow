@@ -101,7 +101,7 @@ test('the form says which field finds suppliers and where the name of an unliste
 
 test('before sending, the catalog names who may be asked: the head of the own unit, a group by its name, nobody guessed', async (t) => {
   const steps = async (xml?: string) => (await (await site(t, { xml })).call('GET', '/api/processes')).json()[0].steps
-  assert.deepEqual(await steps(), [{ id: 'tpReview', name: 'Trưởng phòng duyệt', state: 'maybe', who: 'Trưởng đơn vị của bạn', review: true }, { id: 'bgdReview', name: 'Ban Giám đốc duyệt', state: 'maybe', who: 'Ban Giám đốc', review: true }, { id: 'issue', name: 'Cấp phiếu phê duyệt', state: 'next' }])
+  assert.deepEqual(await steps(), [{ id: 'tpReview', name: 'Trưởng phòng duyệt', state: 'maybe', who: 'Trưởng đơn vị của bạn', review: true }, { id: 'bgdReview', name: 'Ban Giám đốc duyệt', state: 'maybe', who: 'Ban Giám đốc', when: 'khi vượt phần ngân sách còn lại của đơn vị hoặc vượt ngưỡng Trưởng phòng được duyệt', review: true }, { id: 'issue', name: 'Cấp phiếu phê duyệt', state: 'next' }], 'the rule, and no figure of it')
   const other = await steps(PURCHASE.replaceAll('can_bo:ma_cb=initiator', 'can_bo:ma_cb=title').replaceAll('candidateGroups="ban-giam-doc"', 'candidateGroups="nhom-la"'))
   assert.deepEqual(other.map((s: { who?: string }) => s.who), [undefined, undefined, undefined])
 })

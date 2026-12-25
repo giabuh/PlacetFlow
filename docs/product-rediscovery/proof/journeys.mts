@@ -58,7 +58,7 @@ async function signIn(u: Person, width: 1440 | 390): Promise<Page> {
       return route.fulfill({ status: 302, headers: { location: back.href } })
     }
     if (url.pathname.endsWith('/token')) return route.fulfill({ json: { access_token: await token(u), id_token: await token(u, { nonce, aud: 'placetflow-web' }), refresh_token: await token(u, { typ: 'Refresh' }), expires_in: 7200, token_type: 'Bearer' } })
-    if (url.pathname.endsWith('/logout')) { signedOut++; return route.fulfill({ status: 302, headers: { location: url.searchParams.get('post_logout_redirect_uri')! } }) }
+    if (url.pathname.endsWith('/logout')) { signedOut++; return route.fulfill({ status: 204 }) }
     return route.fulfill({ status: 404 })
   })
   const page = await context.newPage()
@@ -419,12 +419,16 @@ try {
   const typedKept = () => page.evaluate(() => JSON.stringify({ ...sessionStorage, ...localStorage }).includes('Chữ gõ dở'))
   await page.waitForTimeout(300)
   assert.equal(await typedKept(), true, 'an unsent form is kept for a reload')
+  const left = page.url()
   await page.locator('#account').click()
   await capture(page, 'nguoi-gui-dang-xuat')
-  // Signed out and in again, the browser is back on the same form.
+  // Signed out and in again, the browser starts at the first page, and the form is empty.
   await button('Đăng xuất').click()
   await seen('Bạn còn phần đang điền dở')
   await Promise.all([page.waitForResponse(/\/token$/), dialog().getByRole('button', { name: 'Đăng xuất', exact: true }).click()])
+  await page.locator('#account').waitFor()
+  assert.equal(new URL(page.url()).hash.replace('#/', ''), '', 'the front door, not the last page')
+  await page.goto(left)
   await field(/^Tình trạng/).waitFor()
   assert.equal(signedOut, 1)
   assert.equal(await typedKept(), false, 'nothing typed is left after signing out')

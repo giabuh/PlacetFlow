@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { requests, timeline } from '../../../../dev/fixtures.ts'
-import { caseState, stateOf, type TimelineLike } from '../state.ts'
+import { caseState, howToChange, stateOf, type TimelineLike } from '../state.ts'
 
 const now = Date.parse('2026-11-24T05:00:00Z')
 const tl = (over: Partial<TimelineLike>): TimelineLike => ({ status: 'Phòng CTSV duyệt', done: false, running: false, taskId: null, waitingSince: '2026-11-22T03:00:00Z', overdue: false, documentId: null, steps: [], ...over })
@@ -19,6 +19,27 @@ test('one sentence says who has it and whether the sender must do something', ()
   assert.match(told({ running: true, steps: [step({ decision: 'duyet' })] }), /^Đã duyệt, hệ thống đang hoàn tất/)
   assert.equal(told({ ...CTSV, overdue: true, waitingSince: '2026-11-20T03:00:00Z' }), 'Phòng CTSV đang xem từ 20/11/2026 | Đã chờ 4 ngày, chậm hơn thường lệ. Bạn có thể hỏi Phòng CTSV.')
   assert.match(told({ guidance: { summary: 'Chưa cấp được văn bản', nextAction: 'wait', label: '', problem: true } }), /Chưa cấp được văn bản/)
+})
+
+test('a request above what is left of the budget says who decides instead and that nothing has to be done, never an amount', () => {
+  const over = { ...CTSV, passedOver: { steps: ['Trưởng phòng duyệt'], reason: 'Vượt phần ngân sách còn lại của đơn vị' } }
+  assert.equal(told(over), 'Phòng CTSV đang xem từ 22/11/2026 | Do Phòng CTSV duyệt, không cần qua bước “Trưởng phòng duyệt”, vì: vượt phần ngân sách còn lại của đơn vị. Bạn chưa cần làm gì.')
+  assert.match(told({ ...over, overdue: true }), /không cần qua .* Đã chờ 2 ngày/)
+})
+
+test('an answered question: the system checks it, then whoever asked reads it', () => {
+  const answer = { ...step({}), name: 'Bổ sung', supplement: true, byName: 'Bạn' }
+  assert.equal(told({ running: true, steps: [step({ decision: 'bo-sung' }), answer] }), 'Đã nhận phần bổ sung, hệ thống đang kiểm tra | Sau đó Trần Thị Bình xem lại. Bạn chưa cần làm gì.')
+  assert.match(told({ done: true, status: 'Từ chối', steps: [step({ decision: 'bo-sung' }), answer, step({ decision: 'tu-choi', comment: 'Không' })] }), /^Trần Thị Bình đã từ chối/)
+})
+
+test('a sent request says how to change or add something, before and after somebody decided', () => {
+  const how = (over: object, again = true) => howToChange({ done: false, running: false, taskId: null, canWithdraw: false, asksMore: true, steps: [], ...CTSV, ...over }, again)
+  assert.equal(how({ canWithdraw: true }), 'Muốn sửa hoặc thêm gì? Rút lại rồi gửi lại, nội dung được điền sẵn.')
+  assert.equal(how({ canWithdraw: true }, false), 'Muốn sửa hoặc thêm gì, hãy nhờ Phòng CTSV yêu cầu bổ sung.')
+  assert.equal(how({ steps: [step({ decision: 'duyet' })] }), 'Đã có người xử lý nên không rút lại được nữa. Muốn sửa hoặc thêm gì, hãy nhờ Phòng CTSV yêu cầu bổ sung.')
+  assert.match(how({ asksMore: false }), /^Muốn sửa hoặc thêm gì, hãy báo cho Phòng CTSV\.$/, 'a step that cannot ask; and no reason is claimed that is not known')
+  for (const over of [{ done: true }, { taskId: 't' }, { running: true }]) assert.equal(how(over), '')
 })
 
 test('what somebody asked, refused or wrote comes with their name and their words', () => {

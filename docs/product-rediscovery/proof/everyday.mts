@@ -128,20 +128,21 @@ try {
   watched.setDefaultTimeout(12000)
   watched.on('pageerror', (err: Error) => { errors.push(err.message); console.error(err.message) })
   await watched.addInitScript(() => { const real = window.setTimeout; window.setTimeout = ((f: () => void, ms?: number, ...more: unknown[]) => ms === 4200 ? 0 : real(f, ms, ...more)) as typeof setTimeout })
-  // What a press on each point of the notice would have reached without it.
-  const covered = () => watched.evaluate(() => {
+  // What a press on each point of the notice would have reached without it. On a phone it stands above the bar as the bar stands above the
+  // page: until the page is scrolled to its end only what never scrolls counts.
+  const covered = (scrolls: boolean) => watched.evaluate((scrolls) => {
     const notices = [...document.querySelectorAll<HTMLElement>('[data-notice], [aria-live] .shadow-overlay')].filter((n) => n.checkVisibility())
     return notices.length !== 1 ? ['notices: ' + notices.length] : notices.flatMap((n) => {
       const r = n.getBoundingClientRect(), found = new Set<string>()
       n.style.visibility = 'hidden'
       for (let x = r.left; x <= r.right; x += 4) for (let y = r.top; y <= r.bottom; y += 4) {
         const control = document.elementFromPoint(x, y)?.closest<HTMLElement>('a, button, input, select, textarea, summary, label, [role=combobox], [tabindex="0"]')
-        if (control && !n.contains(control)) found.add(control.innerText || control.getAttribute('aria-label') || control.id)
+        if (control && !n.contains(control) && !(scrolls && control.closest('main'))) found.add(control.innerText || control.getAttribute('aria-label') || control.id)
       }
       n.style.visibility = ''
       return r.left < 0 || r.right > innerWidth ? ['outside the window'] : [...found]
     })
-  })
+  }, scrolls)
   for (const width of [390, 768, 1024, 1440]) {
     await watched.setViewportSize({ width, height: 600 }) // low, so that the forms scroll under the bar
     await watched.goto('about:blank')
@@ -152,7 +153,7 @@ try {
     const finish = watched.getByRole('button', { name: 'Hoàn thành', exact: true })
     // The page's own notices, whatever screen says them today.
     await watched.evaluate(async (src) => { const { toast } = await import(src); toast({ title: 'Đã lưu thay đổi', message: 'Phiếu nhập kho của phòng Hành chính' }) }, '/src/ui/toast.ts')
-    await watched.locator('[data-notice]').getByText(/Đã lưu thay đổi/).waitFor()
+    await watched.locator('[data-notice]:visible').getByText(/Đã lưu thay đổi/).waitFor()
     for (const [name, path, ready] of [['task', 'viec/' + second, finish], ['step', 'ung-dung/nhap-kho/ho-so/' + second!.slice(3, -2) + '?lam=1', finish],
       ['form', 'ung-dung/nhap-kho/create', watched.locator('main form')], ['plain-form', 'quy-trinh/nhap-kho', watched.locator('main form')]] as const) {
       await watched.evaluate((to) => { location.hash = '#/' + to }, path)
@@ -160,14 +161,14 @@ try {
       for (const end of [false, true]) {
         await watched.evaluate((down) => scrollTo(0, down ? document.body.scrollHeight : 0), end)
         await watched.waitForTimeout(100)
-        assert.deepEqual(await covered(), [], `${name} at ${width}${end ? ', scrolled down' : ''}`)
+        assert.deepEqual(await covered(width < 640 && !end), [], `${name} at ${width}${end ? ', scrolled down' : ''}`)
         if (process.env.CAPTURE_DIR) await watched.screenshot({ path: `${process.env.CAPTURE_DIR}/notice-${name}-${end ? 'end' : 'top'}-${width}.png` })
       }
     }
     const places = () => watched.locator('header button:visible, main button:visible, main input:visible').evaluateAll((all) => all.filter((x) => !x.closest('[data-notice]')).map((x) => { const r = x.getBoundingClientRect(); return [r.x, r.y] }))
     const before = await places()
     await watched.getByRole('button', { name: 'Đóng thông báo' }).click()
-    // The search field, on a phone the buttons beside it too, comes back where the notice stood; all that was there stays where it was.
+    // The search field comes back where the notice stood; on a phone it never left. All that was there stays where it was.
     const after = (await places()).map(String)
     assert.deepEqual(before.filter((x) => !after.includes(String(x))), [], 'nothing moves when the notice goes at ' + width)
     assert.ok(await watched.locator('#open-search').isVisible())

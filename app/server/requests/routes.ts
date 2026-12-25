@@ -17,14 +17,14 @@ import { intakeOrThrow } from '../workflow/intake.ts'
 import { parseMeanings } from '../workflow/meanings.ts'
 import { hangChoOf, congKhaiOf, personalOf, UU_TIEN_THUONG, HANG_CHO } from '../workflow/cong-khai.ts'
 import { definitionConfig, screeningConfig, parseXml, byTag, NS, dataObjects, processMeta, fieldHints, parseWrites, deviceFieldsOf, formRights, parseLookups } from '../workflow/bpmn.ts'
-import { endWord, flowGraph, passedOver, planSteps, progressOf, outcomeOf } from '../workflow/progress.ts'
+import { answerSteps, endWord, flowGraph, passedOver, planSteps, progressOf, outcomeOf, withAnswers } from '../workflow/progress.ts'
 import { readAttachment, KEY } from '../infra/pdftext.ts'
 import { screenUpload } from '../infra/scan.ts'
 import { checkKind } from '../infra/file-kind.ts'
 import { verdictBy, verdictFrom } from './verdict.ts'
 import { linkedData, ruleOf, staffData } from '../sources/linked.ts'
 import { runLookups, loadSources } from '../sources/lookup.ts'
-import { findSuppliers, lookupsOf, looksUp, registrations, supplierFields, supplierNames, withSuppliers, type Registration } from '../sources/suppliers.ts'
+import { findSuppliers, lookupsOf, looksUp, registrations, supplierByNumber, supplierFields, supplierNames, withSuppliers, type Registration } from '../sources/suppliers.ts'
 import { dmnXml } from '../ekg/dmn-cache.ts'
 import type { LinkedBlock, RuleResult, SourceRegistry } from '../sources/types.ts'
 import { executeDecision, reasonFields } from '../workflow/rules.ts'
@@ -181,7 +181,9 @@ async function processCatalog(user: AuthUser, log: FastifyBaseLogger): Promise<P
       const workspace = workspaceOf(objects)
       return { ...(workspace && { workspace }), id: d.id, key: d.key, name: processName(d), fields: withHints(looksUp(objects, fields) ? withSuppliers(fields, objects, await vendorsOf()) : fields, fieldHints(objects)), description, department, starters, steps: await Promise.all(steps.map(async ({ id, name, state, issue }) => {
         const { who, review } = issue ? {} : await willAsk(doc, id, lookupsOf(objects), roles, ownHead)
-        return { id, name, state, ...(who && { who }), ...(review !== undefined && { review }) }
+        // The rule of the process, the same for every request: whether this one is above what is left is never tried out before sending (D72).
+        const when = state === 'maybe' ? whenAsked(doc, id, {}) : undefined
+        return { id, name, state, ...(who && { who }), ...(when && { when }), ...(review !== undefined && { review }) }
       })), document: templateLabel(objects.documentTemplate), congKhai: congKhaiOf(objects)?.ma ?? null }
     } catch (err) {
       // One definition whose BPMN cannot be read must not empty the whole catalog.
@@ -375,7 +377,7 @@ app.get('/api/requests', async (req): Promise<RequestsResponse> => {
     const pid = enc(r.process_instance_id)
     const paper = paperNews(papers.get(r.process_instance_id))
     const hist = batch?.get(r.process_instance_id) ?? await single(pid)
-    const v = varsOf(hist.variables)
+    let v = varsOf(hist.variables)
     // Rows from before only the BFF could write them may point at any process, so a row only counts for its initiator.
     if (v.initiator !== req.user.username) return null
     const { caseWords, issue, doc } = await definitionOf(hist.processDefinitionId)
@@ -384,6 +386,7 @@ app.get('/api/requests', async (req): Promise<RequestsResponse> => {
     else {
       currentTask = (await gw<{ data: FlowableTask[] }>(svc, `/workflow/runtime/tasks?processInstanceId=${pid}`)).data[0] ?? null
       status = currentTask?.name ?? `${T(caseWords, 'hoSo')} đang được xử lý`
+      if (currentTask && doc) v = await selfApproval.soon(svc, doc, currentTask, v, req.user)
     }
     return { r, paper, hist, v, caseWords, issue, doc, status, currentTask }
   }))).filter((x) => x !== null)
@@ -416,9 +419,10 @@ app.get('/api/requests/:pid/timeline', async (req): Promise<RequestTimelineRespo
     gw<Parameters<typeof phieuEvents>[0]>(svc, `/data/phieu_du_lieu?ho_so=eq.${pid}&select=phong_ban,trang_thai,tao_luc,doi_luc,khop_luc&order=id`)
       .catch((err) => { req.log.warn({ err, pid: (req.params as { pid: string }).pid }, 'tickets unreadable for the timeline'); return [] }),
   ])
-  const trail = parseTrail(v.approvalTrail)
+  const trail = parseTrail(v.approvalTrail), revisions = parseRevisions(v.revisionHistory, terms)
   const caseWords = caseTerms(terms, doc)
   const graph = flowGraph(doc)
+  const standing = task ? await selfApproval.soon(svc, doc, task, v, req.user) : v
   const outcome = done ? outcomeOf(hist.endActivityId, hist.deleteReason) : null
   const steps = planSteps(graph, { trail, current: task?.taskDefinitionKey ?? null, ended: done, approved: outcome === 'approved' })
   // Who comes next, and when, for the steps still ahead.
@@ -427,7 +431,9 @@ app.get('/api/requests/:pid/timeline', async (req): Promise<RequestTimelineRespo
     const roles = await groupNames(svc, req.log), ownHead = ownHeadOf(svc, req.user, req.log), lookups = lookupsOf(dataObjects(doc))
     await Promise.all(ahead.map(async (s) => {
       const { who, when } = await willAsk(doc, s.id, lookups, roles, ownHead), only = s.state === 'maybe' ? whenAsked(doc, s.id, v) : undefined
-      Object.assign(s, who && { who }, (when ?? only) && { when: when ?? only })
+      // A step nobody could be named for, asked again: whoever asked.
+      const asker = !task && s.state === 'next' ? trail.findLast((r) => r.step === s.name)?.byName : undefined
+      Object.assign(s, (who ?? asker) && { who: who ?? asker }, (when ?? only) && { when: when ?? only })
     }))
   }
   // A re-issued document replaces the one the process recorded: the newest of the request is the one to open.
@@ -438,7 +444,7 @@ app.get('/api/requests/:pid/timeline', async (req): Promise<RequestTimelineRespo
   const seals = await sealsOf(gw, svc, (req.params as { pid: string }).pid, req.log) as TimelineSeal[]
   const events: TimelineEvent[] = [
     { at: hist.startTime as string, text: workspaceOf(dataObjects(doc))?.create || `Gửi ${t(terms, 'deNghi')}` },
-    ...parseRevisions(v.revisionHistory, caseWords).map((r) => ({ at: r.at, text: `Bổ sung ${t(caseWords, 'hoSo')}` })),
+    ...revisions.map((r) => ({ at: r.at, text: `Bổ sung ${t(caseWords, 'hoSo')}` })),
     ...trail.map((r) => ({ at: r.at as string, text: trailLine(r) })),
     ...levelUps(v).filter((l) => l.to).map((l) => ({ at: l.at, text: `Chuyển ${l.name} duyệt bước ${l.step}, vì bạn là người duyệt duy nhất của bước này` })),
     ...(outcome === 'withdrawn' ? [{ at: hist.endTime!, text: `Rút lại ${t(terms, 'deNghi')}` }] : []),
@@ -448,12 +454,14 @@ app.get('/api/requests/:pid/timeline', async (req): Promise<RequestTimelineRespo
   ].filter((e) => e.at).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
   const status = done ? paper?.revoked ? REVOKED : endWord(hist.endActivityId, v, hist.deleteReason) : task?.name ?? `${T(caseWords, 'hoSo')} đang được xử lý`
   // Said only when the process says why.
-  const over = v.lyDoChuyenCap && !levelUpOf(v, task) ? passedOver(graph, steps) : []
-  const holder = task && (await readHolders(gw, svc, [task], req.log))({ task, vars: v, named: true, ...stepIn(doc, task.taskDefinitionKey) })
+  const over = v.lyDoChuyenCap && !levelUpOf(standing, task) ? passedOver(graph, steps) : []
+  const holder = task && (await readHolders(gw, svc, [task], req.log))({ task, vars: standing, named: true, ...stepIn(doc, task.taskDefinitionKey) })
   let sent: RequestTimelineResponse['sent'] = null, resend: RequestTimelineResponse['resend'] = null
   try {
     const def = readDefinition(doc)
-    const names = await supplierNames(dataObjects(doc), def.flow.start.fields.map((f) => ({ id: f.id, type: f.type, writable: !f.readOnly })), v, () => suppliersKnown(svc, req.log))
+    const names = await supplierNames(dataObjects(doc), def.flow.start.fields.map((f) => ({ id: f.id, type: f.type, writable: !f.readOnly })), v, () => suppliersKnown(svc, req.log), undefined,
+      // Right after sending the case has not looked the supplier up yet.
+      done || task ? undefined : (s, number) => supplierByNumber(gw, svc, s, number).catch((err) => { req.log.warn({ err }, 'supplier not read for a new request'); return '' }))
     sent = submittedFields(def, v).map(namedBy(names))
     // A public case is started at the ticket page only.
     if (outcome && (outcome !== 'approved' || paper?.revoked) && !def.public) resend = resendForm(hist.processDefinitionId, def, v)
@@ -465,8 +473,9 @@ app.get('/api/requests/:pid/timeline', async (req): Promise<RequestTimelineRespo
   const canWithdraw = !done && !trail.length && await untouched(svc, (req.params as { pid: string }).pid, hist.processDefinitionId)
     .catch((err) => { req.log.warn({ err, pid: (req.params as { pid: string }).pid }, 'finished steps unreadable for the timeline'); return false })
   return { processInstanceId: (req.params as { pid: string }).pid, process: instanceProcess(hist), processKey: keyOf(hist.processDefinitionId) || null, title: v.title ?? null, status, done, running: !done && !task, ...waiting(task),
-    taskId: task && task.assignee === req.user.username ? task.id : null, documentId, paper: paper && { revoked: paper.revoked, note: paperNote(paper, terms) }, steps, progress: progressOf(steps, graph), events, seals, sent, canWithdraw,
-    guidance: requestGuidance(hist, v, task, caseWords, { hasIssue: [...graph.nodes.values()].some((n) => n.issue), paper, holder }), resend, passedOver: over.length ? { steps: over, reason: reasonWithLimit(doc, v.lyDoChuyenCap as string, v) } : null }
+    taskId: task && task.assignee === req.user.username ? task.id : null, documentId, paper: paper && { revoked: paper.revoked, note: paperNote(paper, terms) }, steps: withAnswers(steps, answerSteps(graph, revisions, true)), progress: progressOf(steps, graph), events, seals, sent, canWithdraw,
+    asksMore: !!task && stepIn(doc, task.taskDefinitionKey).asks,
+    guidance: requestGuidance(hist, standing, task, caseWords, { hasIssue: [...graph.nodes.values()].some((n) => n.issue), paper, holder }), resend, passedOver: over.length ? { steps: over, reason: reasonWithLimit(doc, v.lyDoChuyenCap as string, v) } : null }
 })
 
 // The sender takes the request back (withdraw.ts). Asking again after a lost answer finds it done.

@@ -122,12 +122,12 @@ sequenceDiagram
   BFF->>FL: Hoàn thành tpReview (decision = duyet)
   FL-->>BFF: lookup lần hai, chạy lại hai bảng DMN (vượt cấp thì sang Ban Giám đốc)
   FL-->>BFF: Việc issue-document
-  BFF->>BFF: Lý do mới mà không có lý do ngoại lệ thì không cấp
+  BFF->>BFF: Lý do mới mà không ghi vì sao vẫn duyệt thì không cấp
   BFF->>DB: Đọc dòng cuối sổ (mốc)
   BFF->>BFF: Sinh phiếu phê duyệt PDF có QR kèm mốc, tính SHA-256
   BFF->>BFF: Lưu PDF vào SeaweedFS (documents/{id}.pdf)
   BFF->>DB: issue_document -> dòng documents + sự kiện cap (chuỗi băm), vượt định mức thì không cấp, hồ sơ sang Ban Giám đốc
-  NV->>BFF: Đề nghị của tôi › Xem văn bản
+  NV->>BFF: Đề nghị của tôi › Xem Phiếu phê duyệt
   BN->>BFF: Quét QR -> /v/{id}?moc=... (trình duyệt gửi thêm nho = mốc đã nhớ)
   BFF->>DB: verify_document (kiểm moc, nho)
   BFF-->>BN: HỢP LỆ / HẾT HẠN / ĐÃ THU HỒI (loại văn bản, đơn vị, người nhận, hạn dùng)

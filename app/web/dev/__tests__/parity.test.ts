@@ -263,6 +263,8 @@ async function real(user: FakeUser, { empty = false, other = false, flagNote = f
     if (path === '/data/rpc/ekg_state') return { version: 1, syncedAt: ago(0.003), error: null, errorAt: null }
     if (path === '/data/rpc/ekg_slice') return F.impactSlice('task-tp1')
     if (path.startsWith('/data/rpc/ekg_ban_sao_')) return banSaoRpc(path.slice('/data/rpc/ekg_ban_sao_'.length), (opts.body as { p: { key?: string; phan?: string } }).p)
+    // Only who keeps the budgets, or heads the unit, may read one.
+    if (path === '/data/rpc/ekg_hoi_ngan_sach' && user.roles.some((r) => ['ctsv', 'sinh-vien'].includes(r))) return []
     if (path.startsWith('/data/rpc/ekg_hoi_')) return HOI_DAP_RPC[path.slice('/data/rpc/'.length)]
     throw new Error(`Unexpected gateway request: ${path}`)
   }

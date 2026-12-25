@@ -249,6 +249,15 @@ export const tachCau = (question: unknown): string[] => String(question ?? '').s
 const KHONG_RIENG = new Set(('thi vao dau o cho nao gio lam sao the phai can gi bay di roi vay a nhi duoc khong co toi minh em ban anh chi ai hoi nua nhe nen xem la nhu de biet cho giup voi va muon con den bao may ra tai vi').split(' '))
 export const hoiRieng = (cau: string): boolean => / (gi|nao|sao|dau|khong|bao nhieu|bao gio|may|ai|chua) /.test(spaced(cau)) && spaced(cau).trim().split(' ').filter((w) => !KHONG_RIENG.has(w)).length >= 2
 
+// The budgets of all units at once, or what they spent and have left. Answered by rule on every provider (hoi-dap.ts ask): the budgets the
+// asker may read, one line each, instead of asking back which unit.
+const CAC_DON_VI = ['cac phong', 'cac don vi', 'cac bo phan', 'moi phong', 'moi don vi', 'moi bo phan', 'tung phong', 'tung don vi', 'tung bo phan']
+export const hoiNganSachCacDonVi = (question: unknown): boolean => {
+  const t = spaced(question)
+  return (coChiaTheoDonVi(question) || co(t, ...CAC_DON_VI)) && !co(t, 'nao', 'nhat', 'het', 'can', 'vuot', 'minh', 'toi', 'vi sao', 'tai sao', 'so sanh', 'de nghi', 'ho so', 'viec')
+    && (co(t, 'ngan sach', 'han muc', 'dinh muc') || (co(t, ...SPENT) && co(t, 'con bao nhieu', 'con lai')))
+}
+
 // question → { buoc: raw plan steps (validated later by stepOf, like the model's) } | { hoiLai: the list to ask back } | null.
 // roles: the asker's; "phòng mình" is the one unit whose head role they hold.
 function ke(question: string, cat: DuongTatCatalog, { yearNow, thangNay = null, coViecCho = false, roles = [] }: KeOptions = {}): KeResult | null {
@@ -264,6 +273,12 @@ function ke(question: string, cat: DuongTatCatalog, { yearNow, thangNay = null, 
     // What is asked of the inbox: the ones over budget, the ones quick to approve, or (by default) the order to take them in.
     const loc = has('vuot') ? 'vuot' as const : has('duyet nhanh') ? 'nhanh' as const : null
     return coViecCho && rest.every((w) => VIEC.has(w)) ? { buoc: [{ cong_cu: 'viec_cho', ...(loc && { loc }) }] } : null
+  }
+  if (hoiNganSachCacDonVi(question) && !r.names.don_vi && !names.quy_trinh && !names.loai_chi && periods.length < 2 && rest.every((w) => w === 'moi' || w === 'tung')) {
+    // A budget is for a year. What was spent in a month or a quarter stands before it.
+    const { nam, thoi_gian } = periods[0] ?? {}
+    const nganSach: RawPlanStep = { cong_cu: 'ngan_sach', nam: nam ?? (thoi_gian ? Number(thoi_gian.slice(0, 4)) : yearNow!) }
+    return { buoc: thoi_gian ? [{ cong_cu: 'tong_hop', nhom_theo: 'don_vi', trang_thai: 'da-duyet', thoi_gian }, nganSach] : [nganSach] }
   }
   if (rest.length) return null
 
@@ -648,12 +663,14 @@ function nhaCungCap(step: RawPlanStep, facts: DuongTatFact[]): { text: string; i
   if (all?.ten !== 'Tất cả') return null
   const ky = step.nam || step.thoi_gian ? periodText({ nam: step.nam as number | undefined, thoi_gian: step.thoi_gian as string | undefined }) : 'từ trước đến nay'
   const dau = step.don_vi ? valueOf(all, 'Phạm vi') ?? ky : ky
+  // Without a time the total holds more than any figure of the overview: say from when, and what else is in it.
+  const since = valueOf(all, 'Có dữ liệu từ năm')
   const rows = facts.slice(1).filter((f) => f.ten && f.ten !== 'Không rõ' && valueOf(f, 'Tổng tiền') !== null)
     .sort((a, b) => amountOf(valueOf(b, 'Tổng tiền')) - amountOf(valueOf(a, 'Tổng tiền')))
   if (!rows.length) return { text: `Trong các đề nghị đã hoàn thành bạn được xem, ${dau}, chưa có đề nghị nào ghi nhà cung cấp.`, ids: [all.id] }
   const item = (f: DuongTatFact): string => `${f.ten}: ${valueOf(f, 'Tổng tiền')}, ${valueOf(f, 'Số đề nghị')} đề nghị`
   const [top, ...rest] = rows.slice(0, 4)
-  return { text: `Mua nhiều nhất theo số tiền, ${dau}: ${item(top!)}.${rest.length ? ` Tiếp theo:${dong(rest.map(item))}\n` : ' '}Chỉ tính các đề nghị đã hoàn thành mà bạn được xem.`,
+  return { text: `Mua nhiều nhất theo số tiền, ${dau}: ${item(top!)}.${rest.length ? ` Tiếp theo:${dong(rest.map(item))}\n` : ' '}${since ? `Số này gồm mọi khoản có trong dữ liệu tổ chức từ năm ${since}, kể cả khoản chi cũ không gửi qua hệ thống, nên có thể nhiều hơn số trên trang Tổng quan. ` : ''}Chỉ tính các đề nghị đã hoàn thành mà bạn được xem.`,
     ids: [all.id, ...rows.slice(0, 4).map((f) => f.id)] }
 }
 
@@ -735,11 +752,17 @@ const SAY: Record<string, ((step: RawPlanStep, facts: DuongTatFact[]) => { text:
       const tail = others.length ? ` Ngoài ra còn hết trước cuối năm:${dong(others)}` : ''
       return { text: `${head}${rate}${tail}`, ids: hetTruoc.slice(0, 3).map((f) => f.id) }
     }
-    const topRows = rows.slice(0, 3)
-    const parts = [['hạn mức', 'Hạn mức'], ['đã duyệt', 'Đã duyệt'], ['đang chờ', 'Đang chờ'], ['còn lại', 'Còn lại']]
-    const lines = topRows.map((f) => `${f.ten}: ${parts.filter(([, k]) => valueOf(f, k) !== null).map(([w, k]) => `${w} ${valueOf(f, k)}`).join(', ')}.`)
-    return { text: lines.length > 1 ? dong(lines).slice(1) : lines.join(''),
-      ids: topRows.map((f) => f.id) }
+    const ids = rows.map((f) => f.id)
+    // Several units: one line each, with the same "còn" as the overview (what waits for approval is not taken off, it is said).
+    if (rows.length > 1) {
+      const lines = rows.map((f) => {
+        const limit = amountOf(valueOf(f, 'Hạn mức')), approved = amountOf(valueOf(f, 'Đã duyệt')), pending = amountOf(valueOf(f, 'Đang chờ'))
+        return `${f.ten!.replace(/^Ngân sách | \d{4}$/g, '')}: đã duyệt ${vnd(approved)} trên ${vnd(limit)}, ${approved > limit ? `vượt ${vnd(approved - limit)}` : `còn ${vnd(limit - approved)}`}${pending ? `; đang chờ duyệt ${vnd(pending)}` : ''}`
+      })
+      return { text: `Ngân sách năm ${valueOf(rows[0], 'Năm') ?? step.nam} của ${rows.length} đơn vị bạn được xem:${dong(lines)}`, ids }
+    }
+    const said = (k: string): string => `${k.toLowerCase()} ${valueOf(rows[0], k)}`.replace('còn lại -', 'vượt ')
+    return { text: `${rows[0].ten}: ${['Hạn mức', 'Đã duyệt', 'Đang chờ', 'Còn lại'].filter((k) => valueOf(rows[0], k) !== null).map(said).join(', ')}.`, ids }
   },
   ly_do(step, facts) {
     const all = facts.find((f) => f.kind === 'LyDo' && f.ten === 'Tất cả')

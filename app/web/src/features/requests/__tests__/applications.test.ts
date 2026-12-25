@@ -125,7 +125,11 @@ test('what the person handled opens where the server says it may, finished or no
 test('who a request goes to is a sentence: a choice for steps only some pass, never "nếu cần"; a step nobody is known for has its name', () => {
   const step = (name: string, state: string, who?: string, review = true, id = name) => ({ id, name, state, ...(who && { who }), review })
   const TP = step('Trưởng phòng duyệt', 'maybe', 'Trưởng đơn vị của bạn'), BGD = step('Duyệt', 'maybe', 'Ban Giám đốc'), money = [{ type: 'long', name: 'Số tiền (đồng)' }]
-  assert.deepEqual(pathOf({ steps: [TP, BGD, step('Cấp phiếu', 'next', undefined, false, 'issue')], document: 'Phiếu phê duyệt', fields: money }), { people: 'Trưởng đơn vị của bạn hoặc Ban Giám đốc duyệt, tùy số tiền và nội dung', paper: 'Phiếu phê duyệt' })
+  assert.deepEqual(pathOf({ steps: [TP, BGD, step('Cấp phiếu', 'next', undefined, false, 'issue')], document: 'Phiếu phê duyệt', fields: money }), { people: 'Trưởng đơn vị của bạn hoặc Ban Giám đốc duyệt, tùy số tiền và nội dung', paper: 'Phiếu phê duyệt', higher: '' })
+  const rule = 'khi vượt phần ngân sách còn lại của đơn vị'
+  assert.equal(pathOf({ steps: [TP, { ...BGD, when: rule }] }).higher, 'Ban Giám đốc duyệt khi vượt phần ngân sách còn lại của đơn vị.')
+  assert.equal(pathOf({ steps: [step('Trưởng phòng duyệt', 'maybe', 'Ban Giám đốc'), { ...BGD, when: rule }] }).higher, '', 'they decide in any case')
+  assert.equal(pathOf({ steps: [step('Duyệt một', 'maybe', 'Ban Giám đốc hoặc Trưởng đơn vị của bạn'), BGD] }).people, 'Ban Giám đốc hoặc Trưởng đơn vị của bạn duyệt, tùy nội dung', 'each name once')
   assert.equal(pathOf({ steps: [TP, BGD, step('Chi tiền', 'next', 'Phòng Kế toán', false)] }).people, 'Trưởng đơn vị của bạn hoặc Ban Giám đốc duyệt, tùy nội dung, rồi Phòng Kế toán làm bước “Chi tiền”')
   assert.equal(pathOf({ steps: [step('Trưởng phòng duyệt', 'maybe', 'Ban Giám đốc'), BGD], fields: money }).people, 'Ban Giám đốc duyệt', 'the head of a unit sends')
   assert.equal(pathOf({ steps: [TP, step('Duyệt đơn', 'next', 'Phòng Đào tạo')] }).people, 'có thể Trưởng đơn vị của bạn duyệt, rồi Phòng Đào tạo duyệt')

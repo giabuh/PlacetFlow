@@ -36,7 +36,9 @@ export type FormFieldView = Omit<ProcessCatalogField, 'name' | 'enumValues'> & {
 // still hold what the assistant wrote. definition: the process whose form this is, where its suppliers are asked.
 const props = defineProps({ definition: { type: String, default: '' }, callApi: { type: Function as PropType<typeof api>, default: api }, fields: { type: Array as PropType<FormFieldView[]>, required: true }, task: { type: String, default: '' }, byAi: { type: Array as PropType<string[]>, default: () => [] },
   // What was found about a field that is filled in as asked: said beside it, and stops nothing. oldFile: the attachment came with the form.
-  notes: { type: Object as PropType<Record<string, string>>, default: () => ({}) }, oldFile: Boolean })
+  notes: { type: Object as PropType<Record<string, string>>, default: () => ({}) },
+  // What reviewers often ask about a field, while it is empty.
+  asked: { type: Object as PropType<Record<string, string>>, default: () => ({}) }, oldFile: Boolean })
 const values = defineModel<Record<string, string>>({ type: Object, required: true })
 const emit = defineEmits(['upload', 'leave'])
 // after: more under one field, for example what a look-up of its value found.
@@ -123,7 +125,7 @@ function hintOf(field: FormFieldView) {
   if (field.count) return [field.hint, COUNT_RULE].filter(Boolean).join(' ')
   const rule = asSupplier(field) ? values.value[field.id] ? '' : supplierHint(field) : named.value.has(field.id) ? `${T('nguoiDuyet')} sẽ thấy tên này. Chưa biết mua ở đâu thì ghi “chưa chọn”.` : field.device ? DEVICE_RULE[field.device as DeviceKind] : field.id === 'attachment' ? FILE_RULE : inWords(field) ? ''
     : field.type === 'date' ? values.value[field.id] ? '' : 'Gõ ngày/tháng/năm, hoặc chọn trên lịch.' : isMoney(field) ? 'Gõ số tiền, ví dụ 12.500.000.' : ''
-  return [field.hint, rule].filter(Boolean).join(' ') || undefined
+  return [field.hint, rule, props.asked[field.id]].filter(Boolean).join(' ') || undefined
 }
 function missing(field: FormFieldView) {
   const name = inline(field.name)

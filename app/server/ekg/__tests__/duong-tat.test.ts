@@ -205,6 +205,20 @@ test('a question about the inbox is answered for what it asks: over budget, quic
   assert.match(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'vuot' }], [{ facts: [tong(22), ...facts.slice(1)] }])!.text, /^1 trong 3 việc mới nhất \(bạn có 22 việc\)/)
 })
 
+test('the budgets of all units are told at once, one line each, nobody is asked back which unit (H04)', () => {
+  const all = (nam = 2026) => [{ cong_cu: 'ngan_sach', nam }]
+  for (const q of ['Ngân sách các phòng còn bao nhiêu?', 'Ngân sách của tất cả các phòng', 'Năm nay các phòng đã tiêu bao nhiêu, còn lại bao nhiêu?', 'Hạn mức từng phòng còn bao nhiêu?', 'Ngân sách theo đơn vị']) assert.deepEqual(plan(q), all(), q)
+  assert.deepEqual(plan('Ngân sách năm 2025 của các đơn vị còn bao nhiêu?'), all(2025))
+  assert.deepEqual(plan('Tháng này các phòng đã tiêu bao nhiêu, còn bao nhiêu?', CAT, { ...OPTS, thangNay: 12 }), [{ ...DA, nhom_theo: 'don_vi', thoi_gian: '2026-12' }, ...all()])
+  const f = (ma: string, ten: string, ...chiTiet: string[]) => ({ key: ma, id: ma, kind: 'Budget', loai: 'Ngân sách', ten: `Ngân sách ${ten} 2026`, chiTiet: ['Năm: 2026', `Đơn vị: ${ten}`, ...chiTiet] })
+  const kt = f('a', 'Phòng Kế toán', 'Hạn mức: 150.000.000 đ', 'Đã duyệt: 109.500.000 đ', 'Đang chờ: 128.000.000 đ', 'Còn lại: -87.500.000 đ (nếu duyệt hết các khoản đang chờ)')
+  const rows = [kt, f('b', 'Phòng Marketing', 'Hạn mức: 10.000.000 đ', 'Đã duyệt: 12.000.000 đ', 'Đang chờ: 0 đ'), f('c', 'Phòng A', 'Hạn mức: 5 đ', 'Đã duyệt: 0 đ'), f('d', 'Phòng B', 'Hạn mức: 5 đ', 'Đã duyệt: 1 đ')]
+  const out = vietTraLoi(all() as RawPlanStep[], [{ facts: rows }])!
+  assert.equal(out.text, 'Ngân sách năm 2026 của 4 đơn vị bạn được xem:\n• Phòng Kế toán: đã duyệt 109.500.000 đ trên 150.000.000 đ, còn 40.500.000 đ; đang chờ duyệt 128.000.000 đ\n• Phòng Marketing: đã duyệt 12.000.000 đ trên 10.000.000 đ, vượt 2.000.000 đ\n• Phòng A: đã duyệt 0 đ trên 5 đ, còn 5 đ\n• Phòng B: đã duyệt 1 đ trên 5 đ, còn 4 đ')
+  assert.deepEqual(out.trichDan, ['a', 'b', 'c', 'd'])
+  assert.match(vietTraLoi(all() as RawPlanStep[], [{ facts: [kt] }])!.text, /đang chờ 128\.000\.000 đ, vượt 87\.500\.000 đ \(nếu duyệt hết các khoản đang chờ\)\.$/, 'never a negative amount')
+})
+
 const read = (q: string, truoc?: PreviousTurn | null, cat: DuongTatCatalog = CAT) => hieuNhanh(q, cat, { ...OPTS, truoc })
 const turn = (cau: string, hoiLai?: string): PreviousTurn => ({ cau, traLoi: 'x', ...((hoiLai && { hoiLai: { cau: 'Bạn hỏi gì?', can: hoiLai } }) as { hoiLai?: { cau: string; can: string } }) })
 
@@ -450,7 +464,10 @@ test('which supplier the most is bought from: by amount, from the completed requ
   const out = vietTraLoi(plan, [{ count: 9, facts: [f('a', 'Tất cả', 9, '90.000.000 đ'), f('k', 'Không rõ', 4, '60.000.000 đ'), f('x', 'Công ty X', 3, '10.000.000 đ'), f('y', 'Công ty Y', 2, '20.000.000 đ')] }] as never)!
   assert.match(out.text, /năm 2026: Công ty Y: 20\.000\.000 đ, 2 đề nghị\. Tiếp theo:\n• Công ty X/)
   assert.match(out.text, /mà bạn được xem\.$/)
-  assert.doesNotMatch(out.text, /Không rõ/)
+  assert.doesNotMatch(out.text, /Không rõ|dữ liệu tổ chức từ năm/)
+  const all = f('a', 'Tất cả', 9, '90.000.000 đ')
+  assert.match(vietTraLoi([{ ...plan[0]!, nam: undefined }], [{ count: 9, facts: [{ ...all, chiTiet: [...all.chiTiet, 'Có dữ liệu từ năm: 2024'] }, f('y', 'Công ty Y', 2, '20.000.000 đ')] }] as never)!.text,
+    /từ trước đến nay: Công ty Y.*từ năm 2024, kể cả khoản chi cũ không gửi qua hệ thống, nên có thể nhiều hơn số trên trang Tổng quan\. Chỉ tính/)
   assert.deepEqual(out.trichDan, ['a', 'y', 'x'])
   assert.match(vietTraLoi(plan, [{ count: 0, facts: [{ id: 'a', ten: 'Tất cả', chiTiet: ['Trạng thái dữ liệu: Không có đề nghị nào'] }] }] as never)!.text, /chưa có đề nghị nào ghi nhà cung cấp\.$/)
 })
