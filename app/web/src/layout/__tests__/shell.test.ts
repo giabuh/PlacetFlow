@@ -35,7 +35,7 @@ test('good news takes the place of the search field in the top bar, on a phone a
   assert.match(bar, /aria-live="polite" class="[^"]*max-sm:hidden/, 'on a phone the search and the assistant stay')
   const rest = html.slice(html.indexOf('</header>'))
   assert.match(rest, /Chưa gửi được/)
-  assert.match(rest, /class="action-bar"><div aria-live="polite" class="[^"]*sm:hidden[^"]*">[\s\S]*Đã lưu/)
+  assert.match(rest, /class="action-bar"><div class="relative"><div aria-live="polite" class="[^"]*pointer-events-none absolute[^"]*sm:hidden[^"]*">[\s\S]*Đã lưu/)
   assert.doesNotMatch(rest.slice(rest.lastIndexOf('aria-live')), /Đã lưu/)
 })
 
