@@ -69,7 +69,7 @@ export const DANH_MUC: CapDef[] = [
     id: 'kiem-tra-chi',
     nhom: 'tra-cuu',
     ten: 'Kiểm tra trước khi chi',
-    moTa: 'Kiểm tra ngân sách đơn vị, so giá các lần mua trước và lý do hay bị trả trước khi gửi.',
+    moTa: 'Trước khi gửi: so giá các lần mua trước, xem lý do hay bị trả và ngân sách của phòng nếu bạn được xem.',
     dieuKien: () => '',
     nut: () => [{ nhan: 'Thử câu mẫu', loai: 'dien-o', cau: 'Mua 5 laptop khoảng 80 triệu được không?' }],
     duocDung: () => true,
@@ -112,7 +112,7 @@ export const DANH_MUC: CapDef[] = [
       ? { nhan: 'Xem hồ sơ quá hạn để nhắc', loai: 'gui', cau: 'nhắc người duyệt các hồ sơ kẹt' }
       : { nhan: 'Mở Tổng quan', loai: 'mo-trang', trang: 'overview' }],
     duocDung: (q) => Boolean(q?.coNhac),
-    lyDoThieuQuyen: 'Chỉ Ban Giám đốc hoặc trưởng đơn vị có quyền nhắc người đang giữ hồ sơ quá hạn.',
+    lyDoThieuQuyen: 'Chỉ Ban Giám đốc hoặc trưởng phòng có quyền nhắc người đang giữ hồ sơ quá hạn.',
     aliases: ['nhac nguoi duyet', 'nhac duyet', 'nhac ho so ket', 'nhac viec qua han', 'hoi duyet', 'nhac nho', 'nhac'],
   },
   {
@@ -134,9 +134,10 @@ export const DANH_MUC: CapDef[] = [
     id: 'tra-du-lieu',
     nhom: 'tra-cuu',
     ten: 'Tra chi tiêu, ngân sách và đề nghị',
-    moTa: 'Đọc hạn mức, tổng chi theo kỳ hoặc đơn vị và tìm đề nghị kèm nguồn đối chiếu.',
-    dieuKien: () => '',
-    nut: () => [{ nhan: 'Hỏi ngân sách phòng mình', loai: 'gui', cau: 'Ngân sách phòng mình còn bao nhiêu?' }],
+    moTa: 'Xem ngân sách đã dùng và còn lại, tổng chi theo kỳ hoặc đơn vị, và tìm đề nghị kèm nguồn đối chiếu.',
+    dieuKien: (q) => (q?.coNganSach ? '' : 'Ngân sách của một phòng chỉ trưởng phòng đó, Kế toán và Ban Giám đốc xem được.'),
+    nut: (q) => [q?.coNganSach ? { nhan: 'Hỏi ngân sách phòng mình', loai: 'gui', cau: 'Ngân sách phòng mình còn bao nhiêu?' }
+      : { nhan: 'Hỏi đề nghị của tôi', loai: 'gui', cau: 'Đề nghị của tôi đến đâu rồi?' }],
     duocDung: () => true,
     lyDoThieuQuyen: '',
     aliases: ['tra ngan sach', 'xem ngan sach', 'hoi ngan sach', 'tra chi tieu', 'xem chi tieu', 'tra cuu du lieu', 'tra du lieu', 'tim ho so', 'tim de nghi', 'tra dinh muc', 'xem han muc', 'tra cuu'],
@@ -385,7 +386,7 @@ function itemView(cap: CapDef, quyen: QuyenKhaNang, trang: PageRef | null): KhaN
 }
 
 export function traLoiKhaNang(phanTich: PhanTichKhaNang, { quyen = {}, trang = null }: { quyen?: QuyenKhaNang; trang?: PageRef | null } = {}): KhaNangResponse {
-  const q = { coGui: Boolean(quyen.coGui), coDuyet: Boolean(quyen.coDuyet), coNhac: Boolean(quyen.coNhac), coGiaoTam: Boolean(quyen.coGiaoTam) }
+  const q = { coGui: Boolean(quyen.coGui), coDuyet: Boolean(quyen.coDuyet), coNhac: Boolean(quyen.coNhac), coGiaoTam: Boolean(quyen.coGiaoTam), coNganSach: Boolean(quyen.coNganSach) }
 
   if (phanTich.loai === 'dieu-kien-duyet-nhanh') {
     const nut: KhaNangNut[] = q.coDuyet

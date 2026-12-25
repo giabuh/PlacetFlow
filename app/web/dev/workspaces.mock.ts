@@ -322,7 +322,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
       const a = apps.find((x) => x.id === key)
       if (!a) throw apiError(404, { message: 'Không tìm thấy ứng dụng' })
       if (route.split('/').length === 3) return { ...summary(a), definition: a.item.id, open: a.w.open, steps: a.flow.steps.map(({ id, name, kind }) => ({ id, name, kind })),
-        pages: (toldOnly ? a.app.pages.filter((p) => p.kind === 'record').map((p) => ({ ...p, blocks: p.blocks.map((b) => (b.fields ? { ...b, fields: b.fields.filter((f) => a.start.some((x) => x.id === f.id)) } : b)) })) : a.app.pages).filter((p) => toldOnly || a.fresh || !manager || p.kind !== 'create'), ...(!manager && RECORDS[a.id] && { record: RECORDS[a.id] }) } satisfies WorkspaceView
+        pages: (toldOnly ? a.app.pages.filter((p) => p.kind === 'record').map((p) => ({ ...p, blocks: p.blocks.map((b) => (b.fields ? { ...b, fields: b.fields.filter((f) => a.start.some((x) => x.id === f.id)) } : b)) })) : a.app.pages).filter((p) => toldOnly || a.fresh || !manager || p.kind !== 'create'), ...(!manager && RECORDS[a.id] && { record: RECORDS[a.id] }), ...(a.stopped && { stopped: true as const }) } satisfies WorkspaceView
       if (route.endsWith('/measure')) return measureOf(a, new URLSearchParams(query))
       if (!id) return pageOf(a, new URLSearchParams(query))
       const c = a.cases.find((x) => x.id === id)

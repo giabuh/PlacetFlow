@@ -34,8 +34,8 @@ type OpenStreamFn = (path: string, opts?: { signal?: AbortSignal; body?: unknown
 type AiMessage = Extract<TalkMessage, { ai: true }>
 type NutDoThiHandle = { open: (key: string) => void; close: () => void; busy: boolean }
 
-// covers: the frame lies over the page, so it has to leave before the page can show something.
-const props = defineProps({ busy: String, covers: Boolean, openStream: { type: Function as PropType<OpenStreamFn>, default: stream } })
+// covers: the frame lies over the page, so it has to leave before the page can show something. nganSach: this person may read a budget.
+const props = defineProps({ busy: String, covers: Boolean, nganSach: Boolean, openStream: { type: Function as PropType<OpenStreamFn>, default: stream } })
 const emit = defineEmits<{ ready: []; answered: []; hide: []; show: [] }>()
 const store = (() => { try { return localStorage } catch { return null } })()
 const user = kc.tokenParsed?.preferred_username
@@ -118,7 +118,7 @@ const suggestions = computed<KhaNangNut[]>(() => {
   const answer = answerOf(last.value)
   if (answer?.dangSoan) return (answer.goiYNhap ?? []).map((cau) => ({ nhan: cau, loai: 'dien-o', cau }))
   if (answer?.luaChon?.length) return answer.luaChon.map((c) => ({ ...c, loai: 'gui' }))
-  return suggestionsFor(answer?.goiY?.length ? answer.goiY.map(asks) : goiYTrang(trang.value), tin.value)
+  return suggestionsFor(answer?.goiY?.length ? answer.goiY.map(asks) : goiYTrang(trang.value, props.nganSach), tin.value)
 })
 async function chon(btn: KhaNangNut) {
   if (btn.loai === 'mo-trang') return navigate?.(btn.trang)
@@ -188,8 +188,8 @@ defineExpose({ focus, fresh, toQuestion, started: computed(() => tin.value.lengt
       <div class="flex flex-col gap-3">
         <div v-if="!tin.length" class="flex flex-col gap-1">
           <h3 class="font-display text-heading font-bold">Tôi giúp được gì?</h3>
-          <p v-if="config.ai" class="text-small text-steel">Hỏi về chi tiêu, ngân sách hay {{ t('deNghi') }} của {{ t('donVi') }}. Tôi chỉ đọc dữ liệu bạn được xem và luôn kèm nguồn.</p>
-          <p v-else class="text-small text-steel">Tôi tra được ngân sách, chi tiêu, việc đang chờ bạn, và soạn sẵn {{ t('deNghi') }}. Hỏi ngắn, nêu rõ {{ t('donVi') }} và thời gian thì dễ trả lời đúng.</p>
+          <p v-if="config.ai" class="text-small text-steel">Hỏi về chi tiêu{{ nganSach ? ', ngân sách' : '' }} hay {{ t('deNghi') }} của {{ t('donVi') }}. Tôi chỉ đọc dữ liệu bạn được xem và luôn kèm nguồn.</p>
+          <p v-else class="text-small text-steel">Tôi tra được {{ nganSach ? 'ngân sách, ' : '' }}chi tiêu, việc đang chờ bạn, và soạn sẵn {{ t('deNghi') }}. Hỏi ngắn, nêu rõ {{ t('donVi') }} và thời gian thì dễ trả lời đúng.</p>
         </div>
 
         <template v-for="(m, i) in tin" :key="i">

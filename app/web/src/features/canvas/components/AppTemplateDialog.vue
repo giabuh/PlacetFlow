@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- What a template needs before it becomes a draft: who may send, and who does each step. An approval goes to the head of the sender's
+<!-- What a template asks before it becomes a draft: who may send, and who does each step. A step without a group can wait: it stands among
+     what is still missing in the draft. An approval goes to the head of the sender's
      unit unless a group is chosen; the group that manages the process is asked for only when the person belongs to none. -->
 <script setup lang="ts">
 import { computed, ref, type PropType } from 'vue'
@@ -38,9 +39,9 @@ const steps = computed(() => props.template.steps.map((_, i) => (byHead.value[i]
 const grouped = computed(() => byHead.value.filter((x) => !x).length)
 const missing = computed(() => [
   ...(everyone.value || starters.value.length ? [] : ['nhóm được gửi']),
-  ...(oneGroup.value && grouped.value ? (shared.value ? [] : ['nhóm làm các bước']) : props.template.steps.flatMap((s, i) => (steps.value[i] === '' ? [`nhóm cho bước “${s.name}”`] : []))),
   ...(manager.value ? [] : ['nhóm quản lý']),
 ])
+const later = computed(() => props.template.steps.filter((_, i) => steps.value[i] === '').map((s) => `“${s.name}”`))
 const list = (code: string) => (code ? [code] : [])
 const first = (codes: string[]) => codes[0] ?? ''
 function toggleOne(on: boolean) {
@@ -97,6 +98,7 @@ const dialog = () => ({
       <GroupPicker v-if="!own" single id-prefix="app-manager" :legend="`Nhóm quản lý ${t('quyTrinh')} này`" :choices="choices" :model-value="list(manager)" @change="manager = first($event)" />
       <p v-else class="text-small text-fog">{{ capitalize(t('quyTrinh')) }} này do nhóm {{ roleNamer(roles)(own) }} quản lý.</p>
       <p v-if="missing.length" id="app-missing" class="text-small text-amber" role="status">Còn thiếu: {{ missing.join(', ') }}.</p>
+      <p v-if="later.length" id="app-later" class="text-small text-slate" role="status">Nhóm cho bước {{ later.join(', ') }}: chọn bây giờ, hoặc để trống và chọn sau. Bước còn thiếu nhóm sẽ được nhắc trước khi đưa vào sử dụng.</p>
     </div>
   </component>
 </template>

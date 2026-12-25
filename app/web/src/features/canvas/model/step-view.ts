@@ -47,6 +47,8 @@ const ASKS: Record<string, (node: CanvasNode, finding: CanvasFinding) => string>
 export function stillAsked(f: CanvasFinding, graph: CanvasGraph): boolean {
   const n = graph.nodes.find((x) => x.id === f.node)
   switch (f.code) {
+    // Every way in now asks first whether the data names somebody.
+    case 'group-may-be-empty': { const into = graph.edges.filter((e) => e.target === f.node).map((e) => graph.nodes.find((x) => x.id === e.source)); return !into.length || !into.every((x) => x?.kind === 'branch' && x.props.rows.some((r) => r.when.some((c) => c.var === f.var))) }
     case 'process-name': return !graph.process.name.trim()
     case 'port-open': return !graph.edges.some((e) => e.source === f.node && e.port === f.port)
     case 'approval-group-missing': { const { groups, groupFrom } = (n?.props ?? {}) as { groups?: string[] | null; groupFrom?: string | null }; return !groups?.length && !groupFrom }

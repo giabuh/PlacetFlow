@@ -23,6 +23,7 @@ export type WorkspaceView = WorkspaceSummary & {
   open: Workspace['open']
   steps: Pick<FlowStep, 'id' | 'name' | 'kind'>[]
   pages: ResolvedPage[]
+  stopped?: true // takes no new case for now; those already sent go on
   // Present when the viewer can start a case that belongs to a register row: the start field that holds its code, and the
   // start fields copied to the row. POST /api/registers/:register/match suggests existing rows.
   record?: { register: string; code: string; fields: string[] }

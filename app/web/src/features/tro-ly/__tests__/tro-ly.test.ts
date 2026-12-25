@@ -52,7 +52,10 @@ const mount = async (file: string, props: object) => {
 
 test('an answer is a sentence with its sources folded and three things to go on with; only the open one offers them', async (t) => {
   browser(t)
-  const s = server(), { page, settle, ask } = await mount('TroChuyen', { openStream: s.openStream })
+  const nobody = await mount('TroChuyen', { openStream: server().openStream })
+  assert.doesNotMatch(nobody.page.text, /ngân sách/i, 'nothing about budgets to who may not read one')
+  nobody.page.unmount()
+  const s = server(), { page, settle, ask } = await mount('TroChuyen', { openStream: s.openStream, nganSach: true })
   assert.match(page.text, /Tôi giúp được gì\?.*Soạn đề nghị.*Ngân sách phòng mình còn bao nhiêu\?.*Bạn làm được gì\?/)
   await ask('Ngân sách còn bao nhiêu?')
   assert.doesNotMatch(page.text, /Bạn làm được gì\?/, 'nothing else to press while it reads')
@@ -70,7 +73,7 @@ test('without a model it says what it can do, and does not speak of AI', async (
   browser(t)
   t.after(() => applyConfig({ ai: true }))
   applyConfig({ ai: false })
-  const { page } = await mount('TroChuyen', {})
+  const { page } = await mount('TroChuyen', { nganSach: true })
   assert.match(page.text, /Tôi tra được ngân sách, chi tiêu, việc đang chờ bạn/)
   assert.doesNotMatch(page.text, /AI/)
   page.unmount()

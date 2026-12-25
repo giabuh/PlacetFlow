@@ -10,6 +10,7 @@ import { api } from '../../core/api.ts'
 import type { ApiError } from '../../core/api-error.ts'
 import { NAVIGATE, RELOAD, ROUTE } from '../../core/run.ts'
 import { routeOf } from '../../core/router.ts'
+import { T, t } from '../../core/terms.ts'
 import { passDone } from '../requests/done.ts'
 import type { Startable } from '../requests/RequestState.vue'
 import { startFrom } from '../requests/start.ts'
@@ -245,13 +246,17 @@ const homeLink = computed(() => app.value && home.value && !inTabs.value ? { lab
         <UiButton v-if="offersCreate" variant="primary" icon="plus" wrap :disabled="!!busy" @click="act({ kind: 'create' })">{{ app!.create }}</UiButton>
       </template>
     </UiPageHeader>
-    <Gone v-if="failed?.gone" title="Không mở được ứng dụng này" text="Ứng dụng không còn hoạt động, hoặc bạn không có quyền dùng." back="Về trang chính" @back="navigate('home')" />
+    <Gone v-if="failed?.gone" title="Không mở được ứng dụng này" :text="`Ứng dụng đang tạm ngừng nhận ${t('hoSo')} mới, không còn hoạt động, hoặc bạn không có quyền dùng.`" back="Về trang chính" @back="navigate('home')" />
     <Gone v-else-if="failed && !app" title="Chưa tải được ứng dụng" :text="failed.message" back="Về trang chính" retry :busy="loading" @retry="load" @back="navigate('home')" />
     <p v-else-if="!app" role="status" class="rounded-card border border-ash bg-canvas p-4.5 text-body text-fog">Đang mở ứng dụng…</p>
     <template v-else>
       <UiAlert v-if="failed" tone="error" class="mb-4">
         <p>Chưa cập nhật được số liệu mới: {{ failed.message }}</p>
         <UiButton size="sm" class="mt-2" :disabled="loading" @click="load">Thử lại</UiButton>
+      </UiAlert>
+      <UiAlert v-if="app.stopped && !(caseId && surface === 'page')" id="app-stopped" tone="wait" class="mb-4">
+        <p><b class="font-semibold">Đang tạm ngừng nhận {{ t('hoSo') }} mới.</b> {{ T('hoSo') }} đã gửi vẫn được xử lý bình thường.</p>
+        <template v-if="app.manage" #action><UiButton size="sm" :href="routeOf('admin')">Mở Quản lý {{ t('quyTrinh') }}</UiButton></template>
       </UiAlert>
       <UiAlert v-if="differs.length" tone="wait" class="mb-4">
         <p class="wrap-anywhere">Đã gửi. Sổ dữ liệu đã có mã này với nội dung khác nên giữ nội dung cũ ở: {{ differs.map((d) => d.name).join(', ') }}.</p>

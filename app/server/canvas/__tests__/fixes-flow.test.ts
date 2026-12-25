@@ -70,7 +70,7 @@ const CASES: [string, string, (g: CanvasGraph) => void, string, Record<string, u
     drop(g, 'f6', 'f7'); edge(g, 'fa', 'approval1', 'duyet', 'end-approved'); edge(g, 'fb', 'approval1', 'tu-choi', 'issue1')
   }, 'issue1', { op: 'setProps', id: 'approval1', path: 'props.exceptionNote', value: true }],
   ['no-recheck', 'Chèn bước kiểm tra lại', recheckTwoPaths, 'issue1', { op: 'removeEdge', id: 'fb' }],
-  ['group-may-be-empty', 'Giao cho một nhóm nhận thay', (g) => {
+  ['group-may-be-empty', 'Ban Giám đốc duyệt thay', (g) => {
     Object.assign(node(g, 'approval1').props, { groups: null, groupFrom: 'cb_nhom_truong_don_vi' })
   }, 'approval1'],
   ['not-found-unhandled', 'Thêm quy tắc báo khi không tìm thấy', (g) => {
@@ -126,7 +126,7 @@ test('group-may-be-empty routes not-found to a fixed group, the rest to A; no ba
   const g = made(CASES[6][2])
   const f = checkGraph(g, ctx).findings.find((x) => x.code === 'group-may-be-empty')!
   const after = applyOps(g, f.fix!.ops) as CanvasGraph
-  const a2 = after.nodes.find((n) => n.name === 'Phòng A duyệt (không tìm thấy)') as ApprovalNode
+  const a2 = after.nodes.find((n) => n.name === 'Ban Giám đốc duyệt thay') as ApprovalNode
   const b = after.nodes.find((n) => n.kind === 'branch') as BranchNode
   assert.deepEqual(a2.props, { groups: ['ban-giam-doc'], groupFrom: null, decisions: ['duyet', 'tu-choi'], exceptionNote: true, confirm: null })
   assert.deepEqual(b.props.rows, [{ id: 'r1', when: [{ var: 'cb_found', op: '==', value: false }], reason: '' }])
@@ -309,5 +309,59 @@ test('the step group-may-be-empty adds reads no more than the step it stands in 
   ;(node(g, 'approval1').props as { reads?: string[] }).reads = ['title']
   const f = checkGraph(g, ctx).findings.find((x) => x.code === 'group-may-be-empty')!
   const after = applyOps(g, f.fix!.ops) as CanvasGraph
-  assert.deepEqual((after.nodes.find((n) => n.name === 'Phòng A duyệt (không tìm thấy)') as ApprovalNode).props.reads, ['title'])
+  assert.deepEqual((after.nodes.find((n) => n.name === 'Ban Giám đốc duyệt thay') as ApprovalNode).props.reads, ['title'])
+})
+
+const headless = (mutate: (g: CanvasGraph) => void = () => {}) => {
+  const g = made((x) => { Object.assign(node(x, 'approval1').props, { groups: null, groupFrom: 'cb_nhom_truong_don_vi' }); mutate(x) })
+  const fix = checkGraph(g, ctx).findings.find((x) => x.code === 'group-may-be-empty' && x.node === 'approval1')!.fix!
+  const after = applyOps(g, fix.ops) as CanvasGraph
+  const to = (s: string, p: string) => after.edges.find((e) => e.source === s && e.port === p)?.target
+  return { g, fix, after, to, standIn: after.nodes.find((n) => n.name === 'Ban Giám đốc duyệt thay') as ApprovalNode, before: new Set(checkGraph(g, ctx).findings.filter((x) => x.severity === 'error').map((x) => x.code)) }
+}
+const directors = (id: string, more: Partial<ApprovalNode['props']> = {}) => blank(id, 'approval', { groups: ['ban-giam-doc'], groupFrom: null, decisions: ['duyet', 'tu-choi'], exceptionNote: true, confirm: null, ...more })
+
+test('the offer to stand in says who, for whom and what is added; the split is called after its question', () => {
+  const { fix, after } = headless()
+  assert.equal(fix.note, 'Khi người gửi chưa thuộc đơn vị nào, Ban Giám đốc duyệt thay. Các hồ sơ khác vẫn qua bước “Phòng A duyệt”. Sẽ thêm 2 bước: “Người gửi đã thuộc đơn vị nào chưa?”, “Ban Giám đốc duyệt thay”.')
+  assert.ok(after.nodes.some((n) => n.kind === 'branch' && n.name === 'Người gửi đã thuộc đơn vị nào chưa?'))
+})
+
+test('who stood in is not asked again: a later approval of the same group is passed by, a split that then changes nothing too', () => {
+  const { to, standIn, fix, after, before } = headless((g) => {
+    g.nodes.push(blank('gw1', 'branch', { rows: [row('r1', cond('soTien', '>', 5))], otherwise: true }), directors('bgd', { confirm: 'passkey' }))
+    drop(g, 'f6')
+    edge(g, 'fa', 'approval1', 'duyet', 'gw1'); edge(g, 'fb', 'gw1', 'r1', 'bgd'); edge(g, 'fc', 'gw1', 'otherwise', 'issue1')
+    edge(g, 'fd', 'bgd', 'duyet', 'issue1'); edge(g, 'fe', 'bgd', 'tu-choi', 'end-rejected')
+  })
+  assert.equal(to(standIn.id, 'duyet'), 'issue1')
+  assert.equal(to('approval1', 'duyet'), 'gw1', 'everybody else goes the way they went')
+  assert.equal(standIn.props.confirm, 'passkey', 'the stricter confirmation of the step passed by is kept')
+  assert.match(fix.note!, /Đã duyệt thay thì không phải duyệt lại ở “bgd”\.$/)
+  assert.deepEqual(findings(after).filter((x) => x.severity === 'error' && !before.has(x.code)), [])
+})
+
+test('a split whose cases still differ is copied for who stood in, so a case coming another way keeps its approval', () => {
+  const { to, standIn, after, before } = headless((g) => {
+    g.nodes.push(blank('gw1', 'branch', { rows: [row('r1', cond('soTien', '>', 5))], otherwise: true }), directors('bgd'))
+    drop(g, 'f6')
+    edge(g, 'fa', 'approval1', 'duyet', 'gw1'); edge(g, 'fb', 'gw1', 'r1', 'bgd'); edge(g, 'fc', 'gw1', 'otherwise', 'end-approved')
+    edge(g, 'fd', 'bgd', 'duyet', 'issue1'); edge(g, 'fe', 'bgd', 'tu-choi', 'end-rejected')
+  })
+  const copy = to(standIn.id, 'duyet')!
+  assert.notEqual(copy, 'gw1')
+  assert.deepEqual([to(copy, 'r1'), to(copy, 'otherwise')], ['issue1', 'end-approved'])
+  assert.deepEqual([to('gw1', 'r1'), to('gw1', 'otherwise')], ['bgd', 'end-approved'])
+  assert.deepEqual(checkGraphShape(after), { ok: true, findings: [] })
+  assert.deepEqual(findings(after).filter((x) => x.severity === 'error' && !before.has(x.code)), [])
+})
+
+test('a later approval that reads more than the stand-in did is not passed by', () => {
+  const { to, standIn } = headless((g) => {
+    ;(node(g, 'approval1').props as { reads?: string[] }).reads = ['title']
+    g.nodes.push(directors('bgd'))
+    drop(g, 'f6')
+    edge(g, 'fa', 'approval1', 'duyet', 'bgd'); edge(g, 'fb', 'bgd', 'duyet', 'issue1'); edge(g, 'fc', 'bgd', 'tu-choi', 'end-rejected')
+  })
+  assert.equal(to(standIn.id, 'duyet'), 'bgd')
 })

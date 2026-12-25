@@ -51,6 +51,7 @@ test('a new process reads as two cards and a result, and every other step is add
   assert.deepEqual(node<BranchNode>(at.g, branch).props.rows[0]!.when, [{ var: 'soNgay', op: '>', value: 3 }])
   assert.ok(page.el('i-b0-c0-warn'), 'the answered question keeps its room, so nothing moves away under a click')
   assert.match(page.text, /Số ngày nghỉ lớn hơn 3/)
+  assert.equal(node<BranchNode>(at.g, branch).name, 'Chia theo Số ngày nghỉ', 'a split is called after what it looks at')
   await add(page, `add-${branch}-${row.id}`, 'approval')
   const second = to(at.g, branch, row.id)!
   assert.equal(node<ApprovalNode>(at.g, second).kind, 'approval')
@@ -138,11 +139,16 @@ test('what is missing is asked on the card; it goes when answered, before the se
 
 test('an approver read from data that may be missing is asked as a question, with the repair under it', async () => {
   const ops: GraphOp[] = [{ op: 'setProps', id: 'approval1', path: 'props.exceptionNote', value: true }]
-  const risk = { severity: 'warning', code: 'group-may-be-empty', node: 'approval1', message: 'Nhóm duyệt của "Duyệt" lấy từ dữ liệu "Nhân sự" có thể trống: không ai nhận được việc', fix: { label: 'Giao cho một nhóm nhận thay', ops } } as unknown as CanvasFinding
+  const risk = { severity: 'warning', code: 'group-may-be-empty', node: 'approval1', var: 'cb_found', message: 'Nhóm duyệt của "Duyệt" lấy từ dữ liệu "Nhân sự" có thể trống: không ai nhận được việc', fix: { label: 'Ban Giám đốc duyệt thay', note: 'Khi không có dữ liệu, Ban Giám đốc duyệt thay. Sẽ thêm 2 bước.', ops } } as unknown as CanvasFinding
   const { page, at } = await build(withFields(), { findings: [risk] })
   assert.match(page.text, /Không tìm ra người duyệt thì ai nhận việc\?/)
-  await page.press('Giao cho một nhóm nhận thay')
+  assert.match(page.text, /Khi không có dữ liệu, Ban Giám đốc duyệt thay\. Sẽ thêm 2 bước\./, 'what will be added is said before the press')
+  await page.press('Ban Giám đốc duyệt thay')
   assert.deepEqual(at.fixed, [ops])
+  const split = { id: 'gw', kind: 'branch', name: 'Có dữ liệu?', position: { x: 0, y: 0 }, size: { w: 1, h: 1 }, doc: '', props: { rows: [{ id: 'r1', when: [{ var: 'cb_found', op: '==', value: false }], reason: '' }], otherwise: true }, parts: {}, timer: null }
+  const g = { ...at.g, nodes: [...at.g.nodes, split], edges: [...at.g.edges.map((e) => (e.target === 'approval1' ? { ...e, target: 'gw' } : e)), { id: 'g1', source: 'gw', port: 'otherwise', target: 'approval1', label: '' }] }
+  await page.give({ graph: g })
+  assert.doesNotMatch(page.text, /Không tìm ra người duyệt/, 'the question goes with the repair, before the server answers')
 })
 
 test('a way the list cannot change safely is still said, and leads to the drawing', async () => {
@@ -153,6 +159,21 @@ test('a way the list cannot change safely is still said, and leads to the drawin
   assert.match(page.text, /Sửa trong Sơ đồ/)
   await page.press('Sửa trong Sơ đồ')
   assert.deepEqual(at.drawn, ['approval1'])
+})
+
+test('a step says its rules one per line, three of them at first, and not a second time while it is open', async () => {
+  const table = { key: 'quy_tac', file: 'q', name: 'Cấp duyệt', role: 'value', hit: 'FIRST', inputs: [{ var: 'soNgay', type: 'number', label: '' }], outputs: [{ name: 'capDuyet', type: 'string', label: '' }],
+    rows: [1, 2, 3, 4, 5].map((n) => ({ id: 'r' + n, cells: ['> ' + n], out: ['"Cấp ' + n + '"'], note: '' })) }
+  const rule = { id: 'rule1', kind: 'rule', name: 'Quy tắc', position: { x: 0, y: 0 }, size: { w: 1, h: 1 }, doc: '', props: { table: 'quy_tac' }, parts: {}, timer: null }
+  let g = withFields()
+  g = { ...g, tables: [table], nodes: [...g.nodes, rule], edges: [...g.edges.map((e) => (e.target === 'approval1' ? { ...e, target: 'rule1' } : e)), { id: 'g1', source: 'rule1', port: 'out', target: 'approval1', label: '' }] } as unknown as CanvasGraph
+  const { page } = await build(g)
+  assert.match(page.text, /Nếu Số ngày nghỉ lớn hơn 1 thì Cấp duyệt là Cấp 1/)
+  assert.doesNotMatch(page.text, /Cấp 1;/)
+  assert.match(page.text, /và 2 quy tắc khác/)
+  await page.click('step-edit-rule1')
+  assert.doesNotMatch(page.text, /thì Cấp duyệt là/)
+  assert.match(page.text, /và 2 quy tắc khác, xem trong “Sửa quy tắc”/, 'the open step says that it does not list all of them')
 })
 
 test('a phone reads the steps and changes nothing', async () => {

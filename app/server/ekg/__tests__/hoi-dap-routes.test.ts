@@ -18,6 +18,7 @@ async function harness(t: TestContext) {
     vars: Record<string, unknown>
     seen: unknown[][]
     catalogDown?: boolean
+    head?: string
     nodeDown?: boolean
     task: { id: string; name: string; taskDefinitionKey: string; processInstanceId: string; processDefinitionId: string; assignee: string | null }
   } = { review: true, vars: VARS, seen: [],
@@ -37,7 +38,7 @@ async function harness(t: TestContext) {
   }
   const gwDown = () => Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'POST /data/rpc/ekg_hoi_nut -> 500' })
   const hoiDap = {
-    catalog: async (user: HoiDapUserLike) => { state.seen.push(['catalog', user.token]); if (state.catalogDown) throw gwDown(); return { expense: true } },
+    catalog: async (user: HoiDapUserLike) => { state.seen.push(['catalog', user.token]); if (state.catalogDown) throw gwDown(); return { expense: true, units: [{ code: 'mkt', head: state.head ?? 'tp-mkt' }] } },
     ask: async (user: HoiDapUserLike, q: string) => { state.seen.push(['ask', q]); return { answer: { text: 'ok', by: 'ai' }, citations: [], steps: [], search: null } },
     node: async (user: HoiDapUserLike, key: string) => { state.seen.push(['node', key]); if (state.nodeDown) throw gwDown(); return { key } },
     similar: async (user: HoiDapUserLike, key: string) => { state.seen.push(['similar', key, user.token]); return { items: [], search: 'off' } },
@@ -52,10 +53,12 @@ async function harness(t: TestContext) {
 
 test('the page shows when the graph has an expense process; a failure hides it', async (t) => {
   const { state, call } = await harness(t)
-  assert.deepEqual((await call('GET', '/api/hoi-dap/quyen')).json(), { xem: true })
+  assert.deepEqual((await call('GET', '/api/hoi-dap/quyen')).json(), { xem: true, nganSach: true })
   assert.deepEqual(state.seen, [['catalog', 'user']])
+  state.head = 'tp-kho'
+  assert.deepEqual((await call('GET', '/api/hoi-dap/quyen')).json(), { xem: true, nganSach: false }, 'the head of no unit and no keeper of the books')
   state.catalogDown = true
-  assert.deepEqual((await call('GET', '/api/hoi-dap/quyen')).json(), { xem: false })
+  assert.deepEqual((await call('GET', '/api/hoi-dap/quyen')).json(), { xem: false, nganSach: false })
 })
 
 test('the node card gets the decoded key; a long key is 404, a gateway failure 502', async (t) => {

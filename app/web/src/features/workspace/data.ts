@@ -34,9 +34,14 @@ export function fieldsOf(app: Pick<WorkspaceView, 'pages'>): FlowField[] {
   return [...new Map(all.map((f) => [f.id, f])).values()]
 }
 
-const day = (i: number) => `2026-01-${String(28 - (i % 27)).padStart(2, '0')}`
+// Within the last two weeks, so an open case has waited for days and not for months.
+const DAY = 86_400_000
+const day = (i: number) => new Date(Date.now() - (1 + i % 13) * DAY).toISOString().slice(0, 10)
+// Sums of money look like sums of money; every other number is a small one (days, pieces).
+const MONEY = /(?<!\p{L})(tiền|phí|(?<!đánh )giá|(?<!hợp )đồng|vnđ|ngân sách|doanh thu|lương)(?!\p{L})/iu
+const SUMS = [1_500_000, 3_200_000, 4_750_000, 8_400_000, 12_600_000, 2_150_000, 26_000_000]
 function sampleValue(f: FlowField, i: number): RecordValue {
-  if (f.type === 'long' || f.type === 'integer' || f.type === 'double') return (i + 1) * 10
+  if (f.type === 'long' || f.type === 'integer' || f.type === 'double') return MONEY.test(f.name) ? SUMS[i % SUMS.length]! : 1 + i % 5
   if (f.type === 'photo') return (i % 3) + 1
   if (f.type === 'signature') return 1
   if (f.type === 'date') return day(i)
@@ -65,7 +70,7 @@ export function measureRows(rows: RecordRow[], steps: { id: string; name: string
   return { groups: list, count: rows.length, sum: sum ? rows.reduce((n, r) => n + valueOf(r), 0) : null, truncated: false }
 }
 
-// Invented rows for a preview: the same application always gives the same rows, and no text comes from a real case.
+// Invented rows for a preview: the same application always gives the same rows on one day, and no text comes from a real case.
 export function sampleData(app: WorkspaceView): BlockData {
   const fields = fieldsOf(app)
   const places: (WorkspaceView['steps'][number] | 'approved' | 'rejected')[] = [

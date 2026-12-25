@@ -24,14 +24,11 @@ const props = defineProps({
   // What the errors stand in the way of: a process is deployed, an application is published.
 })
 const emit = defineEmits(['pick', 'close', 'fix', 'ack', 'select-path', 'recheck'])
-const root = ref<HTMLElement | null>(null)
 const expandedKey = ref<string | null>(null)
-// The status bar's own button toggles the list, so it is not "outside".
-const outside = (e: PointerEvent) => { if (!root.value?.contains?.(e.target as Node | null) && !(e.target as HTMLElement).closest?.('#c-todo')) emit('close') }
 // A dialog open above the list owns Esc.
 const escape = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector?.('[aria-modal="true"]')) emit('close') }
-onMounted(() => { document.addEventListener('pointerdown', outside, true); document.addEventListener('keydown', escape) })
-onBeforeUnmount(() => { document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', escape) })
+onMounted(() => document.addEventListener('keydown', escape))
+onBeforeUnmount(() => document.removeEventListener('keydown', escape))
 const click = (f: CanvasFinding) => { emit('pick', f); if (f.path) emit('select-path', f.path) }
 const blockName = (f: CanvasFinding) => props.graph?.nodes?.find((n) => n.id === f.node)?.name ?? ''
 const rows = computed(() => props.findings
@@ -56,7 +53,7 @@ const toggleExpand = (row: { key: string; index: number }) => { expandedKey.valu
 </script>
 
 <template>
-  <section ref="root" class="flex max-h-full w-full min-w-80 max-w-dialog flex-col overflow-hidden rounded-card border border-ash bg-canvas shadow-overlay" aria-label="Cần hoàn thiện trước khi đưa vào sử dụng">
+  <section class="flex min-h-0 flex-1 flex-col" aria-label="Cần hoàn thiện trước khi đưa vào sử dụng">
     <div class="flex shrink-0 items-center justify-between gap-2 border-b border-ash px-3.5 py-2.5">
       <div class="flex flex-wrap items-center gap-2">
         <h2 class="text-title font-semibold">Cần hoàn thiện</h2>

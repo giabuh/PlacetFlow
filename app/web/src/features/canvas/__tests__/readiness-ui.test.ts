@@ -48,7 +48,7 @@ test('FindingList: rows name their block, lead there, and offer the fix by its r
   assert.deepEqual(ev, ['Thiếu nhóm duyệt', [{ op: 'removeEdge', id: 'f1' }]])
 })
 
-test('FindingList: Esc and a click outside close it, a click on the status bar button does not', async () => {
+test('FindingList: Esc closes it, unless a dialog stands above; a press beside it leaves it open', async () => {
   const listeners: Record<string, (e: unknown) => void> = {}
   // mountSfc assigns its own document: a setter that ignores it keeps this recorder.
   const recorder: { addEventListener: (n: string, f: (e: unknown) => void) => void; removeEventListener: (n: string) => void; querySelector?: () => unknown } = { addEventListener: (n, f) => { listeners[n] = f }, removeEventListener: (n) => { delete listeners[n] } }
@@ -66,10 +66,7 @@ test('FindingList: Esc and a click outside close it, a click on the status bar b
     delete recorder.querySelector
     listeners.keydown({ key: 'Escape' })
     assert.equal(closed.length, 1)
-    listeners.pointerdown({ target: { closest: () => ({}) } })
-    assert.equal(closed.length, 1, 'the status bar button toggles it itself')
-    listeners.pointerdown({ target: { closest: () => null } })
-    assert.equal(closed.length, 2)
+    assert.equal(listeners.pointerdown, undefined, 'it stands beside the steps, which stay in use')
   } finally { delete (globalThis as { document?: unknown }).document }
 })
 

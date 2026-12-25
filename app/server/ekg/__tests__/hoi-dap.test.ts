@@ -224,7 +224,7 @@ test('the model failing falls back with one warning, never a throw; a graph fail
     assert.equal(h.warns.length, 1)
   }
   const none = await harness({ plan: new Error('down'), rows: [] }).hoiDap.ask(USER, 'Chi quảng cáo')
-  assert.match(none.answer.text, /^Trợ lý chưa trả lời được câu này\.\nCần việc khác, hãy hỏi trưởng đơn vị của bạn\.$/)
+  assert.match(none.answer.text, /^Trợ lý chưa trả lời được câu này\.\nCần việc khác, hãy hỏi trưởng phòng của bạn\.$/)
   assert.deepEqual(none.citations, [])
   assert.equal(none.search, 'keyword')
 
@@ -393,7 +393,8 @@ test('suggestions name only the unit the asker heads', async () => {
   assert.ok(head.goiY!.some((q) => q.includes('Phòng Marketing')))
   const other = await ask([])
   assert.ok(other.goiY!.every((q) => !q.includes('Ban Giám đốc') && !q.includes('Phòng Marketing')))
-  assert.ok(other.goiY!.includes('Phòng nào hết ngân sách sớm nhất?'))
+  assert.ok(other.goiY!.every((q) => !/ngân sách/i.test(q)), 'nothing about budgets to somebody who reads none')
+  assert.ok((await ask(['ke-toan'])).goiY!.includes('Phòng nào hết ngân sách sớm nhất?'))
 })
 
 test('the current year is allowed in an answer even when no fact carries it; another year is not', async () => {
@@ -692,7 +693,7 @@ test('when the plan model fails, a common question still takes the fast path on 
   assert.equal(h.prompts.length, 1, 'only the failed plan call')
   assert.deepEqual(h.rpcs('ekg_hoi_ngan_sach')[0].p, { unit: 'mkt', year: 2027 })
   assert.deepEqual(out.answer, { by: 'tra-thang',
-    text: 'Ngân sách Phòng Marketing 2026: hạn mức 600.000.000 đ, đã duyệt 500.000.000 đ, đang chờ 20.000.000 đ, còn lại 80.000.000 đ (nếu duyệt hết các khoản đang chờ).' })
+    text: 'Ngân sách Phòng Marketing 2026: đã duyệt 500.000.000 đ trên 600.000.000 đ, còn 100.000.000 đ. Nếu duyệt hết 20.000.000 đ đang chờ thì còn 80.000.000 đ.' })
   assert.deepEqual(out.citations.map((c) => c.key), ['Budget:mkt:2026'])
 
   // Facts the fast path cannot word (no task count): the answer model words them as before.
@@ -782,8 +783,9 @@ test('budget facts state calculation basis for every figure; "phòng nào sắp 
   assert.equal(aiOut.answer.by, 'ai')
   const { facts } = JSON.parse(aiH.prompts[1][1].content) as PromptPayload
   assert.deepEqual(facts.map((f) => f.id), ['Budget:mkt:2026', 'Budget:kho:2026'])
-  assert.ok(facts[0].chiTiet.includes('Còn lại: 49.106.000 đ (nếu duyệt hết các khoản đang chờ)'))
-  assert.ok(facts[0].chiTiet.includes('Tỷ lệ hạn mức: đã duyệt 87% hạn mức, đang chờ 4% (tính cả khoản đang chờ là 91%); còn lại 49.106.000 đ (9% hạn mức) nếu duyệt hết các khoản đang chờ'))
+  assert.ok(facts[0].chiTiet.includes('Còn lại: 75.038.000 đ'), 'what is left now')
+  assert.ok(facts[0].chiTiet.includes('Nếu duyệt hết khoản đang chờ: còn 49.106.000 đ'))
+  assert.ok(facts[0].chiTiet.includes('Tỷ lệ hạn mức: đã duyệt 87% hạn mức, đang chờ 4% (tính cả khoản đang chờ là 91%); còn lại 75.038.000 đ, nếu duyệt hết các khoản đang chờ thì còn 49.106.000 đ (9% hạn mức)'))
   assert.ok(facts[0].chiTiet.includes('Dự kiến hết: tính theo khoản đã duyệt còn khoảng 29 ngày thì hết (khoảng 10/12/2026), tính cả khoản đang chờ còn khoảng 19 ngày (khoảng 30/11/2026), hết trước cuối năm'))
 
   const tongQuan = { moTa: 'Trang Tổng quan, kỳ 30 ngày', facts: [
@@ -797,7 +799,7 @@ test('budget facts state calculation basis for every figure; "phòng nào sắp 
   assert.equal(fast.prompts.length, 0)
   assert.equal(out.answer.by, 'tra-thang')
   assert.equal(out.answer.text,
-    'Đơn vị dự kiến hết ngân sách sớm nhất là Phòng Marketing: đã duyệt 87% hạn mức, đang chờ 4% (tính cả khoản đang chờ là 91%); còn lại 49.106.000 đ (9% hạn mức) nếu duyệt hết các khoản đang chờ. Theo tốc độ chi, tính theo khoản đã duyệt còn khoảng 29 ngày thì hết (khoảng 10/12/2026), tính cả khoản đang chờ còn khoảng 19 ngày (khoảng 30/11/2026), hết trước cuối năm.')
+    'Đơn vị dự kiến hết ngân sách sớm nhất là Phòng Marketing: đã duyệt 87% hạn mức, đang chờ 4% (tính cả khoản đang chờ là 91%); còn lại 75.038.000 đ, nếu duyệt hết các khoản đang chờ thì còn 49.106.000 đ (9% hạn mức). Theo tốc độ chi, tính theo khoản đã duyệt còn khoảng 29 ngày thì hết (khoảng 10/12/2026), tính cả khoản đang chờ còn khoảng 19 ngày (khoảng 30/11/2026), hết trước cuối năm.')
   assert.deepEqual(out.citations.map((c) => [c.key, c.cho, c.open]), [['Budget:mkt:2026', 'dinh-muc-mkt', true]])
 
   const safe = harness({ ...NO_MODEL, catalog, now, budget: [budgets[0]] })
@@ -1619,7 +1621,7 @@ test('somebody looking for their own request gets that request, whatever the mod
 
 test('a miss says what this person may send and whom to ask', async () => {
   const none = await harness({ plan: new Error('down') }).hoiDap.ask(USER, 'xin nghỉ phép ba ngày', { nguon: { guiDuoc: async () => ['Mua sắm', 'Tạm ứng'] } })
-  assert.match(none.answer.text, /Bạn gửi được: Mua sắm, Tạm ứng\. Cần loại khác, hãy hỏi trưởng đơn vị của bạn\./)
+  assert.match(none.answer.text, /Bạn gửi được: Mua sắm, Tạm ứng\. Cần loại khác, hãy hỏi Quản trị quy trình\./)
   assert.deepEqual(none.citations, [])
 })
 
@@ -1714,7 +1716,7 @@ test('a message of two questions: both are answered, and a part that is not unde
     assert.equal(out.citations.filter((c) => c.key === SAO).length, 1, 'the supplier once')
   }
   const half = await nccOf(o).hoiDap.ask(head, 'Ngân sách phòng mình còn bao nhiêu, và bao giờ sếp tổng đi công tác về, có ai biết không?')
-  assert.match(half.answer.text, /hạn mức 600\.000\.000 đ[^]*Trợ lý chưa trả lời được phần “bao giờ sếp tổng đi công tác về”/)
+  assert.match(half.answer.text, /trên 600\.000\.000 đ[^]*Trợ lý chưa trả lời được phần “bao giờ sếp tổng đi công tác về”/)
   const guide = await nccOf(o).hoiDap.ask(head, 'Cách sửa đề nghị đã gửi? Phòng mình đã chi bao nhiêu năm nay?')
   assert.match(guide.answer.text, /^Đề nghị đã gửi không sửa ngay[^]*30\.000\.000 đ/)
   // One thought in two pieces stays one question.
@@ -1730,5 +1732,13 @@ test('a miss about figures does not list the requests one may send', async () =>
   const nguon = { guiDuoc: async () => ['Mua sắm', 'Tạm ứng'] }
   const out = await harness({ plan: new Error('down'), rows: [] }).hoiDap.ask(USER, 'Nhà cung cấp nào giao hàng trễ và báo cáo ở đâu ra', { nguon })
   assert.doesNotMatch(out.answer.text, /Bạn gửi được/)
-  assert.match(out.answer.text, /hãy hỏi trưởng đơn vị của bạn/)
+  assert.match(out.answer.text, /hãy hỏi trưởng phòng của bạn/)
+})
+
+test('asking back which unit offers every unit, not the first six', async () => {
+  const units = Array.from({ length: 9 }, (_, i) => ({ code: `p${i}`, name: i === 8 ? 'Phòng Mua hàng' : `Phòng Số ${i}` }))
+  const out = await harness({ duongTat: true, catalog: { ...CATALOG, units } }).hoiDap.ask({ ...USER, roles: ['nhan-vien'] }, 'Năm nay phòng mình đã chi bao nhiêu?')
+  assert.equal(out.answer.by, 'hoi-lai')
+  assert.equal(out.luaChon!.length, 9)
+  assert.equal(out.luaChon!.at(-1)!.cau, 'Năm nay Phòng Mua hàng đã chi bao nhiêu?')
 })

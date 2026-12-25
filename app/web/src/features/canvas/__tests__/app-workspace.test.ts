@@ -26,8 +26,9 @@ for (const m of applicationTemplates) test(`template ${m.id} opens as a valid dr
   assert.deepEqual([g.process.key, g.process.name, checkGraphShape(g).findings, appFindings(g)], ['', m.name, [], []])
 })
 
-test('a missing group refuses the template with a reason', () => {
-  assert.throws(() => graphFromTemplate(template, 'quan-ly', 'nhan-vien', ['kiem-kho', '']), /Chọn nhóm/)
+test('a step whose group is chosen later stands in the draft without one, and is never given to the managers', () => {
+  const graph = graphFromTemplate(template, 'quan-ly', 'nhan-vien', ['kiem-kho', ''])
+  assert.deepEqual(template.steps.map((s) => (graph.nodes.find((n) => n.id === s.id)!.props as { groups: string[] | null }).groups), [['kiem-kho'], null])
 })
 
 test('a settings change is one undo entry, and undo gives back a graph without settings', () => {

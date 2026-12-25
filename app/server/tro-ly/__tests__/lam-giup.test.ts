@@ -40,7 +40,7 @@ test('unclear even to the model: sample sentences for the page; Claude\'s pick i
   assert.equal(r!.hanhDong, undefined)
   assert.match(r!.answer.text, /"duyệt giúp các hồ sơ hợp lệ dưới 5tr"/)
   // Only what this person may do is offered.
-  const quyen = async () => ({ coGui: true, coDuyet: true, coNhac: false, coGiaoTam: false })
+  const quyen = async () => ({ coGui: true, coDuyet: true, coNhac: false, coGiaoTam: false, coNganSach: true })
   const tq = await createLamGiup({ chat: reply({ viec: 'khong-ro' }), log }).thu({ text: 'xem dùm cái kia', trang: { loai: 'tong-quan', ky: 30 }, get, post: noModel, quyen })
   assert.doesNotMatch(tq!.answer.text, /nhắc|giao tạm/)
   assert.match(tq!.answer.text, /"phòng nào sắp hết ngân sách\?"/)

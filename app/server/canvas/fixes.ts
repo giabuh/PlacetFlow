@@ -24,7 +24,7 @@ import type {
   StartNode,
 } from './types.ts'
 
-export type FixResult = { label: string; ops: CanvasFixOp[] } | null
+export type FixResult = { label: string; note?: string; ops: CanvasFixOp[] } | null
 type NodePropsOf<K extends Exclude<NodeKind, 'start'>> = Partial<Extract<CanvasNode, { kind: K }>['props']>
 export type FixHelpers = {
   insertOps: typeof insertOps
@@ -227,7 +227,7 @@ export function withFix(finding: CanvasFinding, graph: CanvasGraph, ctx: CanvasC
     const helpers: FixHelpers = { insertOps, newBlock: (g, u, k, p, props) => newBlock(g, u, k, p, props, lc), freshEdge }
     const made = Object.hasOwn(BUILDERS, finding.code) ? BUILDERS[finding.code](finding, graph, ctx, used) : flowFix(finding, graph, ctx, helpers)
     if (!made?.ops?.length) return finding
-    return { ...finding, fix: { id: `${finding.code}:${finding.node ?? ''}:${finding.port ?? finding.row ?? finding.field ?? finding.var ?? ''}`, label: made.label, ops: made.ops } }
+    return { ...finding, fix: { id: `${finding.code}:${finding.node ?? ''}:${finding.port ?? finding.row ?? finding.field ?? finding.var ?? ''}`, label: made.label, ...(made.note && { note: made.note }), ops: made.ops } }
   } catch {
     return finding
   }

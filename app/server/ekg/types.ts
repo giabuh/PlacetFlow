@@ -2183,7 +2183,8 @@ export type HoiDapCatalog = {
   years: number[]
   mine?: HoiDapCatalogEntry | null
   cuaToi?: HoiDapCatalogEntry | null
-  truong?: boolean // the asker heads a unit
+  nguoi?: import('./duong-tat.ts').NguoiHoi
+  nganSach?: boolean // the asker may read the budget of some unit
 }
 
 export type RawPlanStep = {
@@ -2218,8 +2219,8 @@ export type PreviousTurn = {
 }
 
 export type HieuNhanhResult =
-  | { buoc: RawPlanStep[]; hieuLa?: string; hoiLai?: undefined }
-  | { hoiLai: HoiLaiPrompt; buoc?: undefined; hieuLa?: undefined }
+  | { buoc: RawPlanStep[]; hieuLa?: string; ghiChu?: string; hoiLai?: undefined } // ghiChu: what of the question the steps do not answer
+  | { hoiLai: HoiLaiPrompt; buoc?: undefined; hieuLa?: undefined; ghiChu?: undefined }
 
 export type DuongTatFact = {
   id: string
@@ -2360,6 +2361,7 @@ export type HoiDapUserLike = {
 
 export type HoiDapQuyenResponse = {
   xem: boolean
+  nganSach: boolean // may read the budget of some unit: only then is a question about one offered
 }
 
 export type HoiDapNodeResponse = {
