@@ -222,7 +222,7 @@ export const processes = [
   steps: planned(['tbmReview', 'Trưởng bộ môn duyệt', 'maybe'], ['pdtReview', 'Phòng Đào tạo duyệt', 'next', 'Phòng Đào tạo'], ['issue', 'Ban hành đề cương', 'next']),
   document: 'Phiếu ban hành đề cương học phần', congKhai: null },
   { id: 'duyet-to-trinh:1:3', key: 'duyet-to-trinh', name: 'Duyệt tờ trình', fields: START_FORM['duyet-to-trinh'],
-  description: 'Nhân viên gửi tờ trình chi. Cấp duyệt được chọn theo số tiền và ngân sách còn lại của đơn vị; phiếu phê duyệt có mã QR.',
+  description: 'Nhân viên gửi tờ trình chi. Cấp duyệt được chọn theo ngưỡng và định mức còn lại của đơn vị; phiếu phê duyệt có mã QR.',
   department: 'Phòng Kế hoạch - Tài chính', starters: ['nhan-vien'],
   steps: planned(['tpReview', 'Trưởng phòng duyệt', 'maybe', 'Trưởng đơn vị của bạn'], ['bgdReview', 'Ban Giám đốc duyệt', 'maybe', 'Ban Giám đốc', 'khi vượt phần ngân sách còn lại của đơn vị hoặc vượt mức Trưởng phòng được duyệt'], ['issue', 'Cấp phiếu phê duyệt', 'next']),
   document: 'Phiếu phê duyệt', congKhai: null },

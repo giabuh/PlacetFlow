@@ -54,7 +54,7 @@
     }
   ],
   "department": "Phòng Kế hoạch - Tài chính",
-  "description": "Nhân viên gửi tờ trình chi. Cấp duyệt được chọn theo số tiền và ngân sách còn lại của đơn vị; phiếu phê duyệt có mã QR.",
+  "description": "Nhân viên gửi tờ trình chi. Cấp duyệt được chọn theo ngưỡng và định mức còn lại của đơn vị; phiếu phê duyệt có mã QR.",
   "document": {
     "ledger": {
       "amount": "soTien",
