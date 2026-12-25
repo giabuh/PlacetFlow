@@ -15,6 +15,7 @@ import GroupNode from './GroupNode.vue'
 import GroupFrame from './GroupFrame.vue'
 import FlowEdge from './FlowEdge.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
+import UiSelect from '../../../ui/UiSelect.vue'
 import InsertPicker from './InsertPicker.vue'
 import BlockHoverCard from './BlockHoverCard.vue'
 import SelectionToolbar from './SelectionToolbar.vue'
@@ -193,6 +194,7 @@ function openFor(id: string) {
 }
 
 const vp = ref<Viewport>({ x: 0, y: 0, zoom: 1 })
+const DETAIL = [{ value: 'auto', label: 'Chi tiết khối: tự động' }, { value: 'compact', label: 'Chi tiết khối: thu gọn' }, { value: 'detail', label: 'Chi tiết khối: đầy đủ' }]
 const displayKey = 'placetflow.canvas.detail'
 const display = ref<DetailMode>('auto')
 try { display.value = detailMode(localStorage.getItem(displayKey)) } catch { /* storage disabled */ }
@@ -933,12 +935,7 @@ defineExpose({
       </div>
     </Teleport>
     <BlockHoverCard v-if="hover" ref="cardRef" :facts="hover.facts" :at="hover.at" />
-    <select v-if="displayOptions && !tryOpen" :value="display" @change="display = detailMode(($event.target as HTMLSelectElement).value)" aria-label="Chi tiết khối" title="Chi tiết khối"
-      class="absolute top-3 right-3 z-10 h-9 max-w-44 cursor-pointer rounded-button border border-field bg-canvas px-2 text-small text-steel hover:border-blue">
-      <option value="auto">Theo mức thu phóng</option>
-      <option value="compact">Thu gọn</option>
-      <option value="detail">Luôn hiện chi tiết</option>
-    </select>
+    <div v-if="displayOptions && !tryOpen" class="absolute top-3 right-3 z-10 w-56"><UiSelect id="c-detail" aria-label="Chi tiết khối" :options="DETAIL" :model-value="display" @update:model-value="display = detailMode($event)" /></div>
     <UiDialog :open="!!pending" title="Chọn trường hợp đi tiếp" confirm-label="Chèn bước" cancel-label="Hủy"
       :confirm-disabled="!chosen" @confirm="confirmInsert" @close="pending = null">
       <template v-if="pending">

@@ -40,7 +40,7 @@ const picked = computed(() => props.dataMap[props.variable!] ?? null)
 </script>
 
 <template>
-  <section class="flex max-h-80 w-80 flex-col gap-2 rounded-card border border-ash bg-canvas p-3 shadow-overlay" aria-label="Bản đồ dữ liệu">
+  <section class="flex min-h-0 flex-1 flex-col gap-2 p-4" aria-label="Bản đồ dữ liệu">
     <div class="flex items-center justify-between gap-2">
       <h2 class="text-title font-semibold">Bản đồ dữ liệu</h2>
       <UiIconButton id="d-close" icon="x" size="sm" label="Đóng bản đồ dữ liệu" @click="emit('close')" />

@@ -16,6 +16,7 @@ import { toast } from '../../ui/toast.ts'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiDialog from '../../ui/UiDialog.vue'
+import UiEmpty from '../../ui/UiEmpty.vue'
 import UiPanel from '../../ui/UiPanel.vue'
 import FlowDiagram from '../../ui/FlowDiagram.vue'
 import UiIconButton from '../../ui/UiIconButton.vue'
@@ -761,7 +762,8 @@ const cardText = computed(() => {
 })
 function setStepMode(on: boolean) { wantStep.value = on; board.value?.run?.setStep(on) }
 function toggleData() {
-  if (dataOpen.value) { setMode(null); return }
+  if (dataOpen.value && !listOpen.value) { setMode(null); return }
+  listOpen.value = false
   setMode('data')
   dataOpen.value = true
 }
@@ -776,6 +778,12 @@ function selectPath(path: string[]) {
 }
 
 // Decision 2: a fix is ops against the graph its check answered. Anything drawn since makes it stale.
+function applyFix(ops: GraphOp[]): boolean {
+  if (!store.dispatch(withSizes(tidy(graph.value, ops)))) return false
+  const steps = ops.flatMap((o) => (o.op === 'addNode' && o.node.kind !== 'end' ? [`“${o.node.name}”`] : []))
+  if (steps.length) toast({ title: `Đã thêm ${steps.length} bước`, message: `${steps.join(', ')}. Bấm Hoàn tác để bỏ.` })
+  return true
+}
 async function fix(ops: GraphOp[] | null | undefined): Promise<void> {
   fixStale.value = false
   if (!ops?.length) return
@@ -787,14 +795,20 @@ async function fix(ops: GraphOp[] | null | undefined): Promise<void> {
     check.cancel()
     await preview()
     const again = findings.value.find((f) => f.fix && findingKey(f) === findingKey(asked))
-    if (!checkFailed.value && graph.value === answered) return again ? void store.dispatch(again.fix!.ops) : undefined
+    if (!checkFailed.value && graph.value === answered) return again ? void applyFix(again.fix!.ops) : undefined
   }
-  if (graph.value !== answered || !store.dispatch(ops)) {
+  if (graph.value !== answered || !applyFix(ops)) {
     fixStale.value = true
     listOpen.value = true
   }
 }
 const ack = (key: string) => { acknowledged.value.add(key) }
+// A lone remark about a step on the list goes straight to its card, where the question and its buttons stand.
+function openTodo() {
+  const [only, ...more] = visibleFindings.value
+  if (!listOpen.value && view.value === 'steps' && only && !more.length && graph.value.nodes.some((n) => n.id === only.node && n.kind !== 'end')) return void pick(only)
+  listOpen.value = !listOpen.value
+}
 const closeList = () => { listOpen.value = false; fixStale.value = false; listNotice.value = '' }
 
 // Decision 6: a note above everything drawn, where it covers nothing, linked by setProps (the server fills linkId).
@@ -1170,10 +1184,13 @@ const openNewer = () => run('Đang mở…', async () => {
       <UiButton id="c-back" variant="quiet" icon="arrow-left" :aria-label="back.label" @click="navigate(back.to)">{{ back.name }}</UiButton>
     </div>
 
+    <h1 v-if="held && !editable" class="font-display text-page font-extrabold tracking-page text-balance text-charcoal wrap-anywhere">{{ processName }}</h1>
     <UiAlert v-if="convertError" tone="error">{{ convertError }}</UiAlert>
     <UiAlert v-if="serverError" tone="error">{{ serverError }}</UiAlert>
     <UiAlert v-if="bundled" tone="info">{{ `Đây là ${t('quyTrinh')} có sẵn của hệ thống. Nếu bản cài đặt được cập nhật mà gói có sẵn này đổi, phiên bản có sẵn mới sẽ thay bản bạn sửa.` }}</UiAlert>
-    <UiAlert v-if="!wide && !processKey && !appId">{{ `Hãy mở trên máy tính để vẽ ${t('quyTrinh')}.` }}</UiAlert>
+    <UiEmpty v-if="!wide && !processKey && !appId" icon="workflow" :title="`Tạo và sửa ${t('quyTrinh')} trên máy tính.`" :text="`Trên điện thoại bạn xem được các ${t('quyTrinh')} đã có.`">
+      <template #action><UiButton @click="navigate('admin')">Xem các {{ t('quyTrinh') }}</UiButton></template>
+    </UiEmpty>
 
     <template v-else-if="held && (viewOnly !== null || !wide)">
       <UiAlert v-if="viewOnly">
@@ -1181,7 +1198,7 @@ const openNewer = () => run('Đang mở…', async () => {
           <li v-for="(r, i) in viewOnly.reasons" :key="i">{{ r }}</li>
         </ul>
       </UiAlert>
-      <p v-else>{{ `Trên điện thoại chỉ xem được các bước và các trang. Hãy mở trên máy tính để sửa ${t('quyTrinh')}.` }}</p>
+      <p v-else>{{ `Trên điện thoại chỉ xem được các bước và các trang. Tạo và sửa ${t('quyTrinh')} trên máy tính.` }}</p>
       <ViewSwitch :view="viewOnly && view === 'steps' ? 'flow' : view" :views="viewOnly ? ['flow', 'app'] : ['steps', 'app']" @change="openView($event)" />
       <UiPanel v-if="view !== 'app' && viewOnly" title="Sơ đồ các bước">
         <FlowDiagram v-if="state.diagram" :graph="state.diagram" direction="right" toggle />
@@ -1243,7 +1260,7 @@ const openNewer = () => run('Đang mở…', async () => {
       <div class="flex min-h-0 flex-1">
       <div v-if="view === 'steps' && !showStart" class="min-h-0 min-w-0 flex-1 overflow-auto bg-paper-soft p-4 lg:p-6">
         <AssistantNotes v-if="looseNotes.length || goiY?.aiNgoai" class="mb-6" :notes="looseNotes" :ai-ngoai="!!goiY?.aiNgoai" @read="readNotes" />
-        <StepsView ref="steps" :alone="side === 'try'" :graph="graph" :catalog="catalog" :findings="visibleFindings" :data-map="state.dataMap ?? {}" :user-roles="userRoles" :ai-criteria="goiY?.aiCriteria ?? []" :opened="selected?.id ?? null"
+        <StepsView ref="steps" :alone="side === 'try' || listOpen" :graph="graph" :catalog="catalog" :findings="visibleFindings" :data-map="state.dataMap ?? {}" :user-roles="userRoles" :ai-criteria="goiY?.aiCriteria ?? []" :opened="selected?.id ?? null"
           @ops="dispatch" @select="store.select($event)" @pick="pick" @fix="fix" @ack="ack" @drawing="(id) => { openView('flow'); board.focusNode(id) }" />
       </div>
       <div v-show="view === 'flow' || showStart" class="flex min-h-0 min-w-0 flex-1">
@@ -1287,15 +1304,24 @@ const openNewer = () => run('Đang mở…', async () => {
           <GroupPanel :key="selectedGroup.id" :group="selectedGroup" :graph="graph" @open="openGroup" @ungroup="groupEdit(ungroupOps(graph, selectedGroup.id))"
             @rename="dispatch(renameGroupOps(graph, selectedGroup.id, $event))" @pick="pickMember" @close="closeGroup" />
         </aside>
+        <!-- What data goes where, beside the drawing it colours. -->
+        <aside v-if="dataOpen && !listOpen" class="flex w-80 shrink-0 flex-col border-l border-ash bg-canvas">
+          <DataPanel :data-map="state.dataMap ?? {}" :graph="graph" :catalog="catalog" :variable="dataVariable" @pick="dataVariable = $event" @close="setMode(null)" />
+        </aside>
         <!-- Docked on the right, only while a block, edge or note is selected. -->
-        <aside v-if="selected && view === 'flow'" aria-label="Chi tiết khối" class="w-inspector shrink-0 overflow-auto border-l border-ash bg-canvas p-4" @keydown.esc="backToBoard">
+        <aside v-if="selected && view === 'flow'" v-show="!listOpen" aria-label="Chi tiết khối" class="w-inspector shrink-0 overflow-auto border-l border-ash bg-canvas p-4" @keydown.esc="backToBoard">
           <Inspector ref="inspector" :key="selected.id" :graph="graph" :node="selected" :catalog="catalog" :findings="state.findings" :data-map="state.dataMap ?? {}"
             :user-roles="userRoles" :assistant-notes="goiY?.notes ?? []" :acknowledged="acknowledged" :ai-criteria="goiY?.aiCriteria ?? []"
             @ops="dispatch(tidy(graph, $event))" @close="store.select(null)" @fix="fix" @ack="ack" @pick-variable="openData" />
         </aside>
       </div>
+      <!-- What is left to do stands beside the steps it speaks of, never over them, and in the place of what else docks there. -->
+      <aside v-if="listOpen && !showStart" class="flex w-inspector shrink-0 flex-col border-l border-ash bg-canvas dock:w-trial">
+        <FindingList :findings="findings" :acknowledged="acknowledged" :user-roles="userRoles" :catalog="catalog" :graph="graph" :stale="fixStale" :notice="listNotice"
+          @pick="pick" @close="closeList" @fix="fix" @ack="ack" @select-path="selectPath" @recheck="recheckList" />
+      </aside>
       <!-- The dry-run docks as a column beside the steps or the board; v-show keeps its run under the inspector of the board. -->
-      <aside v-if="side === 'try'" v-show="view !== 'flow' || !panelOpen" aria-label="Chạy thử" class="flex w-inspector shrink-0 dock:w-trial flex-col border-l border-ash bg-canvas">
+      <aside v-if="side === 'try'" v-show="!listOpen && (view !== 'flow' || !panelOpen)" aria-label="Chạy thử" class="flex w-inspector shrink-0 dock:w-trial flex-col border-l border-ash bg-canvas">
         <TryPanel :graph="graph" :base-version="baseVersion" :catalog="catalog" :error-count="flowErrors.length" :ask="askTry" :test-plugin="testPlugin" :ask-batch="askBatch" @play="onPlay" @coverage="onCoverage" @focus-edge="showWay($event)" />
         <div class="shrink-0 border-t border-ash px-4 py-2"><UiButton id="c-try-close" variant="quiet" @click="setMode(null)">Đóng chạy thử</UiButton></div>
       </aside>
@@ -1305,12 +1331,9 @@ const openNewer = () => run('Đang mở…', async () => {
           Đang vẽ {{ Math.min(revealCount, blockTotal) }} / {{ blockTotal }} khối
           <UiButton id="c-reveal-stop" size="sm" @click="endReveal">Dừng</UiButton>
         </p>
-        <DataPanel v-if="dataOpen" class="pointer-events-auto" :data-map="state.dataMap ?? {}" :graph="graph" :catalog="catalog" :variable="dataVariable" @pick="dataVariable = $event" @close="setMode(null)" />
-        <FindingList v-if="listOpen" class="pointer-events-auto min-h-0" :findings="findings" :acknowledged="acknowledged" :user-roles="userRoles" :catalog="catalog" :graph="graph" :stale="fixStale" :notice="listNotice"
-          @pick="pick" @close="closeList" @fix="fix" @ack="ack" @select-path="selectPath" @recheck="recheckList" />
       </div>
       </div>
-      <StatusBar v-if="!showStart && view !== 'app'" class="shrink-0" :findings="visibleFindings" :answered="answeredOnce" :failed="checkFailed" :data-on="dataOpen" :drawing="view === 'flow'" :unchanged="unchanged" :nobody="nobody" @pick="pick" @open="listOpen = !listOpen" @data="toggleData" @note="addNote" />
+      <StatusBar v-if="!showStart && view !== 'app'" class="shrink-0" :findings="visibleFindings" :answered="answeredOnce" :failed="checkFailed" :data-on="dataOpen && !listOpen" :drawing="view === 'flow'" :unchanged="unchanged" :nobody="nobody" @pick="pick" @open="openTodo" @data="toggleData" @note="addNote" />
       </div>
       <ImportDialog v-if="importOpen" :key="importEntry" open :graph="graph" :catalog="catalog" :ask="askPost" :entry-id="importEntry" :answer="importAnswer" @pack="(closeImport(), exporting = true)" :can-edit-source="!offer && !busy" @source="(closeImport(), json?.begin())"
         @open="onImportOpen" @close="closeImport" />

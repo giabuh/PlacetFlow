@@ -104,7 +104,7 @@ try {
   console.log('display mode and JSON error recovery, apply, undo and redo passed')
   await page.setViewportSize({ width: 390, height: 844 })
   await page.reload()
-  await page.getByText(/Hãy mở trên máy tính để vẽ/).waitFor()
+  await page.getByText(/Tạo và sửa quy trình trên máy tính/).waitFor()
   assert.equal(await page.locator('#c-more, #start-blank').count(), 0)
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
   await page.setViewportSize({ width: 1440, height: 900 })
