@@ -226,7 +226,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     const rows = list([...F.startable(who).filter((p) => !B.stoppedKeys.has(p.key)), ...workspaces.processes(), ...purchases.processes(), ...(dv ? [F.dichVuRow] : [])])
     return state.staleForm ? rows.map((p) => ({ ...p, id: `${p.id}-moi`, fields: p.fields.slice(0, -1) })) : rows
   }
-  if (get && route === '/roles') return [...state.roleAdmin.rows.map(({ ma, ten, phong_ban }) => ({ ma, ten, phong_ban })), ...(['nv', 'ql'].includes(who) ? GROUPS : [])]
+  if (get && route === '/roles') return [...state.roleAdmin.rows.map(({ ma, ten, phong_ban }) => ({ ma, ten, phong_ban })), ...(['nv', 'ql'].includes(who) ? GROUPS : []), ...(who === 'kt' ? [{ ma: 'ke-toan', ten: 'Kế toán', phong_ban: 'Phòng Kế toán' }] : [])]
   if (get && route === '/apps') return { apps: list(F.apps(who).apps) }
   if (get && route === '/config') return state.config
   if (method === 'PUT' && route === '/admin/config') {

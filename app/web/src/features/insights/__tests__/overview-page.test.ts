@@ -110,6 +110,27 @@ test('budgets nearest to their limit come first; the weekly bars and the recent 
   assert.doesNotMatch(html, /<details[^>]* open/)
 })
 
+test('whoever keeps the budgets sees what each unit has left, without the list of what was spent; nobody else sees that there is one', async () => {
+  const { page } = await open({ '/overview': overview('kt', 30) })
+  assert.match(page.text, /Ngân sách năm theo đơn vị[\s\S]*Phòng Quản trị - Vật tư[\s\S]*còn lại 800\.000 đ[\s\S]*Còn lại 31\.500\.000 đ/)
+  assert.equal(page.find((p) => /mở danh sách/.test(String(p['aria-label'])) && /Vật tư/.test(String(p['aria-label']))), null)
+  const lead = await open({ '/overview': overview('lead', 30) })
+  assert.ok(lead.page.find((p) => /Vật tư: đã dùng .* mở danh sách/.test(String(p['aria-label']))))
+  assert.doesNotMatch((await open({ '/overview': overview('ctsv', 30) })).page.text, /Ngân sách|hạn mức/)
+})
+
+test('the leadership reads once whether the organization got faster; a head reads how many requests of the unit went past them', async () => {
+  const lead = await open({ '/overview': { ...overview('lead', 30), speed: { avgHours: 18, before: 22, count: 64, countBefore: 62 } } })
+  assert.match(lead.page.text, /một hồ sơ xử lý trung bình 18 giờ, nhanh hơn 4 giờ so với 30 ngày trước/)
+  assert.ok(lead.page.text.indexOf('Tính chung mọi ứng dụng') < lead.page.text.indexOf('Theo ứng dụng'))
+  const young = overview('lead', 30), few = { ...young, speed: { avgHours: 7, before: null, count: 3, countBefore: 0 }, table: young.table!.map((r) => ({ ...r, avgHoursBefore: null })) }
+  assert.equal((await open({ '/overview': few })).page.text.match(/để so|chưa so được/g)!.length, 1, 'said once')
+  const head = await open({ '/overview': { ...overview('tp', 30), passedOver: 2 } })
+  assert.match(head.page.text, /Chưa gồm 2 hồ sơ đang xử lý của đơn vị bạn đã chuyển thẳng lên cấp trên duyệt, không qua bạn\./)
+  assert.equal(head.page.el('nhanh-hay-cham'), null)
+  assert.equal((await open({ '/overview': { ...overview('tp', 30), passedOver: 0 } })).page.el('chua-gom'), null)
+})
+
 test('applications with late cases come first, those without any case are only named', async () => {
   const row = (key: string, more: object) => ({ key, name: key.toUpperCase(), running: 0, overdue: 0, completed: 0, approved: 0, rejected: 0, approvalRate: null, avgHours: null, aiWarnRate: null, ...more })
   const table = [row('a', { running: 9 }), row('b', { running: 2, overdue: 1 }), row('c', {})]
@@ -120,7 +141,7 @@ test('applications with late cases come first, those without any case are only n
   assert.doesNotMatch(html, /cảnh báo|Tỷ lệ duyệt/)
 })
 
-test('activity feed groups consecutive ago() strings, maps icons & text, keeps <time datetime> and aria-label, and folds past 5', async () => {
+test('activity feed groups consecutive ago() strings, maps icons & text, keeps <time datetime>, and folds past 5', async () => {
   const now = Date.now()
   const t1 = new Date(now - 2 * 3600_000).toISOString()
   const t2 = new Date(now - 2 * 3600_000 - 60_000).toISOString()
@@ -141,10 +162,10 @@ test('activity feed groups consecutive ago() strings, maps icons & text, keeps <
   })
   // Group heading "2 giờ trước" appears once for the 3 consecutive items, not 3 times.
   assert.equal((page.text.match(/2 giờ trước/g) ?? []).length, 1)
-  assert.match(page.text, /Hoàng Văn Dũng · Mua mực máy in/)
+  assert.match(page.text, /Hoàng Văn Dũng duyệt · Mua mực máy in/)
   // Viewer's own name becomes "Bạn · title".
-  assert.match(page.text, /Bạn · Mua kệ sắt/)
-  assert.match(page.text, /Trần Thị Bình · Giấy xác nhận/)
+  assert.match(page.text, /Bạn từ chối · Mua kệ sắt/)
+  assert.match(page.text, /Trần Thị Bình yêu cầu bổ sung · Giấy xác nhận/)
   assert.match(page.text, /Cấp 3 văn bản · Duyệt tờ trình/)
   assert.match(page.text, /Thu hồi 1 văn bản · Giấy xác nhận/)
   // 6th item is folded behind "Xem thêm 1".
@@ -155,7 +176,7 @@ test('activity feed groups consecutive ago() strings, maps icons & text, keeps <
   assert.match(page.text, /Thu gọn/)
   page.unmount()
 
-  // SSR verify <time datetime> and icon aria-label.
+  // SSR verify <time datetime> and icons.
   const html = await renderSfc(
     'features/insights/Overview.vue',
     { initialData: { ...base, activity: activity.slice(0, 4) }, initialBanTin: EMPTY_BULLETIN, user: { name: 'Bùi Đức Thắng' } },
@@ -163,7 +184,6 @@ test('activity feed groups consecutive ago() strings, maps icons & text, keeps <
     provideEnv(),
   )
   assert.equal((html.match(/<time\b[^>]*datetime="/g) ?? []).length, 4)
-  assert.match(html, /aria-label="Hoàng Văn Dũng đã duyệt &quot;Mua mực máy in&quot;"/)
   assert.match(html, /data-icon="check"/)
   assert.match(html, /data-icon="x"/)
   assert.match(html, /data-icon="undo-2"/)

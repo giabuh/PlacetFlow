@@ -237,11 +237,12 @@ test('summarize leader: approved and rejected by end time, average hours, AI war
 
   const labelled = summarize(input({ view: 'leader', unitLabels: { hcth: 'Phòng Hành chính - Tổng hợp' },
     quotas: [{ don_vi: 'hcth', han_muc: 10, da_duyet: 1, con_lai: 9 }, { don_vi: 'khoa-moi', han_muc: 5, da_duyet: 0, con_lai: 5 }] }))
-  assert.deepEqual(labelled.quotas!.map((q) => q.unit), ['Phòng Hành chính - Tổng hợp', 'Mã “khoa-moi”, chưa có đơn vị nào mang mã này'])
+  assert.deepEqual(labelled.quotas!.map((q) => q.unit), ['Phòng Hành chính - Tổng hợp', 'Đơn vị chưa đặt tên (khoa-moi)'])
   assert.deepEqual(labelled.quotas!.map((q) => q.noUnit), [undefined, true])
 
-  const admin = summarize(input({ view: 'admin', quotas: [{ don_vi: 'X', han_muc: 1, da_duyet: 0, con_lai: 1 }] }))
+  const admin = summarize(input({ view: 'admin' }))
   assert.equal(admin.quotas, null)
+  assert.equal('quota.used' in admin.explain, false)
   assert.equal(admin.chart!.kind, 'lines')
 })
 
@@ -257,6 +258,9 @@ test('the average of the period before stands beside this one; not all of it rea
   const inp = input({ instances: [ended('a', 2, 18), ended('b', 40, 20), ended('c', 41, 24), ended('d', 70, 900)] })
   assert.deepEqual([summarize(inp).table![0]!.avgHours, summarize(inp).table![0]!.avgHoursBefore], [18, 22])
   assert.equal(summarize({ ...inp, limited: true }).table![0]!.avgHoursBefore, null)
+  assert.deepEqual(summarize(inp).speed, { avgHours: 18, before: 22, count: 1, countBefore: 2 })
+  assert.deepEqual(summarize({ ...inp, limited: true }).speed, { avgHours: 18, before: null, count: 1, countBefore: null })
+  assert.equal(summarize({ ...inp, view: 'admin' }).speed, null, 'one sentence for the whole organization, for who leads it')
 })
 
 test('summarize: average hours keeps one decimal', () => {

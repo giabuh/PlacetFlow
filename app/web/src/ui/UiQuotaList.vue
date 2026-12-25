@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Compact quota bars: each item shows the name on the left and short money ("1,8 tr / 50 tr · 4%") on the right, with
-     full money in title and aria-label. When `onSource` is given, pressing the figure opens the list of what was spent. -->
+     full money in title and aria-label, and under the bar what is left. When `onSource` is given, pressing the figure opens the list of what was spent. -->
 <script setup lang="ts">
 import { computed, type PropType } from 'vue'
 import { money } from '../core/format.ts'
@@ -17,12 +17,12 @@ const props = defineProps({
 
 const NEAR = 0.8
 const BAR: Record<QuotaTone, string> = { current: 'bg-blue', wait: 'bg-amber', bad: 'bg-red' }
-const NOTE: Partial<Record<QuotaTone, string>> = { wait: 'text-amber', bad: 'text-red-deep' }
+const NOTE: Record<QuotaTone, string> = { current: 'text-steel', wait: 'text-amber', bad: 'text-red-deep' }
 const shortOf = (n: number) => (n === 0 ? '0' : gon(n))
 const rows = computed(() => props.quotas.map((q) => {
   const share = q.limit > 0 ? q.used / q.limit : 0
   const tone: QuotaTone = q.left < 0 ? 'bad' : share >= NEAR ? 'wait' : 'current'
-  const note = tone === 'bad' ? `Vượt hạn mức ${money(-q.left)}` : tone === 'wait' ? `Đã dùng trên ${NEAR * 100}% hạn mức, còn lại ${money(q.left)}` : ''
+  const note = tone === 'bad' ? `Vượt hạn mức ${money(-q.left)}` : tone === 'wait' ? `Đã dùng trên ${NEAR * 100}% hạn mức, còn lại ${money(q.left)}` : `Còn lại ${money(q.left)}`
   const pct = q.limit > 0 ? Math.round(share * 100) : 0
   const full = `${money(q.used)} / ${money(q.limit)}`
   const short = `${shortOf(q.used)} / ${shortOf(q.limit)}`
@@ -47,7 +47,7 @@ const rows = computed(() => props.quotas.map((q) => {
       <div class="mt-1 h-1.5 rounded-pill bg-paper" aria-hidden="true">
         <div class="h-full rounded-pill" :class="BAR[q.tone]" :style="{ width: `${q.width}%` }"></div>
       </div>
-      <p v-if="q.note" class="mt-1 text-micro" :class="NOTE[q.tone]">{{ q.note }}</p>
+      <p class="mt-1 text-micro" :class="NOTE[q.tone]">{{ q.note }}</p>
     </li>
   </ul>
 </template>
