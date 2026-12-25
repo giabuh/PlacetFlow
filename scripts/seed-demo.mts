@@ -24,4 +24,8 @@ const pdf = org === 'truong'
   ? execFileSync('docker', ['compose', 'exec', '-T', 'app', 'node', 'eval/make-pdf.ts', 'eval/fixtures/dev/de-cuong-tot.txt'], { maxBuffer: 16 << 20 })
   : undefined
 const r = await seed({ base: process.env.PUBLIC_URL ?? 'http://localhost:9080', password: process.env.DEMO_USER_PASSWORD, scenarios, pdf })
+if (r.failed) {
+  console.error(`Đã nạp ${r.done} đề nghị mẫu, còn ${r.failed} đề nghị chưa nạp được (lý do ở trên). Chạy lại để nạp tiếp.`)
+  process.exit(1)
+}
 console.log(`Seed dữ liệu mẫu xong: ${r.done} đề nghị, bỏ qua ${r.skipped}.`)

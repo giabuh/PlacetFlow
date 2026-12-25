@@ -69,7 +69,7 @@ export function remaining(scenarios: DemoScenario[], titles: string[]): DemoScen
   return titles.length && rest.every((s) => s.needs) ? [] : rest
 }
 
-export async function seed({ base, password, scenarios, log = console.log, fetch = globalThis.fetch as DemoFetch, pdf, pollMs = 1500, waitMs = 180_000 }: SeedOptions): Promise<{ done: number; skipped: number }> {
+export async function seed({ base, password, scenarios, log = console.log, fetch = globalThis.fetch as DemoFetch, pdf, pollMs = 1500, waitMs = 180_000 }: SeedOptions): Promise<{ done: number; skipped: number; failed: number }> {
   const tokens = new Map<string, { token: string; until: number }>() // user -> { token, until }
   const definitions = new Map<string, Array<{ id: string; key: string }>>() // owner -> processes list
   const pdfKeys = new Map<string, string>() // owner -> key: the server refuses a file somebody else uploaded
@@ -154,5 +154,6 @@ export async function seed({ base, password, scenarios, log = console.log, fetch
     log(`Seed dữ liệu mẫu: ${i + 1}/${scenarios.length}`)
   }
   if (elsewhere) log(`${elsewhere} đề nghị mẫu cần quy trình của phần Node-RED, không có trong bản này nên không nạp. Đây không phải lỗi.`)
-  return { done, skipped }
+  // failed: what this installation could have, and does not.
+  return { done, skipped, failed: skipped - elsewhere }
 }
