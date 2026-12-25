@@ -4,6 +4,7 @@
 import { PREFIX, HUMAN, ISSUE, nextId, partId, usedIds, isSimpleRow, effectiveExceptionNote, sortCanonical } from './model.ts'
 import { labelCtx } from './structure.ts'
 import { nodeLabel, sourceLabel } from './labels.ts'
+import { casesOf, splitName } from './sentences.ts'
 import type { FixHelpers, FixResult } from './fixes.ts'
 import type {
   ApprovalNode,
@@ -181,29 +182,74 @@ function noRecheck(f: CanvasFinding, g: CanvasGraph, ctx: CanvasCheckCtx | undef
   return { label: 'Chèn bước kiểm tra lại', ops: stale.flatMap((e) => insertOps(g, used, e, blocks())) }
 }
 
+// The directors stand in where the data names nobody. The offer says so before it is taken: who, for which case, what is added.
+const STAND_IN = 'ban-giam-doc'
 function groupMayBeEmpty(f: CanvasFinding, g: CanvasGraph, ctx: CanvasCheckCtx | undefined, { newBlock, freshEdge }: FixHelpers, used: Set<string>): FixResult {
-  const a = g.nodes.find((n) => n.id === f.node)
+  const a = g.nodes.find((n): n is ApprovalNode | ApprovalTaskNode => n.id === f.node && APPROVALS.has(n.kind))
   const l = typeof f.var === 'string' && f.var.endsWith('_found') ? f.var.slice(0, -'_found'.length) : null
-  if (!a || !APPROVALS.has(a.kind) || !l) return null
-  const branch = newBlock(g, used, 'branch', { x: a.position.x - 280, y: a.position.y }, {
-    rows: [{ id: 'r1', when: [{ var: `${l}_found`, op: '==', value: false }], reason: '' }], otherwise: true,
-  })
-  const groups = ctx?.roles == null || ctx.roles.includes('ban-giam-doc') ? ['ban-giam-doc'] : null
-  const a2 = newBlock(g, used, (a as ApprovalNode | ApprovalTaskNode).kind, { x: a.position.x, y: a.position.y + 160 }, {
-    groups, groupFrom: null, decisions: [...(a as ApprovalNode | ApprovalTaskNode).props.decisions], exceptionNote: (a as ApprovalNode | ApprovalTaskNode).props.exceptionNote, confirm: (a as ApprovalNode | ApprovalTaskNode).props.confirm,
-    ...((a as ApprovalNode | ApprovalTaskNode).props.reads && { reads: [...(a as ApprovalNode | ApprovalTaskNode).props.reads!] }),
-  })
-  a2.name = `${nameOf(g, ctx, a)} (không tìm thấy)`
+  if (!a || !l) return null
+  const lc = labelCtx(ctx)
+  const taken = new Set(g.nodes.map((n) => n.name))
+  const named = <N extends CanvasNode>(n: N, name: string): N => {
+    n.name = name
+    for (let i = 2; taken.has(n.name); i++) n.name = `${name} ${i}`
+    taken.add(n.name)
+    return n
+  }
+  const missing = { var: `${l}_found`, op: '==' as const, value: false }
+  const rows = [{ id: 'r1', when: [missing], reason: '' }]
+  const branch = named(newBlock(g, used, 'branch', { x: a.position.x - 280, y: a.position.y }, { rows, otherwise: true }), splitName(rows, g, lc))
+  const groups = ctx?.roles == null || ctx.roles.includes(STAND_IN) ? [STAND_IN] : null
+  const who = groups && (lc.roles?.find((r) => r.ma === STAND_IN)?.ten || 'Ban Giám đốc')
+
+  // The stand-in has approved: where the case then meets an approval of the same group, it goes on past it, unless that step reads
+  // more than the stand-in does. A split before it is copied when only some of its cases change, so a case that comes another way
+  // keeps its approval. A person's step in between ends the walk: what they enter is new to the group.
+  const passed: ApprovalNode[] = [], copies: CanvasNode[] = [], links: CanvasFixOp[] = [], met = new Map<string, string>()
+  const again = (n: CanvasNode): n is ApprovalNode => n.kind === 'approval' && n.id !== a.id && !n.props.groupFrom && !!groups && n.props.groups?.length === 1 && n.props.groups[0] === STAND_IN
+    && (!a.props.reads || !!n.props.reads?.every((x) => a.props.reads!.includes(x))) && !JSON.stringify(g).includes(`"${n.id}_by"`)
+  const past = (id: string): string => {
+    if (met.has(id)) return met.get(id)!
+    met.set(id, id)
+    const n = g.nodes.find((x) => x.id === id)!, out = g.edges.filter((e) => e.source === id)
+    const go = (to: string): string => { met.set(id, to); return to }
+    if (again(n)) {
+      const on = out.find((e) => e.port === 'duyet')
+      if (!on) return id
+      passed.push(n)
+      return go(past(on.target))
+    }
+    if (n.kind !== 'branch' && n.kind !== 'rule' && n.kind !== 'lookup') return id
+    const to = out.map((e) => past(e.target))
+    if (to.every((x, i) => x === out[i]!.target)) return id
+    if (n.kind === 'branch' && new Set(to).size === 1 && n.props.rows.every((r) => !r.reason)) return go(to[0]!)
+    const copy = named(newBlock(g, used, n.kind, { x: n.position.x, y: n.position.y + 160 }, structuredClone(n.props) as object), nodeLabel(g, lc, n.id))
+    copies.push(copy)
+    out.forEach((e, i) => links.push(addEdge(freshEdge(used), copy.id, e.port, to[i]!, e.label)))
+    return go(copy.id)
+  }
+  met.set(a.id, branch.id) // a way back to A now runs to the split
+  const onward = new Map(g.edges.filter((e) => e.source === a.id).map((e) => [e.id, a.kind === 'approval' && e.port === 'duyet' ? past(e.target) : e.target === a.id ? branch.id : e.target]))
+
+  const { decisions, reads } = a.props
+  const a2 = named(newBlock(g, used, a.kind, { x: a.position.x, y: a.position.y + 160 }, {
+    groups, groupFrom: null, decisions: [...decisions], exceptionNote: a.props.exceptionNote || passed.some((n) => n.props.exceptionNote), confirm: a.props.confirm ?? passed.find((n) => n.props.confirm)?.props.confirm ?? null,
+    ...(reads && { reads: [...reads] }),
+  }), who ? `${who} duyệt thay` : 'Duyệt thay')
   if (a.timer) a2.timer = { id: partId(a2.id, 'Timer', used), duration: a.timer.duration, edge: null }
   const into = g.edges.filter((e) => e.target === a.id)
+  const added = [branch, a2, ...copies], quoted = (list: CanvasNode[]): string => list.map((n) => `“${n.name || nodeLabel(g, lc, n.id)}”`).join(', ')
+  const when = casesOf(g, lc)([missing])
   return {
-    label: 'Giao cho một nhóm nhận thay',
+    label: who ? `${who} duyệt thay` : 'Thêm người duyệt thay',
+    note: `Khi ${when}, ${who ? `${who} duyệt thay` : 'một nhóm bạn chọn sẽ duyệt thay'}. Các ${lc.words.t('hoSo')} khác vẫn qua bước “${nameOf(g, ctx, a)}”. Sẽ thêm ${added.length} bước: ${quoted(added)}.`
+      + (passed.length ? ` Đã duyệt thay thì không phải duyệt lại ở ${quoted(passed)}.` : ''),
     ops: [
-      { op: 'addNode', node: branch }, { op: 'addNode', node: a2 },
+      ...added.map((node): CanvasFixOp => ({ op: 'addNode', node })),
       ...into.flatMap((e): CanvasFixOp[] => [{ op: 'removeEdge', id: e.id }, addEdge(e.id, e.source, e.port, branch.id, e.label)]),
       addEdge(freshEdge(used), branch.id, 'r1', a2.id), addEdge(freshEdge(used), branch.id, 'otherwise', a.id),
-      // An edge A -> A now runs A -> B, so A2's copy goes to B too.
-      ...g.edges.filter((e) => e.source === a.id).map((e) => addEdge(freshEdge(used), a2.id, e.port, e.target === a.id ? branch.id : e.target, e.label)),
+      ...g.edges.filter((e) => e.source === a.id).map((e) => addEdge(freshEdge(used), a2.id, e.port, onward.get(e.id)!, e.label)),
+      ...links,
     ],
   }
 }

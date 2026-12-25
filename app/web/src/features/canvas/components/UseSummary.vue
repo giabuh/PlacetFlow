@@ -47,6 +47,7 @@ const good = computed(() => answer.value?.rows.every((r) => r.tone !== 'bad' && 
           <p class="font-medium">{{ s.text }}</p>
           <p v-if="s.ways" class="text-steel">{{ s.ways }}.</p>
           <p v-if="s.detail" class="text-small text-fog">{{ s.detail }}.</p>
+          <ul v-if="s.rules.length" class="flex list-disc flex-col gap-0.5 pl-4 text-small text-fog"><li v-for="(r, k) in s.rules" :key="k">{{ r }}</li></ul>
         </li>
       </ol>
       <template v-else>

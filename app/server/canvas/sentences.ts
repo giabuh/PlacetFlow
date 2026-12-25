@@ -10,8 +10,9 @@ import type { ApprovalNode, ApprovalTaskNode, CanvasCondition, CanvasField, Canv
 export type SentenceCtx = Parameters<typeof labelsOf>[1] & { template?: (code: string) => string | undefined; port?: (node: CanvasNode, port: string) => string | undefined }
 // when: the answer or the case it speaks of, without "thì". to: a node id, null while nothing is chosen.
 export type Way = { port: string; when: string; to: string | null; then: string }
-// One step. id: the node's. only: the cases it is for ("chỉ khi …"), '' when every case passes it. text: a whole sentence. detail: what is filled in or worked out there, '' when there is nothing to add.
-export type Sentence = { id: string; kind: NodeKind; name: string; only: string; text: string; detail: string; ways: Way[] }
+// One step. id: the node's. only: the cases it is for ("chỉ khi …"), '' when every case passes it. text: a whole sentence. detail: what is filled in there or what it is for, '' when there is nothing to add.
+// rules: what is worked out or looked at there, one sentence each.
+export type Sentence = { id: string; kind: NodeKind; name: string; only: string; text: string; detail: string; rules: string[]; ways: Way[] }
 
 type Condition = Omit<CanvasCondition, 'op'> & { op?: CanvasOp; raw?: string }
 type Result = string | { raw: string }
@@ -111,12 +112,25 @@ export function ruleSentences(graph: CanvasGraph, table: CanvasTable, ctx: Sente
 const whenText = (list: Condition[], label: (name: string) => string, value: (v: string, x: unknown) => string): string =>
   list.map((c) => (c.raw === undefined ? sentenceOf(c, label, value).replace(/^(Có|Không có) dữ liệu/, (x) => x.toLowerCase()) : `${label(c.var)} ${c.raw}`)).join(' và ')
 
+// The flags that say whether the sender's own row was found.
+const unitFlags = (graph: CanvasGraph, ctx: SentenceCtx): Set<string> =>
+  new Set(graph.lookups.filter((l) => l.from === 'initiator' && Object.keys(ctx.sources?.[l.view]?.cot ?? {}).some((c) => HEAD.test(c))).map((l) => l.name + '_found'))
 // The conditions of a branch in this process. That the sender's own row was not found means one thing: they are in no unit.
-function casesOf(graph: CanvasGraph, ctx: SentenceCtx): (list: Condition[]) => string {
+export function casesOf(graph: CanvasGraph, ctx: SentenceCtx): (list: Condition[]) => string {
   const label = labelsOf(graph, ctx), value = valueNamer(graph, ctx), { t } = ctx.words
-  const ofUnit = new Set(graph.lookups.filter((l) => l.from === 'initiator' && Object.keys(ctx.sources?.[l.view]?.cot ?? {}).some((c) => HEAD.test(c))).map((l) => l.name + '_found'))
+  const ofUnit = unitFlags(graph, ctx)
   return (list) => list.map((c) => (ofUnit.has(c.var) && typeof c.value === 'boolean' && (c.op === '==' || c.op === '!=')
     ? `${t('nguoiGui')} ${(c.op === '==') === c.value ? 'đã' : 'chưa'} thuộc ${t('donVi')}${(c.op === '==') === c.value ? '' : ' nào'}` : whenText([c], label, value))).join(' và ')
+}
+
+// A split is called after what it looks at ("Chia theo Số ngày nghỉ"), '' while it has no condition.
+export function splitName(rows: { when: { var: string; ref?: string }[] }[], graph: CanvasGraph, ctx: SentenceCtx): string {
+  const label = labelsOf(graph, ctx), vars = [...new Set(rows.flatMap((r) => r.when.map((c) => c.var)))], { t, T } = ctx.words
+  if (!vars.length) return ''
+  if (vars.length === 1 && vars[0]!.endsWith('_found')) {
+    return unitFlags(graph, ctx).has(vars[0]!) ? `${T('nguoiGui')} đã thuộc ${t('donVi')} nào chưa?` : `Có dữ liệu ${label(vars[0]!).replace(/: có dữ liệu$/, '')} không?`
+  }
+  return `Chia theo ${vars.length > 2 ? `${label(vars[0]!)} và ${vars.length - 1} mục khác` : vars.map(label).join(' và ')}`
 }
 
 const AGAINST: Partial<Record<CanvasOp, CanvasOp>> = { '>': '<=', '<=': '>', '<': '>=', '>=': '<', '==': '!=', '!=': '==' }
@@ -172,9 +186,11 @@ export function onlyWhen(graph: CanvasGraph, ctx: SentenceCtx): Map<string, stri
 }
 
 // From the start, each step after every step that leads to it; a way back does not count. What nothing leads to comes last.
-function inOrder(graph: CanvasGraph): CanvasNode[] {
+// otherwiseFirst: of the cases of a split, the one that is no exception comes before the others.
+function inOrder(graph: CanvasGraph, otherwiseFirst = false): CanvasNode[] {
   const byId = new Map(graph.nodes.map((n) => [n.id, n])), out: CanvasNode[] = [], seen = new Set<string>()
-  const targets = (n: CanvasNode) => portsOf(n).flatMap((p) => graph.edges.filter((e) => e.source === n.id && e.port === p).map((e) => e.target))
+  const ports = (n: CanvasNode) => (otherwiseFirst ? portsOf(n).sort((a, b) => Number(b === 'otherwise') - Number(a === 'otherwise')) : portsOf(n))
+  const targets = (n: CanvasNode) => ports(n).flatMap((p) => graph.edges.filter((e) => e.source === n.id && e.port === p).map((e) => e.target))
   // Its own stack: an uploaded process may be a chain of hundreds of steps.
   const visit = (first: CanvasNode): void => {
     const found: CanvasNode[] = [], stack = [{ n: first, next: targets(first).reverse() }]
@@ -215,7 +231,7 @@ export function sentencesOf(graph: CanvasGraph, ctx: SentenceCtx): Sentence[] {
     if (n.kind === 'issue') return port === 'issued' ? 'Cấp xong' : 'Cấp bị lỗi'
     return n.kind === 'plugin' ? `Kết quả “${ctx.port?.(n, port) ?? port}”` : 'Xong'
   }
-  const said = (n: CanvasNode): [text: string, detail: string] => {
+  const said = (n: CanvasNode): [text: string, detail: string, rules?: string[]] => {
     switch (n.kind) {
       case 'start': { const who = sendersOf(graph, ctx); return [who ? `${who} gửi được.` : 'Chưa chọn ai được gửi.', fields(n.props.fields)] }
       case 'approval': case 'approvalTask': { const who = whoOf(n, graph, ctx)
@@ -226,10 +242,10 @@ export function sentencesOf(graph: CanvasGraph, ctx: SentenceCtx): Sentence[] {
       case 'rule': {
         const table = graph.tables.find((x) => x.key === n.props.table)
         if (!table?.rows.length) return ['Chưa có quy tắc nào.', '']
-        return [`Hệ thống tính theo quy tắc “${table.name || nodeLabel(graph, ctx, n.id)}”.`, [...ruleSentences(graph, table, ctx).values()].join('; ')]
+        return [`Hệ thống tính theo quy tắc “${table.name || nodeLabel(graph, ctx, n.id)}”.`, '', [...ruleSentences(graph, table, ctx).values()]]
       }
       case 'branch': return ['Chia trường hợp.', '']
-      case 'screening': return [graph.screening?.criteria.length ? `AI đọc ${t('hoSo')} trước và ghi nhận xét, không quyết định thay ai.` : `Hệ thống kiểm tra ${t('hoSo')} theo quy tắc.`, graph.screening?.criteria.join('; ') ?? '']
+      case 'screening': return [graph.screening?.criteria.length ? `AI đọc ${t('hoSo')} trước và ghi nhận xét, không quyết định thay ai.` : `Hệ thống kiểm tra ${t('hoSo')} theo quy tắc.`, '', graph.screening?.criteria ?? []]
       case 'issue': case 'issueTask': { const code = graph.document?.template; return [`Hệ thống cấp ${t('vanBan')}${code ? ` theo mẫu “${ctx.template?.(code) ?? code}”` : ', chưa chọn mẫu'}.`, ''] }
       case 'write': return [n.props.view ? `Hệ thống ${n.props.op === 'sua' ? 'sửa một dòng trong' : 'thêm một dòng vào'} ${sourceLabel(ctx, n.props.view)}.` : 'Chưa chọn nơi ghi dữ liệu.', '']
       case 'plugin': return [`Hệ thống gọi tiện ích “${n.name.trim() || n.props.plugin}”.`, '']
@@ -238,8 +254,8 @@ export function sentencesOf(graph: CanvasGraph, ctx: SentenceCtx): Sentence[] {
     }
   }
   return inOrder(graph).map((n) => {
-    const [text, detail] = said(n)
-    return { id: n.id, kind: n.kind, name: n.name.trim() || kindTitle(ctx, n.kind), only: only.get(n.id) ?? '', text, detail,
+    const [text, detail, rules = []] = said(n)
+    return { id: n.id, kind: n.kind, name: n.name.trim() || kindTitle(ctx, n.kind), only: only.get(n.id) ?? '', text, detail, rules,
       ways: portsOf(n).map((port) => { const to = graph.edges.find((e) => e.source === n.id && e.port === port)?.target ?? null; return { port, when: portText(n, port), to, then: then(to) } }) }
   })
 }
@@ -257,7 +273,7 @@ export type SentenceChange = { id: string; name: string; before: string | null; 
 export function changedSentences(before: CanvasGraph, after: CanvasGraph, ctx: SentenceCtx): SentenceChange[] {
   // The one way out of a step counts too: two steps in another order read the same one by one.
   // What a lookup is for changes with the steps that use it, and they say so themselves.
-  const whole = (s: Sentence) => [withOnly(s), s.kind !== 'lookup' && s.detail && s.detail + '.', (waysText(s) || s.ways.map((w) => `Sau đó ${w.then}`).join('')) + (s.ways.length ? '.' : '')].filter(Boolean).join(' ')
+  const whole = (s: Sentence) => [withOnly(s), s.kind !== 'lookup' && s.detail && s.detail + '.', s.rules.length > 0 && s.rules.join('; ') + '.', (waysText(s) || s.ways.map((w) => `Sau đó ${w.then}`).join('')) + (s.ways.length ? '.' : '')].filter(Boolean).join(' ')
   // An end is a line of its own once somebody is told of it, before or after.
   const told = new Set([before, after].flatMap((g) => g.nodes).flatMap((n) => (n.kind === 'end' && n.props.tell?.length ? [n.id] : [])))
   const lines = (g: CanvasGraph) => { const ends = new Map(g.nodes.flatMap((n) => (n.kind === 'end' ? [[n.id, n] as const] : [])))
@@ -276,12 +292,16 @@ export function changedSentences(before: CanvasGraph, after: CanvasGraph, ctx: S
 }
 
 // "Mọi người gửi → Trưởng đơn vị của người gửi duyệt → Ban Giám đốc duyệt (chỉ khi Số ngày nghỉ lớn hơn 3)": the people a case passes, on
-// one line of a list.
+// one line of a list. The usual way comes first, a step of an exception after the step it stands in for.
 export function wayOf(graph: CanvasGraph, ctx: SentenceCtx, max = 4): string {
   const byId = new Map(graph.nodes.map((n) => [n.id, n])), only = onlyWhen(graph, ctx)
-  const steps = flowOf(graph).steps.filter((s) => s.kind !== 'revise').map((s) => {
+  const at = new Map(inOrder(graph, true).map((n, i) => [n.id, i])), say = casesOf(graph, ctx)
+  // That the sender belongs to a unit is the usual case: only the exception is worth a word here.
+  const usual = [...unitFlags(graph, ctx)].map((v) => say([{ var: v, op: '==', value: true }]))
+  const caseFor = (id: string): string => (only.get(id) ?? '').replace(/^chỉ khi /, '').split(' và ').filter((x) => !usual.includes(x)).join(' và ')
+  const steps = flowOf(graph).steps.filter((s) => s.kind !== 'revise').sort((a, b) => at.get(a.id)! - at.get(b.id)!).map((s) => {
     const n = byId.get(s.id) as ApprovalNode | StaffNode
-    return `${whoOf(n, graph, ctx) || 'Chưa chọn ai'} ${s.kind === 'review' ? 'duyệt' : 'điền thông tin'}${only.has(n.id) ? ` (${only.get(n.id)})` : ''}`
+    return `${whoOf(n, graph, ctx) || 'Chưa chọn ai'} ${s.kind === 'review' ? 'duyệt' : 'điền thông tin'}${caseFor(n.id) ? ` (${only.get(n.id)!.startsWith('chỉ khi ') ? 'chỉ khi ' : ''}${caseFor(n.id)})` : ''}`
   })
   // Two steps of one group in a row are one stop for the reader.
   const all = [`${sendersOf(graph, ctx) || 'Chưa chọn ai'} gửi`, ...steps].filter((s, i, a) => s !== a[i - 1])

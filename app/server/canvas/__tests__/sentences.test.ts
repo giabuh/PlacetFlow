@@ -116,6 +116,16 @@ test('a sender without a row of their own is said as somebody in no unit', () =>
   assert.match(waysText(sentencesOf(g, ctx).find((s) => s.id === 'split')!), /^Nếu người gửi chưa thuộc đơn vị nào thì/)
 })
 
+test('the line of a process begins with the usual way; who stands in for an exception comes after', () => {
+  const g = byHead(leave())
+  const at = { position: { x: 0, y: 0 }, size: { w: 1, h: 1 }, doc: '', timer: null, parts: {} }
+  g.nodes.push({ ...at, id: 'split', kind: 'branch', name: '', props: { rows: [{ id: 'r1', when: [{ var: 'cb_found', op: '==', value: false }], reason: '' }], otherwise: true } },
+    { ...structuredClone(approval(g)), id: 'gd', props: { ...structuredClone(approval(g).props), groups: ['gd'], groupFrom: null } } as never)
+  g.edges.find((e) => e.target === 'approve')!.target = 'split'
+  g.edges.push(...[['split', 'r1', 'gd'], ['split', 'otherwise', 'approve'], ['gd', 'duyet', g.edges.find((e) => e.source === 'approve' && e.port === 'duyet')!.target]].map(([source, port, target], i) => ({ id: 'x' + i, source: source!, port: port!, target: target!, label: '' })))
+  assert.equal(wayOf(g, ctx), 'Nhân viên gửi → Trưởng đơn vị của người gửi duyệt → Ban Giám đốc duyệt (chỉ khi người gửi chưa thuộc đơn vị nào) → Phòng Hành chính điền thông tin')
+})
+
 test('two versions differ only in the sentences that changed; moving a block changes none', () => {
   const before = leave(), after = structuredClone(before)
   after.nodes.forEach((n) => { n.position.x += 40 })
