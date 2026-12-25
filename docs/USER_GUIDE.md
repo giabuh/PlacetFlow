@@ -158,16 +158,18 @@ Trưởng đơn vị (và người được giao tải tệp) đưa số liệu 
 
 ## Tạo và quản lý quy trình
 
-Dành cho người có vai trò Quản trị quy trình. Sửa quy trình cần máy tính; trên điện thoại chỉ xem được các bước và các trang.
+Dành cho người có vai trò Quản trị quy trình. Tạo và sửa quy trình trên máy tính; trên điện thoại chỉ xem được các bước và các trang.
 
 ### Tạo một quy trình
 
 1. Mở **Quản lý quy trình**, bấm **Tạo quy trình**.
 2. Tìm một mẫu gần giống, ví dụ nghỉ phép, rồi chọn mẫu đó. Không có mẫu hợp thì chọn **Để AI vẽ theo mô tả**, **Tự tạo từng bước** hoặc **Mở từ tệp**.
-3. Trả lời ai được gửi, ai duyệt, ai làm từng bước, rồi bấm **Tạo bản nháp**. Trang báo trước nếu có đơn vị chưa có trưởng hoặc người chưa thuộc đơn vị nào.
+3. Trả lời ai được gửi, ai duyệt, ai làm từng bước, rồi bấm **Tạo bản nháp**. Chưa biết nhóm nào làm một bước thì cứ để trống; bước đó được nhắc trước khi đưa vào sử dụng. Trang báo trước nếu có đơn vị chưa có trưởng hoặc người chưa thuộc đơn vị nào.
 4. Quy trình mở ra ở mục **Các bước**. Bấm **Thêm bước** để thêm, **Sửa** để đổi. Chỗ còn thiếu được hỏi ngay trên bước đó, và dòng dưới cùng ghi còn mấy việc phải làm. Bước duyệt mới tự lấy tên theo người duyệt, ví dụ "Ban Giám đốc duyệt"; bạn đặt tên khác thì tên đó được giữ.
 5. Bấm **Chạy thử** rồi **Chạy hết** để xem từng trường hợp đi qua những bước nào và ai làm bước đó. Câu "tất cả đi đúng các bước bạn đặt" nghĩa là mọi trường hợp đều chạy tới kết quả. Chạy thử không tạo hồ sơ thật.
 6. Bấm **Đưa vào sử dụng**, đọc lại quy trình bằng lời, rồi bấm **Đưa vào sử dụng** lần nữa. Trước lúc này chưa ai gửi được.
+
+**Người gửi chưa thuộc đơn vị nào:** bấm **Ban Giám đốc duyệt thay** ngay ở bước duyệt. Dòng bên cạnh nói rõ sẽ thêm bước nào; bấm **Hoàn tác** để bỏ.
 
 **Nhóm ghi "Chưa có ai trong nhóm"** thì chưa ai nhận được việc của bước đó: chọn nhóm khác, hoặc nhờ quản trị hệ thống thêm người vào nhóm.
 
@@ -187,7 +189,7 @@ Dành cho người có vai trò Quản trị quy trình. Sửa quy trình cần 
 
 Ở **Quản lý quy trình**, bấm tên quy trình. Nút **Đưa vào sử dụng** chỉ bấm được khi có thay đổi; hộp xác nhận cho biết thay đổi chạm vào đâu. Hồ sơ đang mở vẫn theo bản cũ, hồ sơ mới theo bản mới.
 
-Nút **⋯** ở mỗi dòng có **Sửa quy trình**, **Sửa giao diện**, **Xem lần thay đổi gần nhất** và **Ngừng nhận hồ sơ mới** (hồ sơ đang mở vẫn chạy tiếp; mở lại lúc nào cũng được). Dòng ghi **Có việc bị kẹt** thì bấm **Xem việc bị kẹt** để đọc lỗi và cho chạy lại.
+Nút **⋯** ở mỗi dòng có **Sửa quy trình**, **Sửa giao diện**, **Xem lần thay đổi gần nhất** và **Ngừng nhận hồ sơ mới** (hồ sơ đang mở vẫn chạy tiếp; mở lại lúc nào cũng được). Ứng dụng đang tạm ngừng ghi rõ điều đó ở đầu trang của nó. Dòng ghi **Có việc bị kẹt** thì bấm **Xem việc bị kẹt** để đọc lỗi và cho chạy lại.
 
 Trong lúc soạn, nút **⋯** có **Phiên bản** (dùng lại một bản trước), **Nhập và xuất** (phần **Chi tiết kỹ thuật** có **Sửa JSON**) và, với quy trình đang dùng, **Ngừng nhận hồ sơ mới**.
 
