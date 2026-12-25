@@ -57,7 +57,7 @@ BEGIN
   ASSERT NOT EXISTS(SELECT FROM api.register_notices('{ctsv}','u-an')), 'being named in a row does not open the register';
   ASSERT (SELECT code||coalesce(label,'-') FROM api.register_notices('{ctsv}','u-chu'))='M1-', 'the owner may read it; a hidden column is not shown';
   ASSERT api.register_checked(k,a,yesterday,yesterday+400,'u-an','{ctsv}')='gone';
-  ASSERT api.register_apply(k,rev,'u-chu','share','{"reader":"nhan-vien","editor":null}');
+  ASSERT api.register_apply(k,rev,'u-chu','share','{"readers":["nhan-vien"],"editor":null}');
   ASSERT (SELECT count(*) FROM api.register_notices('{ctsv,nhan-vien}','u-an'))=1 AND NOT EXISTS(SELECT FROM api.register_notices('{nhan-vien}','u-an'));
   ASSERT api.register_checked(k,a,yesterday,yesterday+1,'u-an','{ctsv,nhan-vien}')='early', 'today is not later';
   ASSERT api.register_checked(k,a,yesterday-1,yesterday+400,'u-an','{ctsv,nhan-vien}')='gone', 'only the day it waits for';

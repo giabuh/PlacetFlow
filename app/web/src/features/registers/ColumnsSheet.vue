@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- The columns of a register: rename, hide, add. All of it is one change. due: opened to add what a reminder needs. -->
+<!-- The columns of a register: rename, hide, add. All of it is one change. due: opened to add what a reminder needs; date: a day, though there is one of another meaning. -->
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
 import { types, type Field, type Sheet } from '../../../../server/registers/model.ts'
@@ -14,12 +14,12 @@ import UiSheet from '../../ui/UiSheet.vue'
 import type { Send } from './book.ts'
 import { MAX_COLUMNS } from './paste.ts'
 
-const props = defineProps<{ sheet: Sheet; send: Send; busy: boolean; due?: boolean }>()
+const props = defineProps<{ sheet: Sheet; send: Send; busy: boolean; due?: boolean; date?: boolean }>()
 const emit = defineEmits<{ close: []; reminders: [] }>()
 const old = props.sheet.fields.length
 const row = (name: string, type: Field['type'] | '') => ({ name, type, hidden: false })
 const list = ref([...props.sheet.fields.map((f) => ({ name: f.name, type: f.type as Field['type'] | '', hidden: !!f.hidden })),
-  ...props.due && !props.sheet.fields.some((f) => f.type === 'team' && !f.hidden) ? [row('Nhóm phụ trách', 'team')] : [], ...props.due && !props.sheet.fields.some(dueColumn) ? [row('Ngày kiểm tra', 'date')] : []])
+  ...props.due && !props.sheet.fields.some((f) => f.type === 'team' && !f.hidden) ? [row('Nhóm phụ trách', 'team')] : [], ...props.due && (props.date || !props.sheet.fields.some(dueColumn)) ? [row(props.date ? 'Ngày cần nhắc' : 'Ngày kiểm tra', 'date')] : []])
 const error = ref('')
 const tried = ref(false)
 const asking = ref(false)

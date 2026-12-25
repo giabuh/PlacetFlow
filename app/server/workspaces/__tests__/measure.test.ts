@@ -97,7 +97,7 @@ test('a case where the field is hidden or of another kind is in no group and no 
 })
 
 const BOOK = '3f0c2a52-7a0b-4f0e-9a44-1c1d1f0b7a11'
-const book = { id: BOOK, owner: 'id-chu.so', name: 'Sổ thiết bị', revision: 1, parent: null, reader: 'kho', editor: null, fields: [{ name: 'Tên', type: 'text' as const, required: true }, { name: 'Trạng thái', type: 'status' as const, required: true }] }
+const book = { id: BOOK, owner: 'id-chu.so', name: 'Sổ thiết bị', revision: 1, parent: null, readers: ['kho'], editor: null, fields: [{ name: 'Tên', type: 'text' as const, required: true }, { name: 'Trạng thái', type: 'status' as const, required: true }] }
 const linked = { ...workspace, registers: [BOOK], record: { register: BOOK, code: 'item', columns: { 0: 'title' } } }
 
 test('the register link of a create page: only for who can start, and only while the owner allows it', async (t) => {

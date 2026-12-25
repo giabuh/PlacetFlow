@@ -60,9 +60,17 @@ test('a register row that is due waits in the same list, opens its row and is no
   assert.match(page.text, /Máy in · TB-01[\s\S]*Đến hạn 20\/01\/2020, quá \d+ ngày · Sổ Thiết bị/)
   assert.ok(page.el('checked-i1') && page.find((p) => p.href === '#/so-du-lieu/b1/dong/i1'))
   assert.equal(page.el('needs-none'), null)
+  assert.match(String(page.find((p) => /text-red-deep/.test(String(p.class)))?.text), /quá \d+ ngày/)
   const lost = await mount({ dues: list([], { loaded: false, failed: 'Mất kết nối' }) })
   assert.match(lost.text, /Chưa tải được các dòng đến hạn trong sổ dữ liệu: Mất kết nối/)
   assert.equal(lost.el('needs-none'), null)
+})
+
+test('a register row that is late stands above work that can wait; one that is only near stays below it', async () => {
+  const day = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10)
+  const due = (item: string, days: number) => ({ book: 'b1', name: 'Thiết bị', item, code: item, label: null, due: day(days), recipient: 'ctsv' })
+  const page = await mount({ tasks: list([task('moi'), task('tre', { overdue: true, createTime: new Date(Date.now() - 5 * 864e5).toISOString() }), task('ve', { mode: 'supplement' })]), dues: list([due('BC-14', -14), due('HD-20', 20)]) })
+  assert.match(page.text, /trình tre[\s\S]*BC-14[\s\S]*quá 1[45] ngày[\s\S]*trình ve[\s\S]*trình moi[\s\S]*HD-20[\s\S]*còn (19|20) ngày/)
 })
 
 test('a half-filled form leads back to where it was, and is let go only after a question', async () => {

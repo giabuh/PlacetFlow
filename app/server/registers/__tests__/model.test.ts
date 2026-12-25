@@ -7,7 +7,7 @@ const spec = definition({ name: 'Máy', fields: [
   { name: 'Ngày', type: 'date', required: true }, { name: 'Ghi chú', type: 'text' },
   { name: 'Giá', type: 'number' }, { name: 'Duyệt', type: 'status' },
 ] })
-const book: Book = { ...spec, owner: 'me', reader: 'read', editor: 'change', revision: 1, id: 'book' }
+const book: Book = { ...spec, owner: 'me', readers: ['read'], editor: 'change', revision: 1, id: 'book' }
 const sheet: Sheet = { ...access(book, { id: 'me', roles: ['quan-tri-quy-trinh'] })!, rows: [], links: [] }
 const titles = 'Mã,Ngày,Ghi chú,Giá\n'
 test('register imports preserve quotes, newlines, integer zero, and protected defaults', () => {

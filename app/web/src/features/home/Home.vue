@@ -7,6 +7,8 @@ import type { SharedList } from '../../core/shared-list.ts'
 import type { ToldCase, WorkspaceSummary } from '../../../../server/workspaces/types.ts'
 import type { ProcessCatalogItem, RequestListItem } from '../../../../server/requests/types.ts'
 import type { Notice } from '../../../../server/registers/automation.ts'
+import { daysLate } from '../../../../server/registers/inspection-list.ts'
+import { today } from '../../../../server/workflow/day.ts'
 import DueRow from '../registers/DueRow.vue'
 import { money, shortDateTime } from '../../core/format.ts'
 import { routeOf } from '../../core/router.ts'
@@ -63,6 +65,11 @@ function drop() {
 }
 const calling = computed(() => props.context.hangCho ?? 0)
 const dues = computed(() => props.dues.value)
+// As inboxOrder: what is late, whichever list it is from, then what came back to them; the register rows come most days late first.
+const rows = computed(() => [
+  ...waiting.value.slice(0, ROWS).map((task) => ({ id: task.id, task, due: undefined, at: task.overdue ? 0 : task.mode === 'supplement' ? 1 : 2 })),
+  ...dues.value.slice(0, ROWS).map((due) => ({ id: due.book + due.item, task: undefined, due, at: daysLate(due.due, today()) > 0 ? 0 : 2 })),
+].sort((a, b) => a.at - b.at))
 const needs = computed(() => waiting.value.length + dues.value.length + half.value.length + calling.value > 0)
 
 const recent = computed(() => props.requests.value.filter((r) => !waiting.value.some((x) => x.id === r.taskId)).slice(0, 3))
@@ -114,12 +121,14 @@ const nothing = computed(() => [props.tasks, props.requests, props.processes, pr
         <div v-if="!known(tasks)" role="status" aria-label="Đang tải việc" :class="card" class="flex flex-col gap-3 p-4.5"><div v-for="n in 2" :key="n" class="h-5 rounded-input bg-paper"></div></div>
         <!-- One list for everything that waits for this person. -->
         <ul v-else-if="needs" id="needs" :class="card" class="divide-y divide-ash overflow-hidden">
-          <UiRow short v-for="row in waiting.slice(0, ROWS)" :key="row.id" :title="row.title || row.name" :href="workHref(row)">
-            <template #meta>{{ asked(row) }}<template v-if="since(row)">{{ asked(row) && ' · ' }}<span :class="row.overdue && 'font-semibold text-red-deep'">{{ since(row) }}</span></template></template>
-            <template #action><UiButton :id="`need-${row.id}`" size="sm" :href="workHref(row)">{{ row.mode === 'supplement' ? 'Bổ sung' : 'Xử lý' }}<span class="sr-only"> {{ row.title || row.name }}</span></UiButton></template>
-            <TaskNotes :row="row" />
-          </UiRow>
-          <DueRow v-for="n in dues.slice(0, ROWS)" :key="n.book + n.item" :notice="n" />
+          <template v-for="{ id, task: row, due } in rows" :key="id">
+            <UiRow v-if="row" short :title="row.title || row.name" :href="workHref(row)">
+              <template #meta>{{ asked(row) }}<template v-if="since(row)">{{ asked(row) && ' · ' }}<span :class="row.overdue && 'font-semibold text-red-deep'">{{ since(row) }}</span></template></template>
+              <template #action><UiButton :id="`need-${row.id}`" size="sm" :href="workHref(row)">{{ row.mode === 'supplement' ? 'Bổ sung' : 'Xử lý' }}<span class="sr-only"> {{ row.title || row.name }}</span></UiButton></template>
+              <TaskNotes :row="row" />
+            </UiRow>
+            <DueRow v-else :notice="due!" />
+          </template>
           <li v-if="waiting.length > ROWS || dues.length > ROWS" class="px-4.5 py-2"><UiButton id="needs-all" variant="quiet" :href="routeOf('tasks')">Xem tất cả {{ waiting.length + dues.length }} việc</UiButton></li>
           <UiRow v-for="d in half" :key="d.key" :title="d.name" meta="Bạn đang điền dở, chưa gửi." :href="createHref(d)">
             <template #action>

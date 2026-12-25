@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// Registers held in memory behind the server's own rules (registers/service.ts): what SQL 038, 044, 050 and 054 do with them, for the mock app
+// Registers held in memory behind the server's own rules (registers/service.ts): what SQL 038, 044, 050, 054 and 055 do with them, for the mock app
 // and for the tests of the screens.
 import { rule, type Notice, type Rule } from '../../server/registers/automation.ts'
 import { inspectionList } from '../../server/registers/inspection-list.ts'
 import { access, fold, lifecycle, unitTeam, UNIT, type Actor, type Book, type Entry, type Team, type Unit } from '../../server/registers/model.ts'
 import type { Change } from '../../server/registers/routes.ts'
 import { registers, type Store } from '../../server/registers/service.ts'
-import { today } from '../../server/workflow/day.ts'
+import { showDay, today } from '../../server/workflow/day.ts'
 import { HttpError } from '../../server/errors.ts'
 import { apiError } from '../src/core/api-error.ts'
 
@@ -44,8 +44,8 @@ export function registerMemory(teams: () => Team[], units: () => Unit[] = () => 
     units: async () => units(),
     unit: async (login) => staff()[login] ?? null,
     // As many people as the staff list of the mock has; a group has two.
-    sees: async ({ reader, editor, unit }) => [...(unit ? [{ group: UNIT + unit, others: Object.values(staff()).filter((u) => u === unit).length - 1, me: true }] : []),
-      ...[...new Set([editor, reader])].flatMap((g) => (g ? [{ group: g, others: units().some((u) => u.head === g) ? 0 : 2, me: units().some((u) => u.head === g) }] : []))],
+    sees: async ({ readers, editor, unit }) => [...(unit ? [{ group: UNIT + unit, others: Object.values(staff()).filter((u) => u === unit).length - 1, me: true }] : []),
+      ...[...new Set([editor, ...readers])].flatMap((g) => (g ? [{ group: g, others: units().some((u) => u.head === g) ? 0 : 2, me: units().some((u) => u.head === g) }] : []))],
     books: async () => structuredClone(books),
     rows: async (id) => structuredClone(rows.get(id) ?? []),
     sizes: async (ids) => ids.map((book) => ({ book, size: rows.get(book)?.length ?? 0 })),
@@ -145,6 +145,7 @@ export function registerMemory(teams: () => Team[], units: () => Unit[] = () => 
   function checked(id: string, item: string, { due, next }: { due: string; next: string }, who: Actor) {
     const b = books.find((x) => x.id === id)
     if (!b || !notices(who).some((n) => n.item === item && n.due === due)) throw apiError(409, { message: 'Dòng này không còn chờ bạn kiểm tra. Có thể người khác vừa làm xong.' })
+    if (due >= today() && next <= due) throw apiError(400, { message: `Lần kiểm tra tới phải sau ngày ${showDay(due)}.` })
     if (next <= today()) throw apiError(400, { message: 'Ngày kiểm tra tiếp theo phải sau hôm nay.' })
     const column = rules.get(id)!.config!.due
     rows.get(id)!.find((r) => r.id === item)!.fields[column] = next

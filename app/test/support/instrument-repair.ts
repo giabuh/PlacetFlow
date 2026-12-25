@@ -5,7 +5,7 @@ import type { Book } from '../../server/registers/model.ts'
 import type { CanvasField, CanvasGraph, CanvasNode } from '../../server/canvas/types.ts'
 import { defaultWorkspace } from '../../server/studio/workspace.ts'
 
-export const instruments: Omit<Book, 'owner'> = { id: '5d0c7a52-7c1e-4b0b-9a57-3f1f7a1c9e10', name: 'Đàn đã nhận', parent: null, reader: null, editor: null, revision: 1,
+export const instruments: Omit<Book, 'owner'> = { id: '5d0c7a52-7c1e-4b0b-9a57-3f1f7a1c9e10', name: 'Đàn đã nhận', parent: null, readers: [], editor: null, revision: 1,
   fields: [{ name: 'Tên đàn', type: 'text', required: true }, { name: 'Tuổi đàn', type: 'number', required: false }] }
 
 export function instrumentRepair({ manager, starter, steps }: { manager: string; starter: string; steps: string[] }): CanvasGraph {
