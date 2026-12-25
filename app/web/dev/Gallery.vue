@@ -12,6 +12,7 @@ import Sidebar from '../src/layout/Sidebar.vue'
 import type { NavGroup } from '../src/layout/nav.ts'
 import UiCombobox from '../src/ui/UiCombobox.vue'
 import UiDate from '../src/ui/UiDate.vue'
+import UiTime from '../src/ui/UiTime.vue'
 import UiField from '../src/ui/UiField.vue'
 import { today } from '../../server/workflow/day.ts'
 import UiAlert from '../src/ui/UiAlert.vue'
@@ -280,7 +281,7 @@ const galleryUser = { name: 'Nguyễn Văn An', username: 'an.nguyen' }
     </section>
 
     <section class="flex flex-col gap-3">
-      <h2 class="font-display text-heading font-bold">Ô nhập (UiField), chọn (UiSelect), tìm (UiCombobox), ngày (UiDate)</h2>
+      <h2 class="font-display text-heading font-bold">Ô nhập (UiField), chọn (UiSelect), tìm (UiCombobox), ngày (UiDate), giờ (UiTime)</h2>
       <UiPanel>
         <div class="grid gap-4 md:grid-cols-2">
           <UiField id="g-type" label="Loại giấy" required>
@@ -293,6 +294,7 @@ const galleryUser = { name: 'Nguyễn Văn An', username: 'an.nguyen' }
           <UiField id="g-day" label="Ngày hẹn" hint="Gõ, dán, hoặc chọn trên lịch."><UiDate id="g-day" v-model="day" :min="today()" /></UiField>
           <UiField id="g-day-bad" v-slot="{ attrs }" label="Ngày kiểm tra" required error="Hãy điền ngày kiểm tra"><UiDate id="g-day-bad" v-bind="attrs as Record<string, never>" /></UiField>
           <UiField id="g-day-off" label="Ngày cấp (không sửa được)"><UiDate id="g-day-off" model-value="2027-01-05" disabled /></UiField>
+          <UiField id="g-time" label="Giờ nhắc"><UiTime id="g-time" model-value="08:15" /></UiField>
           <UiField id="g-off" label="Mã số (không sửa được)"><input id="g-off" :class="input" value="TB-0001" disabled /></UiField>
           <UiField id="g-note" label="Ghi chú" wide><textarea id="g-note" rows="3" :class="textarea"></textarea></UiField>
         </div>
