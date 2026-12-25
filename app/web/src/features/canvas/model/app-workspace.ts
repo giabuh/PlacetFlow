@@ -19,9 +19,10 @@ export const appOf = (graph: CanvasGraph): App => resolveApp(flowOf(graph), grap
 // A new process follows its name, as a bundled template does: a second application from one template must not take over the first.
 // starters null: everyone. A step null: the head of the sender's unit.
 export function graphFromTemplate(template: ApplicationTemplate, manager: string, starters: string | string[] | null, steps: (string | null)[], catalog: CanvasCatalog = {}): CanvasGraph {
-  const made = template.create({ manager, starter: manager, steps: steps.map((s) => s ?? manager) })
+  const made = template.create({ manager, starter: manager, steps: steps.map((s) => s || manager) })
   const graph: CanvasGraph = { ...made, process: { ...made.process, starters: starters === null ? null : [starters].flat(), key: '', keySource: 'name' } }
   return template.steps.reduce<CanvasGraph>((g, s, i) => {
+    if (steps[i] === '') return applyOps(g, [{ op: 'setProps', id: s.id, path: 'props.groups', value: null }]) // chosen later: the step asks for it
     if (steps[i] !== null) return g
     const ops = headOps(g, catalog, s.id)
     if (!ops) throw new Error(headGaps(catalog)[0]?.text ?? `Chọn nhóm cho bước “${s.name}”.`)
