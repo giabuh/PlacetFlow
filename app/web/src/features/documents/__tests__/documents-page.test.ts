@@ -25,7 +25,7 @@ test('a paper is found by the code on its row, by an older short code, by its ho
   const page = await open(papers)
   assert.equal(docCode(papers[1]!.id, '2026-12-01'), 'VB-2026-00002ABC')
   assert.ok(page.text.includes('VB-2026-00002ABC'))
-  for (const q of ['VB-2026-00002ABC', 'vb-2026-00002', 'VB202600002ABC', papers[1]!.id, 'do quang', '2280600012']) {
+  for (const q of ['VB-2026-00002ABC', 'vb-2026-00002', 'VB202600002ABC', papers[1]!.id, papers[1]!.id.replaceAll('-', ''), `http://x/v/${papers[1]!.id}?moc=1.ab`, 'do quang', '2280600012']) {
     await type(page, 'tim-van-ban', q)
     assert.deepEqual(seen(page, papers), ['Giấy xác nhận 2'], q)
   }
@@ -69,6 +69,7 @@ test('revoking says what it does first; a wrong paper may then be issued again, 
     return { ok: true }
   })
   await page.click('thu-hoi-' + papers[0]!.id)
+  assert.match(page.text, /Không thu hồi/, 'the way out does not read as cancelling the paper')
   assert.match(page.text, /Người quét mã QR trên giấy sẽ thấy “Đã thu hồi” ngay/)
   ;(page.find((p) => p.name === 'loai-thu-hoi' && p.value === 'Thông tin trên văn bản sai')!.props['onUpdate:modelValue'] as (v: string) => void)('Thông tin trên văn bản sai')
   await type(page, 'revoke-note', 'Sai lớp')
@@ -78,10 +79,18 @@ test('revoking says what it does first; a wrong paper may then be issued again, 
   assert.deepEqual(sent, [{ loai: 'Thông tin trên văn bản sai', ghiChu: 'Sai lớp' }])
   assert.match(page.text, /Đã thu hồi “Giấy xác nhận 1” của Phạm Thu Hà/)
   assert.equal(page.focused, 'van-ban-xong')
+  assert.match(page.text, /Cấp lại sẽ in một bản mới với nội dung đã được duyệt\. Nếu chính nội dung đó sai/, 'said before the press')
   await page.click('cap-lai-ngay')
   await page.settle()
   assert.ok(page.el('ly-do-cap-lai'))
   assert.match(page.text, /bản cấp lại vẫn sai như bản cũ. Để có bản đúng, người gửi cần gửi đề nghị mới/)
+})
+
+test('the page says whose papers it lists, unless it lists all of them', async () => {
+  assert.match((await open([paper(1)])).need('pham-vi').text, /Chỉ gồm văn bản nhóm bạn đã cấp và văn bản cấp cho bạn/)
+  const all = await mountSfc('features/documents/Documents.vue', { all: true, provide: { [RUN]: (_: string, fn: () => unknown) => fn(), [RELOAD]: ref(0) }, callApi: async () => [paper(1)] })
+  await all.settle()
+  assert.equal(all.el('pham-vi'), null)
 })
 
 test('a list that did not load is no empty list', async () => {

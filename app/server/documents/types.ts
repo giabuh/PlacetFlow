@@ -11,6 +11,7 @@ export type FooterText = {
   qrUrl: string
   url: string
   code: string
+  short: string
   anchor: string | null
 }
 
@@ -141,6 +142,7 @@ export type VerifyDocumentResponse =
   | (VerifyDocumentRow & {
     doc_type_label: string
     template_label: string | null
+    number_label: string | null // how the paper names the number of its holder
     org_name: string
   })
 

@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { validatePackage } from '../server/workflow/validate.ts'
-import { formatMeanings, withMeanings } from '../server/workflow/meanings.ts'
+import { formatMeanings, withHints, withMeanings } from '../server/workflow/meanings.ts'
 import { validateSpec } from '../server/builder/spec.ts'
 import { normalizeSpec } from '../server/builder/spec-normalize.ts'
 import { build, packageFiles } from '../server/builder/build.ts'
@@ -91,7 +91,8 @@ test('the processes of each pack are valid on a clean deployment and are what th
       // scripts/build-bundled.mts app/goi/<pack>/processes rewrites them; a stale file would deploy an older process.
       const meant = existsSync(new URL(`${dir}specs/${spec.key}.meanings.json`, root)) ? JSON.parse(text(p, `processes/specs/${spec.key}.meanings.json`)) : {}
       const meanings = formatMeanings(spec.fields.map((x) => ({ id: x.id, meaning: meant[x.id] })))
-      const files = packageFiles(spec.key, build(spec, SOURCES)).map((x) => (x.name.endsWith('.bpmn20.xml') ? { ...x, xml: withMeanings(x.xml, meanings) } : x))
+      const hints = existsSync(new URL(`${dir}specs/${spec.key}.hints.json`, root)) ? JSON.parse(text(p, `processes/specs/${spec.key}.hints.json`)) : {}
+      const files = packageFiles(spec.key, build(spec, SOURCES)).map((x) => (x.name.endsWith('.bpmn20.xml') ? { ...x, xml: withHints(withMeanings(x.xml, meanings), hints) } : x))
       for (const { name, xml } of files) assert.equal(text(p, `processes/${name}`), xml, `${p}: rebuild ${name}`)
       const pkg = { bpmn: files.find((x) => x.name.endsWith('.bpmn20.xml'))!.xml, dmns: files.filter((x) => x.name.endsWith('.dmn')).map((x) => x.xml) }
       assert.equal(validatePackage(pkg, BASE_SOURCES, CLEAN_TEMPLATES).key, spec.key, `${p}/${f}`)
