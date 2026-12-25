@@ -452,7 +452,8 @@ test('the head of a unit opens a register to everybody in it, lets another group
   assert.equal(changeWords({ action: 'share', details: { reader: 'kho', editor: null } }, [], TEAMS), 'Chia sẻ: Tổ kho được xem', 'as it was kept while there was one')
   // Taking one away: it loses the register, the other keeps it.
   await click(page, 'share')
-  await press(page, 'Bỏ Tổ kho')
+  ;(page.find((p) => /^Bỏ Tổ kho/.test(String(p['aria-label'])))!.props.onClick as (e: Event) => void)({ stopPropagation() {} } as Event)
+  await settle(page)
   await press(page, 'Lưu')
   assert.deepEqual([(await memory.ask({ id: 'k', roles: ['kho'] }) as unknown[]).length, (await memory.ask({ id: 'c', roles: ['ctsv'] }) as unknown[]).length], [0, 1])
 })
