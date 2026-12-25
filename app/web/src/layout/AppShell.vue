@@ -7,6 +7,7 @@ import BottomNav from './BottomNav.vue'
 import Sidebar from './Sidebar.vue'
 import Topbar from './Topbar.vue'
 import UiAlert from '../ui/UiAlert.vue'
+import UiNotice from '../ui/UiNotice.vue'
 import UiToastStack from '../ui/UiToastStack.vue'
 import UiPageHeader from '../ui/UiPageHeader.vue'
 
@@ -127,9 +128,13 @@ onBeforeUnmount(() => {
         <UiAlert v-if="error" tone="error" :class="bleed ? 'm-4' : 'mb-5'">{{ error }}</UiAlert>
         <slot />
       </main>
-      <!-- Where UiActionBar puts the bar of a page: the last row of the column, so it follows the sidebar and covers nothing. -->
-      <div id="action-bar" class="action-bar"></div>
-      <BottomNav v-if="!bleed && daily.length" :items="daily" :current="current" @navigate="navigate" />
+      <!-- The last rows of the column, so they follow the sidebar and cover nothing: on a phone what was just done, then the bar of a page
+           (UiActionBar puts it there), or the daily places. -->
+      <div class="action-bar">
+        <UiNotice class="px-3 pb-2 sm:hidden" />
+        <div id="action-bar"></div>
+        <BottomNav v-if="!bleed && daily.length" :items="daily" :current="current" @navigate="navigate" />
+      </div>
     </div>
     <UiToastStack top-bar :class="assistant && 'dock:right-beside-assistant'" />
   </div>
