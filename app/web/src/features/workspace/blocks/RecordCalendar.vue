@@ -56,7 +56,7 @@ const WEEKDAYS = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sá
     <template v-else>
       <section v-for="[d, rows] in listed" :key="d" class="mb-4">
         <h5 class="mb-2 text-body font-semibold tabular-nums">{{ date(d) }}</h5>
-        <ul class="flex flex-col gap-2"><li v-for="r in rows" :key="r.id"><RecordCard :row="r" :fields="fields.slice(0, 2)" step @open="emit('open', $event)" /></li></ul>
+        <ul class="flex flex-col gap-2"><li v-for="r in rows" :key="r.id"><RecordCard :row="r" :fields="fields.slice(0, 2)" :step="!!r.step || !!r.outcome" @open="emit('open', $event)" /></li></ul>
       </section>
     </template>
     <p v-if="!listed.length" class="mt-3 text-body text-steel">Tháng này không có gì.</p>

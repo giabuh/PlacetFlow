@@ -142,6 +142,7 @@ test('the sidebar item of each route, and the route of each item', () => {
   assert.equal(itemOf(route('task', { id: 't1' })), 'tasks')
   assert.equal(itemOf(route('tasks', {}, { ai: 'hop-le' })), 'tasks')
   assert.equal(itemOf(route('track', { id: 'pi-1' })), 'mine')
+  assert.deepEqual(['tasks', 'home', 'operations', 'la', ''].map((ve) => itemOf(route('appCase', { key: 'mua-sam', id: 'c' }, ve ? { ve } : {}))), ['tasks', 'home', 'operations', 'app:mua-sam', 'app:mua-sam'], 'the place its way back names')
   assert.equal(itemOf(route('start', { key: 'duyet-de-cuong' })), 'catalog')
   assert.equal(itemOf(route('catalog')), 'catalog')
   assert.deepEqual(routeOfItem('start:duyet-de-cuong'), { name: 'start', params: { key: 'duyet-de-cuong' } })

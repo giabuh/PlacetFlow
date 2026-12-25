@@ -25,7 +25,7 @@ async function fixture(t: TestContext) {
     asked: [] as Json[], changes: [] as Json[], checked: 'ok',
     links: [] as Json[], instances: [] as Json[], pending: [] as Json[],
   }
-  const book = { id: BOOK, name: 'Khách', owner: 'chu', reader: 'xem', editor: null, parent: null, revision: 1, fields: [
+  const book = { id: BOOK, name: 'Khách', owner: 'chu', readers: ['xem'], editor: null, parent: null, revision: 1, fields: [
     { name: 'Tên', type: 'text', required: true }, { name: 'Điện thoại', type: 'text', required: false }, { name: 'Ghi chú', type: 'text', required: false }, { name: 'Dùng', type: 'lifecycle', required: true }] }
   const app = await buildApp({ logger: false,
     verifyUser: async (h) => { const id = String(h).slice(7); return { id, username: id, name: id, roles: ROLES[id], token: 'user' } as AuthUser },

@@ -234,12 +234,12 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
   return {
     // The everyday lists (GET /api/tasks, /api/requests) carry the same cases.
     tasks: (): TaskSummary[] => apps.flatMap((a) => a.cases.filter((c) => mayDo(a, c)).slice(0, 4).map((c) => { const step = a.flow.steps[c.step]!; return { workspace: a.w, id: rowOf(a, c).taskId!, name: step.name, taskDefinitionKey: step.id,
-      processDefinitionId: a.item.id, mode: step.kind === 'review' ? 'review' : 'staff', createTime: iso(c.since), title: c.title, initiator: c.by, initiatorName: PEOPLE[c.by] ?? null, amount: null, overdue: Date.now() - c.since >= 72 * 3600_000, reminder: null, impactWhy: null, aiVerdict: undefined, ownRequest: false, escalation: null, processKey: a.id, process: a.app.name,
+      processDefinitionId: a.item.id, mode: step.kind === 'review' ? 'review' : 'staff', createTime: iso(c.since), title: c.title, initiator: c.by, initiatorName: PEOPLE[c.by] ?? null, amount: null, overdue: Date.now() - c.since >= 72 * 3600_000, reminder: null, ruleWhy: null, question: null, impactWhy: null, aiVerdict: undefined, ownRequest: false, escalation: null, processKey: a.id, process: a.app.name,
       impactLevel: null, impactFailed: false, review: step.kind === 'review' } as TaskSummary })),
     handled: (): HandledRequestItem[] => apps.flatMap((a) => a.cases.filter((c) => c.past.some((p) => p.by === me)).map((c) => {
       const k = c.past.findLastIndex((p) => p.by === me)
       return { processInstanceId: c.id, process: a.app.name, title: c.title, initiatorName: PEOPLE[c.by] ?? null, amount: null, decision: a.flow.steps[k]?.kind === 'review' ? c.outcome === 'rejected' && k === c.past.length - 1 ? 'tu-choi' : 'duyet' : null, decidedAt: iso(c.past[k]!.at),
-        waitingFor: c.outcome === 'open' ? a.flow.steps[c.step]!.name : null, holder: holderOf(a, c), ending: endingOf(a, c), endedAt: c.outcome === 'open' ? null : iso(c.since), escalation: null, issueError: null, paper: null, href: `#/ung-dung/${a.id}/ho-so/${c.id}` }
+        waitingFor: c.outcome === 'open' ? a.flow.steps[c.step]!.name : null, holder: holderOf(a, c), withSender: false, ahead: [], ending: endingOf(a, c), endedAt: c.outcome === 'open' ? null : iso(c.since), escalation: null, issueError: null, paper: null, href: `#/ung-dung/${a.id}/ho-so/${c.id}` }
     })),
     requests: (): RequestListItem[] => apps.flatMap((a) => a.cases.filter((c) => c.by === me).slice(0, 4).map((c) => ({ owner: me, process_instance_id: c.id, process_key: a.id, title: c.title, created_at: iso(c.at), process: a.app.name, status: statusOf(a, c),
       amount: null, done: c.outcome !== 'open', running: false, comment: null, taskId: null, waitingSince: c.outcome === 'open' ? iso(c.since) : null, overdue: c.outcome === 'open' && now - c.since >= LATE, escalation: null, guidance: guidanceOf(a, c), revisions: [] }) as RequestListItem)),
@@ -340,7 +340,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
           told: { sender: PEOPLE[c.by] ?? c.by, read: read.has(c.id) } } satisfies RecordDetail
       }
       const decided = c.outcome === 'approved' && c.past.some((p, i) => p.by === me && a.flow.steps[i]!.kind === 'review')
-      return { row: rowOf(a, c), ...(decided && { paper: { id: 'vb-' + c.id, issuedAt: iso(c.since), revoked: false } }), events: [{ at: iso(c.at), text: a.app.create }, ...c.past.map((p) => ({ at: iso(p.at), text: p.step + (p.by === me ? ' (bạn)' : '') })), ...takenBack(c)], done: c.past.flatMap((p, i) => p.by === me ? [`wt-${c.id}-${i}`] : []),
+      return { row: rowOf(a, c), ...(c.by !== me && { sender: PEOPLE[c.by] ?? c.by }), ...(decided && { paper: { id: 'vb-' + c.id, issuedAt: iso(c.since), revoked: false } }), events: [{ at: iso(c.at), text: a.app.create }, ...c.past.map((p) => ({ at: iso(p.at), text: p.step + (p.by === me ? ' (bạn)' : '') })), ...takenBack(c)], done: c.past.flatMap((p, i) => p.by === me ? [`wt-${c.id}-${i}`] : []),
         steps: [...c.past.map((p, i) => ({ id: a.flow.steps[i]!.id, name: p.step, state: 'done' as const, at: iso(p.at), ...(a.flow.steps[i]!.kind === 'review' && { decision: c.outcome === 'rejected' && i === c.past.length - 1 ? 'tu-choi' : 'duyet' }),
           ...(p.by === me ? { byName: 'Bạn', ...(p.comment && { comment: p.comment }), ...(p.exception && { exception: p.exception }) } : (manager || c.by === me) && a.flow.steps[i]!.kind === 'review' && { byName: PEOPLE[p.by] ?? p.by }) })),
         ...(c.outcome === 'open' ? a.flow.steps.slice(c.step).map((s, i) => ({ id: s.id, name: s.name, state: i ? 'next' as const : 'current' as const })) : [])] } satisfies RecordDetail

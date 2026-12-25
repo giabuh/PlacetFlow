@@ -5,7 +5,7 @@ import { handledNow } from '../../ui/status.ts'
 import { filterRows } from '../../ui/table.ts'
 import { decisionLabel } from '../ekg/hop-den.ts'
 
-export type HandledRow = Omit<HandledRequestItem, 'title' | 'issueError' | 'initiatorName' | 'amount' | 'paper'> & Partial<Pick<HandledRequestItem, 'initiatorName' | 'amount' | 'paper'>> & { title?: string; issueError?: string | null }
+export type HandledRow = Omit<HandledRequestItem, 'title' | 'issueError' | 'initiatorName' | 'amount' | 'paper' | 'withSender' | 'ahead'> & Partial<Pick<HandledRequestItem, 'initiatorName' | 'amount' | 'paper' | 'withSender' | 'ahead'>> & { title?: string; issueError?: string | null }
 export type Handled = { rows: HandledRow[]; total: number; next: number | null }
 
 const FRESH = 10 * 60_000
@@ -17,6 +17,9 @@ export const settling = (rows: Pick<HandledRow, 'processInstanceId' | 'waitingFo
 // What this person can have decided, for the chips above the list (#/viec?xem=da-xu-ly&chon=<id>).
 export const DECISIONS = ['duyet', 'tu-choi', 'bo-sung']
 export const decided = (r: Pick<HandledRow, 'decision'>): string => (r.decision ? `Bạn đã chọn: ${decisionLabel(r.decision)}` : '')
+// Not said again when it is what the badge says of the case.
+const SAME: Record<string, string> = { duyet: 'Đã duyệt', 'tu-choi': 'Từ chối' }
+export const decidedLine = (r: Pick<HandledRow, 'decision' | 'ending'>): string => (r.decision && r.ending === SAME[r.decision] ? '' : decided(r))
 export const handledRows = (rows: HandledRow[], chosen: string, query: string): HandledRow[] =>
   filterRows(chosen ? rows.filter((r) => r.decision === chosen) : rows, query, (r) => [r.title, r.process, r.initiatorName, decided(r), handledNow(r)])
 

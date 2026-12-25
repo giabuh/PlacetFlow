@@ -42,8 +42,8 @@ function body(item: BulletinItem, viewer: BulletinViewer, viec: ViecTre): Body {
   switch (item.code) {
     case 'overdue': {
       const mine = viec.cuaToi >= f.count!
-      // A definition the engine left without its key has no filter of its own on the task page.
-      const query: Record<string, string> = UUID.test(f.processKey ?? '') ? {} : { 'quy-trinh': f.processKey!, buoc: f.stepKey! }
+      // Only the late ones, as many as the sentence says. A definition the engine left without its key has no filter of its own on the task page.
+      const query: Record<string, string> = UUID.test(f.processKey ?? '') ? { han: 'qua' } : { 'quy-trinh': f.processKey!, buoc: f.stepKey!, han: 'qua' }
       return { so: f.count!, nhanSo: 'hồ sơ quá hạn', chiTiet: `Mỗi hồ sơ này đã chờ quá ${OVERDUE_HOURS / 24} ngày ở bước ${f.step}.`,
         ketLuan: mine ? `${f.count} hồ sơ ${f.process} chờ bạn xử lý, lâu nhất ${f.days} ngày` : `${f.count} hồ sơ ${f.process} chờ ở bước ${f.step}, lâu nhất ${f.days} ngày`,
         nut: [...(viec.cuaToi ? [{ ma: 'xu-ly', nhan: 'Xử lý', link: { route: 'tasks', query } }] : []),

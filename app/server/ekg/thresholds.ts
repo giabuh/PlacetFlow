@@ -5,7 +5,7 @@ export const T = {
   usage: { medium: 0.7, high: 0.9, over: 1 }, // used after approval: < 70% thấp, < 90% trung bình, ≤ 100% cao, > 100% nghiêm trọng
   burnDays: 90,             // spending speed is measured over the last 90 days
   runOutMarginDays: 30,     // running out more than 30 days before year end is at least cao
-  nearThreshold: 0.9,       // [90%, 100%) of the head's limit: "sát ngưỡng thẩm quyền"
+  nearThreshold: 0.9,       // [90%, 100%] of the head's limit: "sát ngưỡng thẩm quyền"
   precedentDays: 365,       // precedents come from the 12 months before submission
   ratioLow: 0.5,            // a similar amount is between half and double
   ratioHigh: 2,

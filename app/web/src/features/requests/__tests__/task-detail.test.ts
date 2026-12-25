@@ -47,6 +47,16 @@ test('a step opened again names the files and captures to add again', async () =
   assert.deepEqual([...answersOf('task-anh')!.again], ['anh'], 'still named after leaving again')
 })
 
+test('the sheet of the approval says the gravest point again; refusing and asking do not', async () => {
+  const page = await open({ task: failedRule(taskDetail('task-tp1')) })
+  await page.choose('duyet')
+  assert.match(page.said(), /Số tiền vượt định mức còn lại của đơn vị[\s\S]*Vì sao vẫn duyệt/)
+  await page.press('Đóng')
+  await page.choose('tu-choi')
+  assert.equal(page.el('diem-nang-nhat'), null)
+  page.unmount()
+})
+
 test('a review has one button for each decision, the refusal first and the main one last; nothing is sent by opening one', async () => {
   const page = await open({ task: taskDetail('task-tp1') })
   assert.deepEqual(page.buttons(), ['Từ chối', 'Yêu cầu bổ sung', 'Duyệt'])

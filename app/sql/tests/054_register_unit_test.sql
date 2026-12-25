@@ -10,7 +10,7 @@ DECLARE
   k uuid := '00000000-0000-4000-8000-000000000541'; a uuid; rev int; run jsonb;
   yesterday date := (now() at time zone 'Asia/Ho_Chi_Minh')::date - 1;
   head text[] := '{nhan-vien,zz-tp-kho}'; staff text[] := '{nhan-vien}';
-  share jsonb := '{"reader":null,"editor":null,"unit":"zz-kho","unit_edit":false}';
+  share jsonb := '{"readers":[],"editor":null,"unit":"zz-kho","unit_edit":false}';
 BEGIN
   INSERT INTO api.register_book(id,owner,name,fields) VALUES
     (k,'u-chu','Tồn kho','[{"name":"Số lượng","type":"number","required":false},{"name":"Đội","type":"team","required":false},{"name":"Hạn","type":"date","required":false}]');
@@ -29,7 +29,7 @@ BEGIN
   ASSERT api.register_configure(k,'u-chu',0,'{"due":2,"team":1,"api":null,"webhook":null,"plugin":null,"data":false,"workflow":false,"schedule":null}')=1;
   run := api.register_execute(jsonb_build_object('book',k,'version',1,'origin','manual','actor','u-chu','occurrence','1','day',yesterday),2);
   ASSERT run->>'unmatched'='1' AND run->>'created'='0', run::text;
-  ASSERT api.register_apply(k,2,'u-chu','share',share||'{"reader":"zz-tp-mua"}','zz.chu',head), 'to read: the unit and any other group';
+  ASSERT api.register_apply(k,2,'u-chu','share',share||'{"readers":["zz-tp-mua"]}','zz.chu',head), 'to read: the unit and any other group';
   run := api.register_execute(jsonb_build_object('book',k,'version',1,'origin','manual','actor','u-chu','occurrence','2','day',yesterday),3);
   ASSERT run->>'unmatched'='0' AND run->>'created'='1', run::text;
   ASSERT (SELECT recipient FROM api.register_notices(staff,'u-an',NULL,'zz.an'))='don-vi:zz-kho';
@@ -41,7 +41,7 @@ BEGIN
   -- Editing: nobody who only reads; the unit once it may edit. The history keeps both values.
   ASSERT NOT api.register_apply(k,3,'u-an','edit',jsonb_build_object('id',a,'column',0,'fields',jsonb_build_array(10,'don-vi:zz-kho',yesterday::text)),'zz.an',staff), 'reading is not editing';
   ASSERT NOT api.register_apply(k,3,'u-mai','edit',jsonb_build_object('id',a,'column',0,'fields',jsonb_build_array(10,'don-vi:zz-kho',yesterday::text)),'zz.mai','{zz-tp-mua}');
-  ASSERT api.register_apply(k,3,'u-chu','share',share||'{"reader":"zz-tp-mua","unit_edit":true}','zz.chu',head);
+  ASSERT api.register_apply(k,3,'u-chu','share',share||'{"readers":["zz-tp-mua"],"unit_edit":true}','zz.chu',head);
   ASSERT api.register_apply(k,4,'u-an','edit',jsonb_build_object('id',a,'column',0,'fields',jsonb_build_array(10,'don-vi:zz-kho',yesterday::text)),'zz.an',staff);
   ASSERT NOT api.register_apply(k,5,'u-mai','edit',jsonb_build_object('id',a,'column',0,'fields',jsonb_build_array(9,'don-vi:zz-kho',yesterday::text)),'zz.mai','{zz-tp-mua}'), 'the reading group still only reads';
   ASSERT (SELECT details->'before'='12' AND details->'after'='10' FROM api.register_changes(k,'u-chu',a) WHERE action='edit');

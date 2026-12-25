@@ -7,7 +7,7 @@ import type { PlannedStep } from '../../../../server/workflow/types.ts'
 import { t, T } from '../../core/terms.ts'
 import type { RecordRow } from '../../../../server/workspaces/types.ts'
 import { date, dateTime } from '../../core/format.ts'
-import { standsAt, toneOf, type Tone } from '../../ui/status.ts'
+import { standsAt, toneOf, waitsForSender, type Tone } from '../../ui/status.ts'
 
 export type RequestState = { tone: Tone; title: string; text?: string; quote?: string; icon?: string }
 export type TimelineLike = { status: string; done: boolean; running: boolean; taskId: string | null; waitingSince: string | null; overdue: boolean; documentId: string | null
@@ -40,12 +40,17 @@ export function stateOf(tl: TimelineLike, noun: string, now = Date.now()): Reque
 }
 
 // The same for whoever handles or manages the case, and for a step that waits for the reader (its sender or not). automatic: no step is open,
-// the system works.
-export function caseState(row: Pick<RecordRow, 'outcome' | 'step' | 'holder' | 'since' | 'endedAt' | 'ending' | 'taskId'>, automatic: boolean): RequestState {
+// the system works. steps: who ended it, when that was the reader, and whether it waits for the sender.
+type StepLike = { state: string; byName?: string; decision?: string | null; comment?: string; issue?: boolean; supplement?: boolean }
+export function caseState(row: Pick<RecordRow, 'outcome' | 'step' | 'holder' | 'since' | 'endedAt' | 'ending' | 'taskId'>, automatic: boolean, steps: StepLike[] = []): RequestState {
   const from = row.since ? ` từ ${dateTime(row.since)}` : '', on = date(row.endedAt) && ` ngày ${date(row.endedAt)}`
+  const last = steps.findLast((s) => s.state === 'done' && !s.issue), mine = last?.byName === 'Bạn' ? last : undefined
+  if (row.outcome === 'rejected' && mine?.decision === 'tu-choi') return { tone: 'bad', title: `Bạn đã từ chối${on}`, quote: mine.comment || undefined }
+  if (row.outcome === 'approved' && mine?.decision === 'duyet') return { tone: 'good', title: `Bạn đã duyệt${on}`, quote: mine.comment || undefined }
   if (row.outcome !== 'open') return { tone: ({ approved: 'good', rejected: 'bad', cancelled: 'neutral', withdrawn: 'neutral' } as const)[row.outcome], title: row.outcome === 'withdrawn' ? `${T('nguoiGui')} đã rút lại${on}` : `${row.ending}${on}` }
   if (!row.step || automatic) return { tone: 'system', title: 'Hệ thống đang xử lý', text: 'Thường xong trong ít phút.' }
   if (row.taskId) return { tone: 'wait', icon: 'bell', title: `Đang chờ bạn: ${row.step.name}`, text: from && `Chờ${from}.` }
+  if (steps.some((s) => s.state === 'current' && s.supplement)) return { tone: 'wait', title: waitsForSender(from) }
   return { tone: 'current', title: standsAt(row.step.name, row.holder, from) }
 }
 

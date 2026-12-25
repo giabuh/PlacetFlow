@@ -157,7 +157,7 @@ export function impactOf({ request: r, slice, viewer, today, held }: {
     }
   }
 
-  if (head && r.amount >= T.nearThreshold * head && r.amount < head) {
+  if (head && r.amount >= T.nearThreshold * head && r.amount <= head) {
     add('budget.nearThreshold', 'budget', 'trung-binh', `Số tiền ${vnd(r.amount)} sát mức trưởng đơn vị được tự duyệt (${vnd(head)}).`,
       { amount: r.amount, headThreshold: head }, [here, { edge: 'chargedTo' }, { node: slice.budget!.key, label: slice.budget!.label }, { fact: `ngưỡng ${vnd(head)}` }])
   }
@@ -200,17 +200,18 @@ export function impactOf({ request: r, slice, viewer, today, held }: {
   const price = mid ? { amounts: sameAmounts.slice(-12), median: mid, amount: r.amount, diff: Math.round(((r.amount - mid) / mid) * 1000) / 1000 } : null
 
   // Anomaly: a split purchase, a shared contact, self-review, a first vendor.
-  if (head && r.amount < head) {
+  // The rules send up only what is above the threshold, so exactly the threshold is still the head's to decide.
+  if (head && r.amount <= head) {
     const group = peers.filter((p) => {
       const d = daysBetween(p.props.submittedAt, r.submittedAt)
       // A rejected request spent nothing and passed no approval, so it is no part of a split. Neither is what another department buys, nor what
       // this one buys elsewhere for something else: without a kind of cost, only the sender's own requests of the same process are alike.
       const own = p.props.submitter === r.submitter
-      return d >= 0 && d <= T.splitDays && p.props.amount < head && p.props.status !== 'rejected'
+      return d >= 0 && d <= T.splitDays && p.props.amount <= head && p.props.status !== 'rejected'
         && (own || p.props.unit === r.unit) && ((vendorKey && p.props.vendor === vendorKey) || (sameKind(p) && (own || Boolean(r.category))))
     })
     const total = sum(group) + r.amount
-    if (group.length && total >= head) {
+    if (group.length && total > head) {
       add('anomaly.split', 'anomaly', 'cao', `Có thể là một khoản bị chia nhỏ: cộng với ${group.length} đề nghị khác trong 14 ngày là ${vnd(total)}, vượt mức trưởng đơn vị được tự duyệt (${vnd(head)}).`,
         { count: group.length, total, headThreshold: head }, [here, ...atVendor, { fact: `cùng với: ${named(group, group.length)}` }], group.map((p) => p.key))
     }

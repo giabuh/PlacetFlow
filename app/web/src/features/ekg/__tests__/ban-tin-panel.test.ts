@@ -125,6 +125,7 @@ test('Giao người khác never offers a person the case they sent; without that
   await page.settle()
   assert.equal(page.el('giao-tam-nguoi-nv.hcth'), null)
   assert.match(page.text, /Đang giữ: Phạm Trưởng Phòng/)
+  assert.match(page.text, /Vì sao không thấy một người\?/)
   assert.match(page.text, /Không có trong danh sách: Phạm Trưởng Phòng \(đang giữ hồ sơ này\); Trần Thị Bích \(người gửi không tự duyệt\)\./)
   assert.ok(page.text.indexOf('Đinh Công Sơn') < page.text.indexOf('Bạn (Nguyễn Hiệu Trưởng)') && page.text.indexOf('Bạn (Nguyễn Hiệu Trưởng)') < page.text.indexOf('Lê Thu Hà'), 'heads, leaders, staff')
   await page.check('giao-tam-viec-task-od1', false)

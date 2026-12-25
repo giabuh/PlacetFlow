@@ -14,12 +14,13 @@ import { sapXep } from '../tro-ly/lam-giup.ts'
 import { api, type ApiOptions } from '../../core/api.ts'
 import { money, dateTime } from '../../core/format.ts'
 import { t, T } from '../../core/terms.ts'
+import { pages } from '../../layout/nav.ts'
 import { routeOf } from '../../core/router.ts'
 import { RUN, REFRESH, NAVIGATE, ROUTE } from '../../core/run.ts'
-import { AI_FILTERS, IMPACT_FILTERS, approveInBatches, batchable, filterQuery, forMe, inboxRows, processCounts, readFilter, waitingCount, type InboxFilter, type InboxFilterInput, type WorkItem } from './inbox.ts'
+import { AI_FILTERS, IMPACT_FILTERS, approveInBatches, batchable, filterQuery, filterTasks, forMe, inboxRows, processCounts, readFilter, waitingCount, type InboxFilter, type InboxFilterInput, type WorkItem } from './inbox.ts'
 import { nounOf, useApplications } from './applications.ts'
 import { sayDone } from './done.ts'
-import { DECISIONS, decided, handledRows, type HandledRow } from './handled.ts'
+import { DECISIONS, decidedLine, handledRows, type HandledRow } from './handled.ts'
 import { handledNow, toneOf } from '../../ui/status.ts'
 import { pageOf } from '../../ui/table.ts'
 import ClosedStep from './ClosedStep.vue'
@@ -86,21 +87,25 @@ const CHIPS = 5
 const LATE = '#qua'
 const processes = computed(() => {
   const key = filter.value.process
-  return !key || workflows.value.some((p) => p.key === key) ? workflows.value : [...workflows.value, { key, name: apps.value.get(key)?.name ?? key, count: 0 }]
+  const all = !key || workflows.value.some((p) => p.key === key) ? workflows.value : [...workflows.value, { key, name: apps.value.get(key)?.name ?? key, count: 0 }]
+  return filter.value.han ? all : all.map((p) => (p.key === key ? { ...p, count: lit.value } : p))
 })
 const late = computed(() => mine.value.filter((x) => x.overdue).length)
+// The chip that is lit counts what stands below it, narrowed as it is; any other what a press on it would show.
+const lit = computed(() => filterTasks(mine.value, filter.value).length)
 const many = computed(() => processes.value.length > CHIPS)
 const chips = computed(() => [
   { id: '', label: 'Tất cả' },
-  ...(late.value || filter.value.han ? [{ id: LATE, label: 'Quá hạn', count: late.value }] : []),
+  ...(late.value || filter.value.han ? [{ id: LATE, label: 'Quá hạn', count: filter.value.han ? lit.value : late.value }] : []),
   ...(many.value || processes.value.length < 2 && !filter.value.process ? [] : processes.value.map((p) => ({ id: p.key, label: p.name, count: p.count }))),
 ])
 const chip = computed({ get: () => (filter.value.han ? LATE : filter.value.process), set: (id) => { navigate('tasks', {}, filterQuery(id === LATE ? { han: 'qua' } : { process: id })) } })
 const options = computed(() => [{ value: '', label: `Mọi ${t('quyTrinh')}` }, ...processes.value.map((p) => ({ value: p.key, label: `${p.name} (${p.count})` }))])
 // What an old link or another page narrowed the list by, each with a way to let go of it.
 const extras = computed(() => {
-  const { buoc, ai, muc, process } = filter.value, name = (list: [string, string][], id: string) => list.find(([x]) => x === id)?.[1]
-  return ([['buoc', buoc && `Bước: ${mine.value.find((x) => (!process || x.processKey === process) && x.taskDefinitionKey === buoc)?.name || buoc}`], ['ai', ai && `Kiểm tra: ${name(AI_FILTERS, ai)}`], ['muc', muc && `Ảnh hưởng: ${name(IMPACT_FILTERS, muc)}`]] as [keyof InboxFilter, string][]).filter(([, label]) => label)
+  const { buoc, ai, muc, process, han } = filter.value, name = (list: [string, string][], id: string) => list.find(([x]) => x === id)?.[1]
+  // Beside the late ones no chip of a process is lit, so the process is named here.
+  return ([['process', han && process && `${T('quyTrinh')}: ${processes.value.find((p) => p.key === process)?.name ?? process}`], ['buoc', buoc && `Bước: ${mine.value.find((x) => (!process || x.processKey === process) && x.taskDefinitionKey === buoc)?.name || buoc}`], ['ai', ai && `Kiểm tra: ${name(AI_FILTERS, ai)}`], ['muc', muc && `Ảnh hưởng: ${name(IMPACT_FILTERS, muc)}`]] as [keyof InboxFilter, string][]).filter(([, label]) => label)
 })
 const narrowed = computed(() => Object.values(filter.value).some(Boolean) || !!query.value.trim())
 
@@ -196,7 +201,7 @@ watch([() => mine.value.length, hasReview], docGoiY)
           <UiIcon name="search" class="text-steel" />
           <input v-model="query" type="search" :placeholder="`Tìm ${noun}, bước…`" :aria-label="`Tìm theo ${noun}, bước, ${t('quyTrinh')} hoặc ${t('nguoiGui')}`" class="min-w-0 flex-1 bg-transparent text-body caret-blue outline-none placeholder:text-steel pointer-coarse:text-title" />
         </label>
-        <UiButton v-for="[id, label] in extras" :id="`bo-loc-${id}`" :key="id" size="sm" icon="x" wrap :aria-label="`Bỏ lọc ${label}`" @click="setFilter({ [id]: '' })">{{ label }}</UiButton>
+        <UiButton v-for="[id, label] in extras" :id="`bo-loc-${id}`" :key="id" size="sm" icon="x" wrap :aria-label="`Bỏ lọc ${label}`" @click="setFilter({ [id]: '', ...(id === 'process' && { buoc: '' }) })">{{ label }}</UiButton>
         <a v-if="filter.process && scope" id="open-app" :href="routeOf('app', { key: scope.key })" class="text-small font-semibold text-blue-deep underline underline-offset-2">Mở ứng dụng {{ scope.name }}</a>
         <UiButton v-if="eligible.length > 1" id="duyet-nhieu" class="ml-auto" :disabled="!!busy" @click="select">Duyệt nhiều {{ eligibleNoun }}</UiButton>
       </div>
@@ -251,14 +256,16 @@ watch([() => mine.value.length, hasReview], docGoiY)
       <UiPanel v-if="handled.length || !handledFailed" id="da-xu-ly" flush>
         <ul v-if="handledShown.length" class="divide-y divide-ash">
           <UiRow v-for="h in handledDrawn" :key="h.processInstanceId" :title="h.title || h.process || ''" :href="h.href ? `${h.href}?ve=tasks` : undefined"
-            :meta="[h.initiatorName, h.amount && money(h.amount), decided(h), dateTime(h.decidedAt), h.process !== h.title && h.process].filter(Boolean).join(' · ')">
+            :meta="[h.initiatorName, h.amount && money(h.amount), decidedLine(h), dateTime(h.decidedAt), h.process !== h.title && h.process].filter(Boolean).join(' · ')">
             <template #status><UiBadge :tone="toneOf('handled', h)">{{ handledNow(h) }}</UiBadge></template>
             <p v-if="h.escalation" class="mt-0.5 text-small text-steel">Tự động chuyển cấp: {{ h.escalation }}</p>
             <p v-if="h.issueError" class="mt-0.5 text-small text-red-deep">{{ h.issueError }}</p>
           </UiRow>
         </ul>
         <UiEmpty v-else-if="handled.length && !handledMore" :title="`Không tìm thấy ${t('hoSo')} phù hợp.`"><template #action><UiButton id="xem-het-da-xu-ly" @click="allHandled">Xem tất cả</UiButton></template></UiEmpty>
-        <UiEmpty v-else-if="!handled.length" :title="busy ? 'Đang tải…' : 'Bạn chưa xử lý việc nào.'" />
+        <UiEmpty v-else-if="!handled.length" :title="busy ? 'Đang tải…' : `Bạn chưa duyệt hay từ chối ${t('deNghi')} nào.`" :text="busy ? undefined : `Thẻ này giữ những ${t('hoSo')} bạn đã quyết định. Phần bổ sung bạn đã gửi nằm ở ${pages().mine.title}, dòng bạn đã kiểm tra nằm ở ${pages().registers.title}.`">
+          <template v-if="!busy" #action><UiButton id="ve-de-nghi" :href="routeOf('mine')">Mở {{ pages().mine.title }}</UiButton></template>
+        </UiEmpty>
         <div v-if="handledDrawn.length < handledShown.length" class="border-t border-ash px-4.5 py-3"><UiButton id="tim-them" size="sm" @click="upTo += SIZE">Xem thêm {{ Math.min(SIZE, handledShown.length - upTo) }} trong {{ handledShown.length }} {{ t('hoSo') }}</UiButton></div>
         <p v-if="handledNarrowed && handledMore" role="status" class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-ash px-4.5 py-3 text-small text-steel">
           <template v-if="handledRest === 'failed'">Chưa tìm được trong những {{ t('hoSo') }} cũ hơn.<UiButton id="tim-lai" size="sm" @click="emit('all-handled')">Thử lại</UiButton></template>

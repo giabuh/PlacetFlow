@@ -60,6 +60,7 @@ export type CaseLinks = { cases: Map<string, string>; tasks: Set<string> }
 // steps: what is done, where it stands and what is ahead (steps.ts), as far as this viewer may know.
 // names: suppliers among the values by name, with the number behind it. paper: the newest paper of the case, for whoever "Văn bản đã cấp" shows it to.
 export type RecordDetail = { row: RecordRow; events: { at: string; text: string }[]; done: string[]; steps: CaseStep[]
+  sender?: string // who sent it, by name, for whoever else works on the case; absent when no name is known
   names?: Record<string, string>; paper?: { id: string; issuedAt: string; revoked: boolean }
   told?: { sender: string | null; read: boolean } } // the viewer has no part in the case: a group of theirs is told of its result
 // GET /api/told: "Để bạn biết" on the home page. POST /api/told/:id/read takes one off it.

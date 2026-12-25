@@ -24,12 +24,17 @@ test('a first visit asks what to send, with at most six choices that open their 
 })
 
 test('a row says what is asked: what came back first, with the words of the reviewer, then the work of others', async () => {
-  const page = await mount({ tasks: list([task('t1'), task('t2', { mode: 'supplement', title: 'Giấy vay vốn' })]), requests: list([{ ...REQUEST, taskId: 't2', comment: 'Ghi rõ phường' }, { ...REQUEST, process_instance_id: 'pi-2', title: 'Đơn khác' }]) })
+  const page = await mount({ tasks: list([task('t1'), task('t2', { mode: 'supplement', title: 'Giấy vay vốn', question: 'Ghi rõ phường' })]), requests: list([{ ...REQUEST, taskId: 't2' }, { ...REQUEST, process_instance_id: 'pi-2', title: 'Đơn khác' }]) })
   assert.match(page.text, /Giấy vay vốn[\s\S]*Cần bạn bổ sung: Ghi rõ phường[\s\S]*Tờ trình t1[\s\S]*Trưởng phòng duyệt · Tờ trình · nv\.an gửi/)
   assert.equal(page.need('need-t2').props.href, '#/de-nghi/pi-1?tu=home', 'answered on the page of the request')
   assert.equal(page.need('need-t1').props.href, '#/viec/t1?tu=home')
   assert.match(page.text, /Đề nghị gần đây[\s\S]*Đơn khác/)
   assert.doesNotMatch(page.text, /Bạn muốn gửi gì/)
+})
+
+test('home warns of a case in the words of the list', async () => {
+  const page = await mount({ tasks: list([task('t1', { aiVerdict: 'khong-du-dieu-kien', aiBy: 'luat', ruleWhy: 'Vượt định mức còn lại' }), task('t2', { impactWhy: 'Ngân sách 101% sau khoản này' })]) })
+  assert.match(page.text, /Tờ trình t1[\s\S]*Không đủ điều kiện: Vượt định mức còn lại[\s\S]*Tờ trình t2[\s\S]*Ngân sách 101% sau khoản này/)
 })
 
 test('how long something waits reads as a length of time', async () => {
@@ -39,8 +44,8 @@ test('how long something waits reads as a length of time', async () => {
 
 test('a reminder stands under the work it is about', async () => {
   const page = await mount({ tasks: list([task('t1', { reminder: { by: 'Ban Giám đốc', at: '2020-01-02T06:58:00Z' } }), task('t2')]) })
-  assert.match(page.need('need-t1-nhac').text + page.text, /Ban Giám đốc nhắc lúc 13:58 ngày 02\/01/)
-  assert.equal(page.el('need-t2-nhac'), null)
+  assert.match(page.need('nhac-t1').text + page.text, /Ban Giám đốc nhắc lúc 13:58 ngày 02\/01/)
+  assert.equal(page.el('nhac-t2'), null)
 })
 
 test('five rows, then the way to all of them', async () => {
@@ -55,9 +60,17 @@ test('a register row that is due waits in the same list, opens its row and is no
   assert.match(page.text, /Máy in · TB-01[\s\S]*Đến hạn 20\/01\/2020, quá \d+ ngày · Sổ Thiết bị/)
   assert.ok(page.el('checked-i1') && page.find((p) => p.href === '#/so-du-lieu/b1/dong/i1'))
   assert.equal(page.el('needs-none'), null)
+  assert.match(String(page.find((p) => /text-red-deep/.test(String(p.class)))?.text), /quá \d+ ngày/)
   const lost = await mount({ dues: list([], { loaded: false, failed: 'Mất kết nối' }) })
   assert.match(lost.text, /Chưa tải được các dòng đến hạn trong sổ dữ liệu: Mất kết nối/)
   assert.equal(lost.el('needs-none'), null)
+})
+
+test('a register row that is late stands above work that can wait; one that is only near stays below it', async () => {
+  const day = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10)
+  const due = (item: string, days: number) => ({ book: 'b1', name: 'Thiết bị', item, code: item, label: null, due: day(days), recipient: 'ctsv' })
+  const page = await mount({ tasks: list([task('moi'), task('tre', { overdue: true, createTime: new Date(Date.now() - 5 * 864e5).toISOString() }), task('ve', { mode: 'supplement' })]), dues: list([due('BC-14', -14), due('HD-20', 20)]) })
+  assert.match(page.text, /trình tre[\s\S]*BC-14[\s\S]*quá 1[45] ngày[\s\S]*trình ve[\s\S]*trình moi[\s\S]*HD-20[\s\S]*còn (19|20) ngày/)
 })
 
 test('a half-filled form leads back to where it was, and is let go only after a question', async () => {
