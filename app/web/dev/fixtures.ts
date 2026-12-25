@@ -20,6 +20,7 @@ import { DEFAULT_TERMS } from '../../server/org/terms.ts'
 import { canStart } from '../../server/requests/catalog.ts'
 import { ADMIN_ROLE, NOT_ADMIN, manages as ownerOf, uploadRefusal as refusalOf } from '../../server/workflow/ownership.ts'
 import { parseXml, byTag, NS, dataObjects, processMeta } from '../../server/workflow/bpmn.ts'
+import { readsBudget } from '../../server/ekg/concepts.ts'
 import { impactOf } from '../../server/ekg/impact.ts'
 import { khaiNiemOf, soSanhNganSach } from '../../server/ekg/tu-dien.ts'
 import { goiYOf } from '../../server/tro-ly/goi-y.ts'
@@ -467,7 +468,11 @@ export function impactSlice(id: string) {
 
 // Spec 9 (Hỏi đáp), in the shapes of the BFF: GET /api/hoi-dap/quyen, POST /api/tro-ly, GET /api/hoi-dap/nut/:key and
 // GET /api/tasks/:id/tuong-tu.
-export const hoiDapQuyen = () => ({ xem: true })
+export const hoiDapQuyen = (who = 'tp') => ({ xem: true, nganSach: readsBudget(USERS[who]!.realm_access.roles, BULLETIN_UNITS.map((u) => u.nhom_truong)) })
+// api.ekg_hoi_ngan_sach for this account: the budgets of the units they head, all of them for the directors.
+export const hoiNganSach = (who: string, p: { unit?: string; year?: number } = {}) => bulletinRead().budgets
+  .filter((b) => (!p.unit || p.unit === b.unit) && readsBudget(USERS[who]!.realm_access.roles, [BULLETIN_UNITS.find((u) => u.ma_dv === b.unit)?.nhom_truong]))
+  .map((b) => ({ key: `Budget:${b.unit}:${p.year}`, label: `Ngân sách ${b.unitLabel} ${p.year}`, unit: b.unit, year: p.year, limit: b.limit, headThreshold: 10_000_000, approved: b.approved, pending: b.unit === 'hcth' ? 18_500_000 : 0 }))
 
 export const hoiDapAnswer = () => ({
   answer: { text: 'Năm nay Phòng Hành chính đã chi 38.500.000 đ cho 6 đề nghị đã duyệt; nhà cung cấp nhận nhiều nhất là Công ty In Mẫu (21.000.000 đ). Ngân sách văn phòng phẩm còn 11.500.000 đ trên hạn mức 50.000.000 đ.', by: 'ai' },
@@ -1943,7 +1948,7 @@ export const suyLuanBuoc = () => [
     { key: 'Process:de-nghi-khac', kind: 'Process', nhan: 'Đề nghị khác' }, { key: 'Clause:quy-che-chi#Điều 5', kind: 'Clause', nhan: 'Điều 5: Thẩm quyền duyệt chi' }] },
 ]
 export const suyLuanKetQua = () => ({
-  answer: { text: 'Gửi được, nhưng giá cao hơn 13% so với 3 lần mua laptop trước (trung vị 71 tr). Sau khoản này Phòng Marketing dùng 72% ngân sách năm; Trưởng phòng duyệt được vì dưới 100 tr. Đề nghị loại này hay bị trả vì thiếu báo giá so sánh, nên kèm sẵn.', by: 'ai' },
+  answer: { text: 'Gửi được, nhưng giá cao hơn 13% so với 3 lần mua laptop trước (thường gặp 71 tr). Sau khoản này Phòng Marketing dùng 72% ngân sách năm; Trưởng phòng duyệt được vì dưới 100 tr. Đề nghị loại này hay bị trả vì thiếu báo giá so sánh, nên kèm sẵn.', by: 'ai' },
   citations: [
     { key: 'Budget:mkt:2026', kind: 'Budget', kindLabel: 'Ngân sách', label: 'Ngân sách Phòng Marketing 2026', line: 'Hạn mức 600.000.000 đ', open: true },
     { key: 'Request:pi:lt-1', kind: 'Request', kindLabel: 'Đề nghị', label: 'Laptop cho nhóm thiết kế', line: 'Đã duyệt, 71.000.000 đ', open: true },
@@ -1957,12 +1962,12 @@ export const suyLuanKetQua = () => ({
   chi: { moTa: 'laptop', soTien: 80000000, donVi: 'mkt', loaiChi: null, donViTen: 'Phòng Marketing', loaiChiTen: null, goiY: {
     muc: 'luu-y', ketLuan: 'Gửi được, nhưng xem lại giá',
     chips: [
-      { ma: 'gia', muc: 'luu-y', nhan: 'Giá +13% so với 3 lần trước', canCu: [{ fact: 'trung vị 71 tr của 3 khoản cùng loại đã hoàn thành' }] },
-      { ma: 'ngan-sach', muc: 'luu-y', nhan: 'Ngân sách 72% sau khoản này', canCu: [{ fact: 'hạn mức 600 tr, đã dùng 350 tr' }] },
+      { ma: 'gia', muc: 'luu-y', nhan: 'Giá cao hơn mức thường gặp 13%', canCu: [{ fact: 'giá thường gặp 71 tr, theo 3 khoản cùng loại đã hoàn thành' }] },
+      { ma: 'ngan-sach', muc: 'luu-y', nhan: 'Ngân sách 72% sau khoản này', canCu: [{ fact: 'hạn mức 600 tr, đã duyệt 300 tr, đang chờ 50 tr' }] },
       { ma: 'ly-do', muc: 'luu-y', nhan: 'Hay bị trả vì: Thiếu báo giá so sánh', canCu: [{ fact: '4 đề nghị cùng loại' }] },
       { ma: 'tham-quyen', muc: 'ok', nhan: 'Trưởng phòng duyệt (≤ 100 tr)', canCu: [] },
     ],
-    nganSach: { han: 600000000, daDung: 350000000, khoanNay: 80000000, con: 170000000 },
+    nganSach: { han: 600000000, daDung: 300000000, khoanNay: 80000000, con: 220000000, dangCho: 50000000 },
     gia: { diem: [69000000, 71000000, 72000000], trungVi: 71000000, khoanNay: 80000000, chenh: 0.127 },
   } },
   cach: 'ai',

@@ -64,9 +64,8 @@ export function budgetRunOutLines(ns: BudgetRunOutInput | null | undefined, toda
     const pend = shares.hasPending ? ns.pending! : 0
     const rem = ns.limit! - ns.approved! - pend
     if (shares.hasPending) {
-      const rest = shares.over
-        ? `vượt ${vnd(-rem)} nếu duyệt hết các khoản đang chờ`
-        : `còn lại ${vnd(rem)} (${shares.leftPct}% hạn mức) nếu duyệt hết các khoản đang chờ`
+      const now = rem + pend
+      const rest = `${now < 0 ? `đã vượt ${vnd(-now)}` : `còn lại ${vnd(now)}`}, nếu duyệt hết các khoản đang chờ thì ${shares.over ? `thiếu ${vnd(-rem)}` : `còn ${vnd(rem)} (${shares.leftPct}% hạn mức)`}`
       out.push(`Tỷ lệ hạn mức: đã duyệt ${shares.approvedPct}% hạn mức, đang chờ ${shares.pendingPct}% (tính cả khoản đang chờ là ${shares.withPendingPct}%); ${rest}`)
     } else if (hasPendingField) {
       const rest = shares.over ? `đã vượt ${vnd(-rem)}` : `còn lại ${vnd(rem)} (${shares.leftPct}% hạn mức)`

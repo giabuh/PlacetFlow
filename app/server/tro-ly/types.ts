@@ -370,7 +370,8 @@ export type GoiYChip = {
 
 export type GoiYNganSach = {
   han: number
-  daDung: number
+  daDung: number // approved
+  dangCho?: number // of others, still waiting
   khoanNay: number
   con: number
 }
@@ -580,6 +581,7 @@ export type QuyenKhaNang = {
   coDuyet?: boolean
   coNhac?: boolean
   coGiaoTam?: boolean
+  coNganSach?: boolean
 }
 
 export type KhaNangNut =

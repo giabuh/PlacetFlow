@@ -182,3 +182,11 @@ test('real data queries, specific-task questions, drafting requests and approval
     assert.equal(nhanKhaNang(q, trang), null, `must not hijack: ${q}`)
   }
 })
+
+test('a budget question is offered only to somebody it can answer; anybody else reads who may see budgets', () => {
+  const p = nhanKhaNang('ban co the giup toi tra ngan sach khong?', null)!
+  const xem = (coNganSach: boolean) => traLoiKhaNang(p, { quyen: { ...SENDER_ONLY, coNganSach }, trang: null }).khaNang!.muc![0]!
+  assert.deepEqual([xem(true).dieuKien, xem(true).nut[0]!.nhan], ['', 'Hỏi ngân sách phòng mình'])
+  assert.match(xem(false).dieuKien, /chỉ trưởng phòng đó, Kế toán và Ban Giám đốc xem được/)
+  assert.deepEqual(xem(false).nut.map((b) => b.nhan), ['Hỏi đề nghị của tôi'])
+})

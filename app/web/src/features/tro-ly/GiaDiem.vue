@@ -34,8 +34,10 @@ const tone = computed(() => {
 const ariaLabel = computed(() => {
   const { khoanNay, trungVi, chenh } = props.gia
   const pct = Math.round(Math.abs(chenh) * 100)
-  if (!pct) return `Khoản này ${gon(khoanNay)}, bằng trung vị ${gon(trungVi)}`
-  return `Khoản này ${gon(khoanNay)}, ${chenh > 0 ? 'cao hơn' : 'thấp hơn'} trung vị ${gon(trungVi)} ${pct}%`
+  if (!pct) return `Khoản này ${gon(khoanNay)}, đúng giá thường gặp ${gon(trungVi)}`
+  // From twice the usual on, a share says nothing any more.
+  if (chenh >= 1) return `Khoản này ${gon(khoanNay)}, gấp ${String(Math.round((1 + chenh) * 10) / 10).replace('.', ',')} lần giá thường gặp ${gon(trungVi)}`
+  return `Khoản này ${gon(khoanNay)}, ${chenh > 0 ? 'cao hơn' : 'thấp hơn'} giá thường gặp ${gon(trungVi)} ${pct}%`
 })
 </script>
 
@@ -44,7 +46,7 @@ const ariaLabel = computed(() => {
     <span class="shrink-0 text-micro text-fog">{{ gon(low) }}</span>
     <div class="min-w-0 flex-1">
       <div class="relative h-4 text-micro text-fog">
-        <span class="absolute bottom-0 whitespace-nowrap" :style="labelStyle(medianAt)">trung vị {{ gon(gia.trungVi) }}</span>
+        <span class="absolute bottom-0 whitespace-nowrap" :style="labelStyle(medianAt)">thường gặp {{ gon(gia.trungVi) }}</span>
       </div>
       <div class="relative flex h-4 items-center">
         <span class="h-1 w-full rounded-pill bg-paper" aria-hidden="true"></span>

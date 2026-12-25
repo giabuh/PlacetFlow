@@ -6,6 +6,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Ctx } from '../index.ts'
 import { HttpError } from '../errors.ts'
 import { orDown } from './gateway-errors.ts'
+import { readsBudget } from './concepts.ts'
 import { GRAPH_DOWN, NOT_FOUND } from './hoi-dap.ts'
 import { expenseTask } from './routes.ts'
 import type { HoiDapNodeResponse, HoiDapQuyenResponse, HoiDapSimilarResponse } from './types.ts'
@@ -15,10 +16,11 @@ const hoiDap = ctx.hoiDap
 
 app.get('/api/hoi-dap/quyen', async (req: FastifyRequest): Promise<HoiDapQuyenResponse> => {
   try {
-    return { xem: ((await hoiDap.catalog(req.user)) as { expense?: unknown } | null)?.expense === true }
+    const cat = await hoiDap.catalog(req.user) as { expense?: unknown; units?: Array<{ head?: string | null }> } | null
+    return { xem: cat?.expense === true, nganSach: readsBudget(req.user.roles ?? [], (cat?.units ?? []).map((u) => u.head)) }
   } catch (err) {
     req.log.warn({ err, detail: (err as { detail?: unknown }).detail }, 'hoi dap catalog failed')
-    return { xem: false }
+    return { xem: false, nganSach: false }
   }
 })
 
