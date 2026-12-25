@@ -61,9 +61,7 @@ function allowReturn(id: string) {
   const n = nodeOf(id) as ApprovalNode
   ctx.ops(withJoins(ctx.props.graph, [{ op: 'setProps', id, path: 'props.decisions', value: [...n.props.decisions, 'bo-sung'] }]))
 }
-// The open editor shows the fields and the rules itself; only what a lookup is for stands nowhere else.
-const SHOWN = 3
-const closed = (id: string) => ctx.props.readonly || ctx.props.opened !== id
+const SHOWN = 3 // rules on a card; the rest is one press away
 const flip = (key: string) => { ctx.adding.value = ctx.adding.value === key ? null : key }
 const hold = (el: unknown) => { ctx.editor.value = el as StepEditorRef | null }
 const last = (item: StepItem) => item.ways.find((w) => w.port === (mainPort(nodeOf(item.id)) ?? w.port))
@@ -79,10 +77,11 @@ const last = (item: StepItem) => item.ways.find((w) => w.port === (mainPort(node
           <div class="flex min-w-0 flex-1 flex-col gap-0.5">
             <h3 class="text-body font-semibold text-charcoal wrap-anywhere">{{ sayOf(item.id).name }}</h3>
             <p v-if="nodeOf(item.id).kind !== 'branch' && sayOf(item.id).text !== `${sayOf(item.id).name}.`" class="text-body text-slate wrap-anywhere">{{ sayOf(item.id).text }}</p>
-            <p v-if="sayOf(item.id).detail && (closed(item.id) || nodeOf(item.id).kind === 'lookup')" class="text-small text-slate wrap-anywhere">{{ sayOf(item.id).detail }}</p>
-            <template v-if="sayOf(item.id).rules.length && closed(item.id)">
+            <p v-if="sayOf(item.id).detail" class="text-small text-slate wrap-anywhere">{{ sayOf(item.id).detail }}</p>
+            <!-- The open editor lists the rules itself. -->
+            <template v-if="sayOf(item.id).rules.length && (ctx.props.readonly || ctx.props.opened !== item.id)">
               <ul class="mt-1 flex list-disc flex-col gap-1 pl-4 text-small text-slate wrap-anywhere"><li v-for="(r, k) in sayOf(item.id).rules.slice(0, SHOWN)" :key="k">{{ r }}</li></ul>
-              <UiDisclosure v-if="sayOf(item.id).rules.length > SHOWN" :summary="`và ${sayOf(item.id).rules.length - SHOWN} quy tắc khác`">
+              <UiDisclosure v-if="sayOf(item.id).rules.length > SHOWN" :summary="`và ${sayOf(item.id).rules.length - SHOWN} ${nodeOf(item.id).kind === 'screening' ? 'tiêu chí' : 'quy tắc'} khác`">
                 <ul class="flex list-disc flex-col gap-1 pl-4 text-small text-slate wrap-anywhere"><li v-for="(r, k) in sayOf(item.id).rules.slice(SHOWN)" :key="k">{{ r }}</li></ul>
               </UiDisclosure>
             </template>

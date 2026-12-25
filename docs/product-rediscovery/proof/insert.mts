@@ -71,9 +71,10 @@ try {
   assert.equal(await page.locator('#i-pl-cf-price').count(), 0)
   console.log('redo and operation form passed')
   const detail = page.getByRole('combobox', { name: 'Chi tiết khối' })
-  await detail.selectOption('detail')
+  const show = async (name: string) => { await detail.click(); await page.getByRole('option', { name }).click() }
+  await show('Chi tiết khối: đầy đủ')
   await node.getByText(/Chưa chọn mục/).waitFor()
-  await detail.selectOption('compact')
+  await show('Chi tiết khối: thu gọn')
   await node.getByText(/Chưa chọn mục/).waitFor({ state: 'detached' })
   await page.locator('#c-more').click()
   await page.locator('[data-item=import]').click()
