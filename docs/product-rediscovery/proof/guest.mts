@@ -146,7 +146,7 @@ try {
   await admin.locator('#enroll-fee').fill('180000')
   await capture(admin,'reception')
   await button('Ghi danh').click()
-  await admin.getByText('Đã ghi danh Mai An').waitFor()
+  await admin.locator('[data-notice]:visible').getByText('Đã ghi danh Mai An').waitFor()
   await button('Ghi danh học viên').click()
   await admin.locator('#enroll-phone:enabled').waitFor()
   assert.equal(await row.count(),0)

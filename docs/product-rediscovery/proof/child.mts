@@ -48,7 +48,7 @@ try {
   await capture(admin,'child')
   await admin.locator('[aria-label="Sơ đồ"]').focus()
   await admin.keyboard.press('Control+v')
-  await admin.getByText('Đã dán 2 khối',{exact:true}).waitFor()
+  await admin.locator('[data-notice]:visible').getByText('Đã dán 2 khối',{exact:true}).waitFor()
   await admin.locator('.vue-flow__node[data-id="group:nhom2"]').waitFor()
   assert.deepEqual(errors,[])
   console.log('Grouped staff steps, copied a reusable block and downloaded a draft with selected ports.')

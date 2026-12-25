@@ -43,7 +43,7 @@ try {
   await button('Ghi danh').click()
   await page.waitForURL(url => !url.hash.includes('ghiDanh'))
   await dialog.waitFor({state:'hidden'})
-  await page.getByText("Đã ghi danh Minh Trang", { exact: true }).waitFor()
+  await page.locator('[data-notice]:visible').getByText("Đã ghi danh Minh Trang", { exact: true }).waitFor()
   await page.reload()
   await button('Ghi danh học viên').waitFor()
   assert.equal(requests.filter(r=>r.endsWith('/enroll')).length,1)
