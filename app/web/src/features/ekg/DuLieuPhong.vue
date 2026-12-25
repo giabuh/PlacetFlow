@@ -82,7 +82,7 @@ const sources = computed(() => {
 })
 type Source = (typeof sources.value)[number]
 const single = computed(() => new Set(sources.value.map((s) => s.unit)).size <= 1)
-const way = (s: Source) => (s.tep ? 'Tải tệp' : s.group?.muc === 'ghi' ? 'đọc và sửa thẳng trong phần mềm của phòng' : 'đọc từ phần mềm của phòng')
+const way = (s: Source) => (s.tep ? 'tệp tải lên' : s.group?.muc === 'ghi' ? 'đọc và sửa thẳng trong phần mềm của phòng' : 'đọc từ phần mềm của phòng')
 const metaOf = (s: Source) => [!single.value && s.unit, `${number(s.rows, 0)} dòng`, s.file?.docLuc ? `cập nhật ${readAgo(s.file.docLuc)}` : way(s)].filter(Boolean).join(' · ')
 
 const sheet = ref<{ what: 'nguoi' | 'lich-su'; file: Mine } | null>(null)

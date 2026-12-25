@@ -151,7 +151,7 @@ export const figureLine = (f: UnitFigures | null | undefined): string => (f ? `H
 // A change of the organization since the chosen day, in one line: only the fields that differ. truoc/sau are the node's
 // fields (Unit { label, head }, Budget { limit, headThreshold }, Process { label, version }) or null when it did not exist.
 const FIELDS: Record<string, Array<[string, string, boolean?]>> = {
-  Unit: [['label', 'Tên'], ['head', 'Trưởng']],
+  Unit: [['label', 'Tên'], ['head', 'Vai trò duyệt']],
   Budget: [['limit', 'Hạn mức', true], ['headThreshold', 'Ngưỡng trưởng đơn vị', true]],
   Process: [['label', 'Tên'], ['version', 'Phiên bản']],
 }

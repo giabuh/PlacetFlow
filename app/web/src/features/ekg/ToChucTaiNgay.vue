@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Tổ chức tại ngày (spec 3, C5): the units, their heads and money as they stood on a past day beside today, and what
+<!-- Tổ chức tại ngày (spec 3, C5): the units, the roles that approve for them and their money as they stood on a past day beside today, and what
      changed since that day. GET /api/theo-ngay answers both days. Tra cứu shows it when its date is not today. -->
 <script setup lang="ts">
 import { ref, computed, inject, watch, onBeforeUnmount } from 'vue'
@@ -42,7 +42,7 @@ const rows = computed(() => (answer.value ? unitRows(answer.value.ngay, answer.v
 const changes = computed(() => answer.value?.ngay.thay_doi ?? [])
 const columns = computed(() => [
   { key: 'label', label: T('donVi'), primary: true },
-  { key: 'head', label: 'Người đứng đầu', class: 'min-w-40' },
+  { key: 'head', label: 'Vai trò duyệt', class: 'min-w-40' },
   { key: 'then', label: 'Tại ngày', class: 'min-w-60' },
   { key: 'now', label: 'Hôm nay', class: 'min-w-60' },
 ])
