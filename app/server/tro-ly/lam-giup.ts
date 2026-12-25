@@ -14,7 +14,7 @@ import type { AiQueue, AppPoster, AppReader, ChuanBiResult, HanhDongCard, LamGiu
 const MAU: Record<string, Array<[cau: string, can?: keyof QuyenKhaNang]>> = {
   'hop-viec': [['duyệt giúp các hồ sơ hợp lệ dưới 5tr', 'coDuyet'], ['hôm nay tôi nên duyệt gì trước?', 'coDuyet'], ['nhắc người duyệt các hồ sơ kẹt', 'coNhac'], ['đề nghị của tôi đến đâu rồi?']],
   'ho-so': [['trả lại, thiếu báo giá'], ['từ chối vì vượt ngân sách'], ['hồ sơ này có vượt ngân sách không?']],
-  'tong-quan': [['nhắc người duyệt các hồ sơ kẹt', 'coNhac'], ['giao tạm hồ sơ kẹt cho Hà vì trưởng phòng đi công tác', 'coGiaoTam'], ['phòng nào sắp hết ngân sách?'], ['nhà cung cấp nào được mua nhiều nhất?'], ['đề nghị của tôi đến đâu rồi?']],
+  'tong-quan': [['nhắc người duyệt các hồ sơ kẹt', 'coNhac'], ['giao tạm hồ sơ kẹt cho Hà vì trưởng phòng đi công tác', 'coGiaoTam'], ['phòng nào sắp hết ngân sách?', 'coNganSach'], ['nhà cung cấp nào được mua nhiều nhất?'], ['đề nghị của tôi đến đâu rồi?']],
 }
 const khongLamDuoc = (loai: string | undefined, quyen: QuyenKhaNang | null): string => `Trợ lý chưa hiểu việc bạn muốn làm. Ở trang này bạn có thể nói: ${(MAU[loai!] ?? MAU['hop-viec']!).filter(([, can]) => !can || !quyen || quyen[can]).slice(0, 3).map(([c]) => `"${c}"`).join(', ')}.`
 const QUICK = 'duyệt giúp các hồ sơ hợp lệ'

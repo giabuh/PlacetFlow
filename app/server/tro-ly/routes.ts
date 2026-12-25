@@ -10,6 +10,7 @@ import { nhanKhaNang, traLoiKhaNang } from './kha-nang.ts'
 import { nhanSuaNhap } from './de-nghi.ts'
 import { laCauHoi } from '../ekg/duong-tat.ts'
 import { viewerOf } from '../ekg/ban-tin.ts'
+import { readsBudget } from '../ekg/concepts.ts'
 import { MIN, MAX } from './lenh.ts'
 import { thongKe, KENH, KET_QUA } from './nhat-ky.ts'
 import type { AppPoster, AppReader, DeNghiDraft, GoiYViecResponse, HoiDapStep, Kenh, KetQua, LiveSources, NganSachRow, NhatKyQuyenResponse, NhatKyResponse, PageContext, PageRef, QuyenKhaNang, SlashCommandBody, TroLyResponse } from './types.ts'
@@ -100,6 +101,7 @@ export function troLyRoutes(app: FastifyInstance, { troLy, troLyWeb = troLy, tro
       coDuyet: roles.some((r) => reviewing.has(r)),
       coNhac: viewer.leader || viewer.heads.length > 0,
       coGiaoTam: viewer.leader,
+      coNganSach: viewer.heads.length > 0 || readsBudget(roles),
     }
   })
 

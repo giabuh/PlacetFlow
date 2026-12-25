@@ -14,7 +14,7 @@ import UiIconButton from '../../ui/UiIconButton.vue'
 
 const TroChuyen = defineAsyncComponent({ loader: () => import('./TroChuyen.vue'), loadingComponent: PageLoading, errorComponent: PageLoading })
 
-defineProps<{ busy?: string }>()
+defineProps<{ busy?: string; nganSach?: boolean }>()
 const open = defineModel<boolean>('open', { default: false })
 const unread = defineModel<boolean>('unread', { default: false })
 const wanted = ref(open.value)
@@ -111,7 +111,7 @@ onBeforeUnmount(() => {
           <UiIconButton icon="x" label="Đóng trợ lý" @click="close" />
         </header>
         <div class="flex min-h-0 flex-1 flex-col" :class="!ready && 'p-4'">
-          <TroChuyen v-if="wanted" ref="talk" :busy="busy" :covers="!docked" @ready="loaded" @answered="unread = !open" @hide="close" @show="open = true" />
+          <TroChuyen v-if="wanted" ref="talk" :busy="busy" :ngan-sach="nganSach" :covers="!docked" @ready="loaded" @answered="unread = !open" @hide="close" @show="open = true" />
         </div>
       </section>
     </div>

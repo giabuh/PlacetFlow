@@ -463,7 +463,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     return just.length && found.budget ? { ...found, budget: { ...found.budget, justApproved: { count: just.length, amount: just.reduce((sum, h) => sum + h.amount!, 0) } } } : found
   }
   if (get && /^\/tasks\/[\w-]+\/tuong-tu$/.test(route)) return F.similarRequests()
-  if (get && route === '/hoi-dap/quyen') return F.hoiDapQuyen()
+  if (get && route === '/hoi-dap/quyen') return F.hoiDapQuyen(who)
   if (route === '/tro-ly' && !get) return F.hoiDapAnswer()
   if (get && route.startsWith('/hoi-dap/nut/')) {
     const key = decodeURIComponent(route.slice('/hoi-dap/nut/'.length))
@@ -1124,6 +1124,7 @@ async function rules() {
   const gw = async (_token: string, path: string, opts?: { body?: { p?: Record<string, unknown> } }) => (path.endsWith('ekg_hoi_nut') ? F.hoiNut(String(opts?.body?.p?.key))
     // The requests that pay a supplier: whoever approves reads those of others, a sender only their own.
     : path.endsWith('ekg_hoi_ho_so') && opts?.body?.p?.vendor ? { rows: [{ key: 'Request:pi:hd-001', label: 'In ấn tài liệu sự kiện cuối năm', props: { submitter: who === 'sv' ? user.preferred_username : 'nv.hcth' } }] }
+    : path.endsWith('ekg_hoi_ngan_sach') ? F.hoiNganSach(who, opts?.body?.p)
     : path.endsWith('ekg_hoi_danh_muc')
     ? { units: F.BULLETIN_UNITS.map((u) => ({ code: u.ma_dv, name: u.ten, head: u.nhom_truong, member: u.ma_dv === 'hcth' && who !== 'sv' })), processes: F.processes.map((p) => ({ key: p.key, name: p.name })), categories: [], vendors: F.SUPPLIERS.map(({ key, label }) => ({ key, name: label })), years: [2026] }
     : path.endsWith('ekg_hoi_tong_hop') && who !== 'sv' ? { count: 9, amount: 212_000_000, groups: F.SUPPLIERS.map(({ key, label, count, amount }) => ({ group: key, label, count, amount })) }
@@ -1142,14 +1143,14 @@ async function suyLuan(body: Record<string, unknown>, signal: AbortSignal | unde
     if (failing) { failing = false; return [...one('hieu', 'Đọc câu hỏi'), ['loi', { message: 'Trợ lý đang bận, thử lại sau ít phút.' }]] }
     const leader = user.realm_access.roles.includes('ban-giam-doc'), reviews = state.tasks.length > 0
     const kn = nhanKhaNang(cau, page)
-    if (kn) return [...one('hieu', 'Xem khả năng hỗ trợ'), ['ket-qua', { ...plain, ...traLoiKhaNang(kn, { trang: page, quyen: { coGui: true, coDuyet: reviews, coNhac: leader, coGiaoTam: leader } }) }]]
+    if (kn) return [...one('hieu', 'Xem khả năng hỗ trợ'), ['ket-qua', { ...plain, ...traLoiKhaNang(kn, { trang: page, quyen: { coGui: true, coDuyet: reviews, coNhac: leader, coGiaoTam: leader, coNganSach: F.hoiDapQuyen(who).nganSach } }) }]]
     const v = nhanViec(cau, page), cb = createChuanBi({ get, post })
     const h = v.viec === 'duyet-nhanh' ? await cb.duyetNhanh({ text: cau, tien: v.tien }) : v.viec === 'xep-viec' ? await cb.xepViec() : v.viec === 'nhac' ? await cb.nhac({ text: cau })
       : v.viec === 'soan-y-kien' && page?.loai === 'ho-so' ? await cb.soanYKien({ taskId: page.id, quyetDinh: v.quyetDinh, lyDo: v.lyDo }) : null
     if (h) return [...one('trang', 'Đọc trang đang mở'), ...one('lam-giup', 'Chuẩn bị việc'), ['ket-qua', { ...plain, ...(h.khongCo ? { answer: { text: h.khongCo, by: 'tro-ly' } }
       : { answer: { text: `${h.tieuDe}. Bạn xem lại rồi bấm xác nhận.`, by: 'tro-ly' }, hanhDong: { ...h, troLy: { viec: v.viec, cau } } }) }]]
     // What the server answers by rule, with no model: the server's own service over the mock's data.
-    if (huongDan(cau) || laCauHoi(cau) || hoiNhaCungCap(cau) || /vấn đề|van de|rủi ro|^nhà cung cấp/i.test(cau) || (tachCau(cau).length > 1 && !/\d/.test(cau)) || (!F.model.on && !/mua|thuê|laptop|mực|ngân sách|chi |bao nhiêu/i.test(cau))) {
+    if (huongDan(cau) || laCauHoi(cau) || hoiNhaCungCap(cau) || /còn (bao nhiêu|lại)|con (bao nhieu|lai)|sắp hết|sap het/i.test(cau) || /vấn đề|van de|rủi ro|^nhà cung cấp/i.test(cau) || (tachCau(cau).length > 1 && !/\d/.test(cau)) || (!F.model.on && !/mua|thuê|laptop|mực|ngân sách|chi |bao nhiêu/i.test(cau))) {
       const out = await (await rules()).ask({ username: user.preferred_username, token: '', roles: user.realm_access.roles }, cau, { truoc: body.truoc as never, nguon: {
         deNghiCuaToi: async () => state.requests.map((r) => ({ id: r.process_instance_id, title: r.title, status: r.status, process: r.process })), guiDuoc: async () => F.processes.map((p) => p.name) } })
       return [...one('hieu', 'Đọc câu hỏi'), ['ket-qua', { ...out, trang: page }]]

@@ -97,7 +97,7 @@ import type { FormFieldView } from './features/requests/Fields.vue'
 
 type AppProcess = Omit<ProcessCatalogItem, 'name' | 'fields'> & { name?: string; fields: FormFieldView[] }
 type LienThongQuyen = Partial<Pick<LienThongQuyenResponse, 'banDo' | 'taoSo'>> & Pick<LienThongQuyenResponse, 'xem' | 'quanTri'>
-type HoiDapQuyen = Pick<HoiDapQuyenResponse, 'xem'>
+type HoiDapQuyen = HoiDapQuyenResponse
 type IssuingQuyen = DocumentPermissionResponse
 
 type TokenClaims = NonNullable<typeof kc.tokenParsed> & { family_name?: string; given_name?: string; name?: string; preferred_username: string }
@@ -135,7 +135,7 @@ const apps = sharedList(() => api<WorkspaceSummary[]>('/workspaces').then((list)
 // The places outside the workspace (apps.json): the account, the outside assistant, Chat.
 const portal = sharedList(() => api<AppsResponse>('/apps').then((r) => r?.apps ?? []), [])
 const hangCho = sharedList(() => api<HangChoData>('/hang-cho'), { nhom: [], dangGoi: null, cho: [] })
-const hoiDap = sharedList(() => api<HoiDapQuyen>('/hoi-dap/quyen'), { xem: false })
+const hoiDap = sharedList(() => api<HoiDapQuyen>('/hoi-dap/quyen'), { xem: false, nganSach: false })
 // Whether the user gets the Văn bản page: Ban Giám đốc or a group that issued papers.
 const issuing = sharedList(() => api<IssuingQuyen>('/documents/quyen'), { capPhat: false })
 const leads = roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
@@ -373,8 +373,8 @@ function showNews() {
 const reviewer = computed(() => canReview(roles, roleCatalog.value))
 const uploads = ref(false) // the person may put files of a unit in (DuLieuPhong.vue asks)
 const createsRegisters = computed(() => roles.includes('quan-tri-quy-trinh') || !!lienThong.value.taoSo) // the head of a unit too
-// Who opens a new kind of request for this person, as the assistant says it (hoiAi of server/ekg/duong-tat.ts); the administrator does it.
-const contact = computed(() => roles.includes('quan-tri-quy-trinh') || !lienThong.loaded && !lienThong.failed ? undefined : lienThong.value.taoSo ? `Quản trị ${t('quyTrinh')}` : `trưởng ${t('donVi')} của bạn`)
+// Who opens a new kind of request, as the assistant says it (hoiAi of server/ekg/duong-tat.ts); the administrator does it.
+const contact = computed(() => roles.includes('quan-tri-quy-trinh') ? undefined : `Quản trị ${t('quyTrinh')}`)
 const hasRegisters = ref(roles.includes('quan-tri-quy-trinh'))
 const registersKnown = ref(hasRegisters.value)
 const navCtx = computed(() => ({ roles, studioCount: studioCount.value, apps: apps.value, registers: hasRegisters.value || createsRegisters.value, reviewer: reviewer.value, mcp: portal.value.some((a) => a.id === 'mcp'), taskCount: waitingCount(tasks.news ?? tasks.value, dues.value), hasInsights: insightProcesses.value.length > 0, processes: processes.value, processesFailed: !!processes.failed, lienThong: lienThong.value.xem, hangCho: coHang(hangCho.value) ? tongCho(hangCho.value) : undefined, capPhat: issuing.value.capPhat, thietBi: devices.value }))
@@ -589,7 +589,7 @@ onBeforeUnmount(() => {
     <Settings v-if="route.name === 'settings' && allowed" :busy="busy" :setup="shown('setup', navCtx)" />
     <PackInstall v-if="route.name === 'setup' && allowed" :busy="busy" @installed="loadRoles" />
   </AppShell>
-  <TroLy v-if="hasAssistant" v-model:open="assistantOpen" v-model:unread="assistantUnread" :busy="busy" />
+  <TroLy v-if="hasAssistant" v-model:open="assistantOpen" v-model:unread="assistantUnread" :busy="busy" :ngan-sach="hoiDap.value.nganSach" />
   <QuickSearch :open="searchOpen" :apps="apps.value" :pages="searchPages" :data="searchData" :assistant="hasAssistant" :processes="processes.value" :requests="requests.value" :tasks="tasks.value"
     :handled="handled.value.rows" :documents="searchDocs" :docs-page="canSeeDocs" :documents-error="searchDocsError"
     @close="searchOpen = false" @navigate="openFound" @ask="(q: string) => askAssistant(q, { gui: true })" />

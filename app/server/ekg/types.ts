@@ -2353,6 +2353,7 @@ export type HoiDapUserLike = {
 
 export type HoiDapQuyenResponse = {
   xem: boolean
+  nganSach: boolean // may read the budget of some unit: only then is a question about one offered
 }
 
 export type HoiDapNodeResponse = {
