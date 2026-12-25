@@ -648,12 +648,14 @@ function nhaCungCap(step: RawPlanStep, facts: DuongTatFact[]): { text: string; i
   if (all?.ten !== 'Tất cả') return null
   const ky = step.nam || step.thoi_gian ? periodText({ nam: step.nam as number | undefined, thoi_gian: step.thoi_gian as string | undefined }) : 'từ trước đến nay'
   const dau = step.don_vi ? valueOf(all, 'Phạm vi') ?? ky : ky
+  // Without a time the total holds more than any figure of the overview: say from when, and what else is in it.
+  const since = valueOf(all, 'Có dữ liệu từ năm')
   const rows = facts.slice(1).filter((f) => f.ten && f.ten !== 'Không rõ' && valueOf(f, 'Tổng tiền') !== null)
     .sort((a, b) => amountOf(valueOf(b, 'Tổng tiền')) - amountOf(valueOf(a, 'Tổng tiền')))
   if (!rows.length) return { text: `Trong các đề nghị đã hoàn thành bạn được xem, ${dau}, chưa có đề nghị nào ghi nhà cung cấp.`, ids: [all.id] }
   const item = (f: DuongTatFact): string => `${f.ten}: ${valueOf(f, 'Tổng tiền')}, ${valueOf(f, 'Số đề nghị')} đề nghị`
   const [top, ...rest] = rows.slice(0, 4)
-  return { text: `Mua nhiều nhất theo số tiền, ${dau}: ${item(top!)}.${rest.length ? ` Tiếp theo:${dong(rest.map(item))}\n` : ' '}Chỉ tính các đề nghị đã hoàn thành mà bạn được xem.`,
+  return { text: `Mua nhiều nhất theo số tiền, ${dau}: ${item(top!)}.${rest.length ? ` Tiếp theo:${dong(rest.map(item))}\n` : ' '}${since ? `Số này gồm mọi khoản có trong dữ liệu tổ chức từ năm ${since}, kể cả khoản chi cũ không gửi qua hệ thống, nên có thể nhiều hơn số trên trang Tổng quan. ` : ''}Chỉ tính các đề nghị đã hoàn thành mà bạn được xem.`,
     ids: [all.id, ...rows.slice(0, 4).map((f) => f.id)] }
 }
 
