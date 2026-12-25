@@ -15,14 +15,21 @@ import type { HandledRow } from './handled.ts'
 type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
 const props = defineProps({ next: String,
   // What this person handled, read again after the decision: where the case stands now.
-  handled: { type: Array as PropType<Pick<HandledRow, 'processInstanceId' | 'waitingFor' | 'ending' | 'holder' | 'paper'>[]>, default: () => [] },
+  handled: { type: Array as PropType<Pick<HandledRow, 'processInstanceId' | 'waitingFor' | 'ending' | 'holder' | 'withSender' | 'paper' | 'ahead'>[]>, default: () => [] },
   callApi: { type: Function as PropType<CallApi>, default: api } })
 const box = ref<HTMLElement | null>(null), said = ref<HTMLElement | null>(null)
+// What the system does now, by the names the process gives its steps.
+function ahead({ paper, ahead = [] }: Pick<HandledRow, 'paper' | 'ahead'>): string {
+  const sure = ahead.filter((s) => !s.maybe), maybe = ahead.filter((s) => s.maybe).map((s) => `“${s.name}”`).join(', ')
+  if (paper === 'issuing') return `Hệ thống đang làm bước “${sure.at(-1)?.name ?? `Cấp ${t('vanBan')}`}”.`
+  if (!sure.length) return maybe ? `Tiếp theo có thể là ${maybe}.` : 'Hệ thống đang hoàn tất.'
+  return `Tiếp theo là bước “${sure[0]!.name}”${maybe && `, trước đó có thể qua ${maybe}`}.`
+}
 const onward = computed(() => {
   const row = done.value?.approved && props.handled.find((h) => h.processInstanceId === done.value!.approved)
   if (!row) return ''
   if (row.ending) return row.paper === 'issued' ? `Đã cấp ${t('vanBan')}, không còn bước nào nữa.` : `Không còn bước nào nữa: ${row.ending}.`
-  return !row.waitingFor || row.waitingFor === 'Đang xử lý tự động' ? `Hệ thống đang ${row.paper === 'issuing' ? `cấp ${t('vanBan')}` : 'làm bước tiếp theo'}, bạn không cần làm gì.` : `Tiếp theo: ${row.holder ? holderText(row.holder) : row.waitingFor}.`
+  return !row.waitingFor || row.waitingFor === 'Đang xử lý tự động' ? `${ahead(row)} Bạn không cần làm gì.` : `Tiếp theo: ${row.holder ? holderText(row.holder) : row.waitingFor}.`
 })
 const applying = ref<'' | 'busy' | 'on'>(''), error = ref('')
 watch(done, async (now) => {

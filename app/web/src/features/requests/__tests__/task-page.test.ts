@@ -6,7 +6,7 @@ import { taskDetail } from '../../../../dev/fixtures.ts'
 import { apiError } from '../../../core/api-error.ts'
 import { RUN } from '../../../core/run.ts'
 import { forgetForms } from '../keep-forms.ts'
-import { answersOf } from '../step-answers.ts'
+import { answersOf, finishedHere } from '../step-answers.ts'
 
 beforeEach(() => forgetForms())
 const open = async (callApi: (path: string) => unknown, props: object = {}) => {
@@ -27,6 +27,17 @@ test('a step somebody else finished is no error: it says so and offers the next 
   assert.match(back.text, /Người gửi đã rút lại hồ sơ này/)
   assert.equal(back.el('viec-tiep'), null)
   back.unmount()
+})
+
+test('whoever finished the step a moment ago is not told that a colleague did', async () => {
+  finishedHere.add('task-1')
+  try {
+    const page = await open(() => { throw apiError(404, { code: 'TASK_CLOSED', message: 'x' }) })
+    assert.match(page.text, /Bạn vừa xong việc này[\s\S]*đã được ghi nhận/)
+    assert.doesNotMatch(page.text, /người khác/)
+    assert.equal(page.need('viec-tiep').props.href, '#/viec/b')
+    page.unmount()
+  } finally { finishedHere.clear() }
 })
 
 test('a step that could not be read can be tried again; meanwhile the page has its shape', async () => {

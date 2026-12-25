@@ -35,7 +35,7 @@ test('a warning: "Xem lại <topic>", the worst chip first, at most 4 chips', ()
   assert.equal(g.ketLuan, 'Xem lại giá')
   assert.equal(g.nut, 'duyet')
   assert.deepEqual(g.chips.map((c) => [c.ma, c.muc]), [['gia', 'luu-y'], ['anomaly.newVendor', 'luu-y'], ['budget.usage', 'ok'], ['knockon.recurring', 'ok']])
-  assert.equal(g.chips[0].nhan, 'Giá +14% so với thường lệ')
+  assert.equal(g.chips[0].nhan, 'Giá cao hơn mức thường gặp 14%')
   assert.deepEqual(g.gia, { diem: [69e6, 70e6, 72e6], trungVi: 70e6, khoanNay: 80e6, chenh: 0.143 })
 })
 
@@ -71,7 +71,14 @@ test('a grave warning is never followed by the advice to approve, nor by a leadi
 test('a price 30% above the median blocks', () => {
   const g = goiYOf({ budget: null, price: { amounts: [10e6, 10e6, 10e6], median: 10e6, amount: 13e6, diff: 0.3 }, factors: [] })
   assert.equal(g.muc, 'chan')
-  assert.equal(g.ketLuan, 'Nên yêu cầu bổ sung: giá +30% so với thường lệ')
+  assert.equal(g.ketLuan, 'Nên yêu cầu bổ sung: giá cao hơn mức thường gặp 30%')
+})
+
+test('from twice the usual price on it is told how many times that is, not a share', () => {
+  const says = (diff: number) => goiYOf({ budget: null, price: { amounts: [1e6, 1e6, 1e6], median: 1e6, amount: (1 + diff) * 1e6, diff }, factors: [] }).ketLuan
+  assert.equal(says(25.67), 'Nên yêu cầu bổ sung: giá gấp 26,7 lần mức thường gặp')
+  assert.equal(says(1), 'Nên yêu cầu bổ sung: giá gấp 2 lần mức thường gặp')
+  assert.equal(says(0.99), 'Nên yêu cầu bổ sung: giá cao hơn mức thường gặp 99%')
 })
 
 test('nothing known: grey, "Chưa đủ dữ liệu để gợi ý"', () => {

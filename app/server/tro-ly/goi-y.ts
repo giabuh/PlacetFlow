@@ -56,7 +56,8 @@ function chipOf(x: ImpactFactor): DimensionChip {
 }
 function priceChip(p: ImpactPrice): DimensionChip {
   const muc: GoiYMuc = p.diff >= T.priceBlock ? 'chan' : p.diff >= T.priceWarn ? 'luu-y' : 'ok'
-  const nhan = muc === 'ok' ? 'Giá đúng mức thường lệ' : `Giá +${pct(p.diff)} so với thường lệ`
+  // From twice the usual on, a share says nothing any more: "+2567%".
+  const nhan = muc === 'ok' ? 'Giá đúng mức thường gặp' : p.diff >= 1 ? `Giá gấp ${one(1 + p.diff)} lần mức thường gặp` : `Giá cao hơn mức thường gặp ${pct(p.diff)}`
   return { ma: 'gia', chieu: 'precedent', muc, nhan, canCu: [{ fact: `trung vị ${gon(p.median)} của ${p.amounts.length} khoản cùng loại đã hoàn thành` }], lienQuan: [] }
 }
 

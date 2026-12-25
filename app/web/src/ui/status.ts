@@ -2,6 +2,7 @@
 // One mapping from process states to badge tones, so every screen colours the same state the same way.
 
 import { holderText, type Holder } from '../../../server/requests/holder.ts'
+import { t } from '../core/terms.ts'
 export { verdictLabel } from '../../../server/requests/verdict.ts'
 export const DOCUMENT_LABEL: Record<string, string> = { 'hop-le': 'Còn hiệu lực', 'het-han': 'Hết hạn', 'da-thu-hoi': 'Đã thu hồi' }
 
@@ -11,7 +12,7 @@ export const IMPACT_LABEL: Record<string, string> = { thap: 'Thấp', 'trung-bin
 export type Tone = 'current' | 'system' | 'good' | 'wait' | 'bad' | 'neutral'
 export type ToneKind = 'request' | 'handled' | 'preflight' | 'lookup' | 'deploy' | 'service' | 'account' | 'impact' | 'verdict' | 'document'
 export type RequestStatusLike = { done?: boolean; running?: boolean; status: string; taskId?: string | null; guidance?: { holder?: Holder } }
-export type HandledLike = { waitingFor?: string | null; ending?: string | null; holder?: Holder | null }
+export type HandledLike = { waitingFor?: string | null; ending?: string | null; holder?: Holder | null; withSender?: boolean }
 export type PreflightLike = { missing?: unknown[]; verdict?: string | null }
 export type DeployLike = { replaces?: unknown }
 export type TimelineStepLike = { state: string; decision?: string | null; issue?: boolean }
@@ -37,8 +38,8 @@ export function toneOf(kind: ToneKind, value: unknown): Tone {
     return (value as RequestStatusLike).running ? 'system' : (value as RequestStatusLike).taskId ? 'wait' : 'current'
   }
   if (kind === 'handled') {
-    const { waitingFor, ending } = value as HandledLike ?? {}
-    return ending ? toneOf('request', { done: true, status: ending }) : waitingFor === 'Đang xử lý tự động' ? 'system' : 'current'
+    const { waitingFor, ending, withSender } = value as HandledLike ?? {}
+    return ending ? toneOf('request', { done: true, status: ending }) : withSender ? 'wait' : waitingFor === 'Đang xử lý tự động' ? 'system' : 'current'
   }
   if (kind === 'preflight') return (value as PreflightLike | null | undefined)?.missing?.length ? 'wait' : toneOf('verdict', (value as PreflightLike | null | undefined)?.verdict)
   if (kind === 'lookup') return value ? 'good' : 'wait'
@@ -49,7 +50,7 @@ export function toneOf(kind: ToneKind, value: unknown): Tone {
 }
 
 // Where a handled case is now: its ending, or the step it waits for.
-export const handledNow = ({ waitingFor, ending, holder }: HandledLike): string => ending ?? (!waitingFor || waitingFor === 'Đang xử lý tự động' ? 'Đang xử lý tự động' : standsAt(waitingFor, holder))
+export const handledNow = ({ waitingFor, ending, holder, withSender }: HandledLike): string => ending ?? (withSender ? waitsForSender() : !waitingFor || waitingFor === 'Đang xử lý tự động' ? 'Đang xử lý tự động' : standsAt(waitingFor, holder))
 
 // The tone of one timeline step ({ state, decision? }, see UiStepper) and, when the timeline's graph is known, its node:
 // the issuing step is the system's, a step that may not happen ('maybe') is a condition.
@@ -61,6 +62,9 @@ export function stepTone(step: TimelineStepLike, node: { issue?: boolean } | nul
 
 // Where an open step is: with whom, as the server says it, else its name. from: " từ <a time>".
 export const standsAt = (step: string, holder?: Holder | null, from = ''): string => holder ? holderText(holder, from) : `Đang ở bước “${step}”${from}`
+
+// The same step for everybody but its sender, who reads "Cần bạn bổ sung".
+export const waitsForSender = (from = ''): string => `Chờ ${t('nguoiGui')} bổ sung${from}`
 
 // The state of a request row or timeline ({ done, running, status, taskId? }) for its sender: the outcome, or who has it now. taskId is
 // the sender's own task.

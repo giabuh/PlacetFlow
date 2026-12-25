@@ -10,7 +10,7 @@ import { isDestination } from '../../../../server/studio/presentation.ts'
 import { api, type ApiOptions } from '../../core/api.ts'
 import { money } from '../../core/format.ts'
 import { REFRESH } from '../../core/run.ts'
-import { config, t } from '../../core/terms.ts'
+import { config, t, T } from '../../core/terms.ts'
 import { ruleVerdict } from '../../ui/status.ts'
 import UiActionBar from '../../ui/UiActionBar.vue'
 import UiAlert from '../../ui/UiAlert.vue'
@@ -38,7 +38,6 @@ import { reviewOf } from './review-points.ts'
 import SendNotice from './SendNotice.vue'
 import { givenValues } from './step-answers.ts'
 import StepNotes from './StepNotes.vue'
-import UnitRegisters from './UnitRegisters.vue'
 import { caseTitleOf, type TaskDetailView } from './task-view.ts'
 import { useCaseData } from './use-case-data.ts'
 import { useStepAnswers } from './use-step-answers.ts'
@@ -76,9 +75,9 @@ const isSupplement = computed(() => !isReview.value && !isStaff.value)
 const confirmation = computed(() => isLienThong(props.task))
 const inline = computed(() => !!props.presentation)
 
-const { proposal, proposalError, proposalLoading, impact, impactError, impactLoading, similar, daXem } = useCaseData({ task: () => props.task, mode: () => mode.value, given: () => props.impact, callApi: props.callApi })
+const { proposal, proposalError, proposalLoading, impact, impactError, impactLoading, similar, registers, daXem } = useCaseData({ task: () => props.task, mode: () => mode.value, given: () => props.impact, callApi: props.callApi })
 const rule = computed(() => ruleVerdict(props.task.rule))
-const review = computed(() => reviewOf({ rule: rule.value, impact: impact.value, ai: props.task.ai, changes: props.task.changes, reply: props.task.revisions?.at(-1)?.reply, revisedAt: props.task.revisions?.at(-1)?.at, approvedAt: props.task.approvedAt, escalation: props.task.escalation, issueError: props.task.issueError, empty: props.task.empty }))
+const review = computed(() => reviewOf({ rule: rule.value, impact: impact.value, ai: props.task.ai, changes: props.task.changes, reply: props.task.revisions?.at(-1)?.reply, revisedAt: props.task.revisions?.at(-1)?.at, approvedAt: props.task.approvedAt, escalation: props.task.escalation, issueError: props.task.issueError, empty: props.task.empty, model: config.value.ai }))
 
 const caseTitle = computed(() => caseTitleOf(props.task, props.record ?? (props.listed ? { title: props.listed } : undefined)))
 const facts = computed(() => [caseTitle.value, props.task.amount ? money(props.task.amount) : '', props.task.initiator ? senderName(props.task) : ''].filter(Boolean).join(' · '))
@@ -216,14 +215,14 @@ const split = computed(() => hasFacts.value && isReview.value)
 const formFirst = computed(() => props.factsLast || (isStaff.value && !props.record))
 // Beside an open case stand its steps, so what to check against follows in the same column there.
 const wide = computed(() => hasAside.value && !inline.value && !props.record)
-const hasAside = computed(() => !isSupplement.value && !confirmation.value && !!(props.task.linked?.length || impact.value || similar.value || props.task.revisions?.length || props.task.lastComment))
-const question = computed(() => (isSupplement.value && !props.inRequest && props.task.lastComment ? String(props.task.lastComment) : ''))
+const hasAside = computed(() => !isSupplement.value && !confirmation.value && !!(props.task.linked?.length || registers.value || impact.value || similar.value || props.task.revisions?.length || props.task.lastComment))
+const question = computed(() => (isSupplement.value && props.task.lastComment ? String(props.task.lastComment) : ''))
 </script>
 
 <template>
   <form :id="formId" class="flex flex-col gap-4" novalidate @submit.prevent="isReview ? undefined : send()">
     <UiAlert v-if="task.reminder" id="nhac-viec" tone="wait">{{ reminded(task.reminder) }}. Việc này đã quá hạn.</UiAlert>
-    <UiAlert v-if="question" tone="wait">
+    <UiAlert v-if="question && !inRequest" tone="wait">
       <p class="font-semibold text-amber">Yêu cầu bổ sung</p>
       <p class="mt-0.5 whitespace-pre-line wrap-anywhere">{{ question }}</p>
     </UiAlert>
@@ -236,8 +235,6 @@ const question = computed(() => (isSupplement.value && !props.inRequest && props
         <CaseFacts v-if="hasFacts" :class="formFirst && 'order-last'" :task="task.id" :title="task.page?.context || (isStaff ? `Nội dung ${noun}` : `Nội dung ${t('deNghi')}`)" :details="task.details ?? []" :empty="task.empty" :changes="task.changes" :staff-data="task.staffData" :layout="task.page?.layout" :call-api="props.callApi" />
         <ReviewPoints v-if="split" part="later" :review="review" />
 
-        <UnitRegisters v-if="isReview && !confirmation && !task.ownRequest" :task="task.id" :call-api="props.callApi" />
-
         <UiPanel v-if="pageForm.length" :data-palette="task.page?.layout?.palette" :title="isSupplement ? 'Nội dung cần bổ sung' : task.page?.heading || 'Bạn cần điền'">
           <div class="flex flex-col gap-4">
             <UiAlert v-if="resumed && !task.ownRequest" id="dien-do"><p>Đây là nội dung bạn đã điền dở ở bước này.{{ addAgain ? ` Tệp, ảnh, chữ ký và vị trí không được giữ, bạn cần thêm lại: ${addAgain}.` : '' }}</p></UiAlert>
@@ -245,27 +242,29 @@ const question = computed(() => (isSupplement.value && !props.inRequest && props
             <StepNotes v-if="task.page?.layout" :layout="task.page.layout" section="form" />
             <fieldset class="m-0 grid min-w-0 border-0 p-0" :disabled="task.ownRequest || undefined"
               :class="[task.page?.layout?.columns !== 1 && 'md:grid-cols-2', task.page?.layout?.density === 'compact' ? 'gap-2' : 'gap-4']"><Fields ref="fields" :key="task.id" v-model="values" :fields="pageForm" :task="task.id" :definition="task.processDefinitionId" :call-api="props.callApi" @upload="upload" /></fieldset>
-            <UiField v-if="isSupplement" id="f-tra-loi" :label="`Nhắn ${t('nguoiDuyet')} (nếu cần)`" hint="Ví dụ: đã sửa mục nào, hoặc vì sao không bổ sung được.">
+            <!-- The question once more, where it is answered: after a long form nobody remembers it. -->
+            <div v-if="question" id="cau-hoi" class="rounded-input bg-amber-tint px-3.5 py-2.5"><p class="text-small font-semibold text-amber">{{ T('nguoiDuyet') }} hỏi</p><p class="mt-0.5 whitespace-pre-line wrap-anywhere">{{ question }}</p></div>
+            <UiField v-if="isSupplement" id="f-tra-loi" :label="`Trả lời ${t('nguoiDuyet')}`" hint="Viết đã sửa mục nào, hoặc vì sao không bổ sung được. Không bắt buộc nếu bạn đã sửa ở trên.">
               <textarea id="f-tra-loi" v-model="reply" rows="2" maxlength="2000" :class="[textarea, 'field-sizing-content min-h-20 max-h-80 resize-y']"></textarea>
             </UiField>
           </div>
         </UiPanel>
         <div v-if="unchanged" id="unchanged" ref="notice">
           <UiAlert tone="wait" role="alert">
-            <p class="max-w-prose">Bạn chưa sửa mục nào và chưa nhắn gì cho {{ t('nguoiDuyet') }}. Vẫn gửi?</p>
+            <p class="max-w-prose">Bạn chưa sửa mục nào và chưa trả lời {{ t('nguoiDuyet') }}. Vẫn gửi?</p>
             <template #action><UiButton size="sm" :disabled="!!busy" @click="sendUnchanged">Vẫn gửi</UiButton><UiButton size="sm" variant="quiet" @click="unchanged = false">Sửa tiếp</UiButton></template>
           </UiAlert>
         </div>
         <SendNotice v-if="!bar?.isOpen" :class="formFirst && 'order-last'" :problem="problem" :unsure="unsure" :busy="!!busy" @check="checkSent" />
       </div>
       <aside v-if="hasAside" id="case-aside" class="flex min-w-0 flex-col gap-4" aria-label="Để đối chiếu">
-        <CaseEvidence :linked="task.linked ?? []" :similar="similar" :revisions="task.revisions ?? []" :last-comment="task.lastComment" :impact="impact" :rest="review.rest" :noun="noun" :ask="presentation !== 'dialog'" />
+        <CaseEvidence :linked="task.linked ?? []" :registers="registers" :similar="similar" :revisions="task.revisions ?? []" :last-comment="task.lastComment" :impact="impact" :rest="review.rest" :noun="noun" :ask="presentation !== 'dialog'" />
       </aside>
     </div>
     <CaseEvidence v-if="isSupplement && !inRequest && task.revisions?.length" :linked="[]" :similar="null" :revisions="task.revisions" :impact="null" :rest="[]" :noun="noun" />
 
     <DecisionBar v-if="isReview" ref="bar" v-model:texts="texts" v-model:chosen="chosen" :form="task.form" :facts="facts" :noun="noun" :failed="rule?.tone === 'bad'" :confirmation="confirmation"
-      :lead="impactLoading || impactError ? 'none' : review.lead" :own="task.ownRequest ? `Bạn là ${t('nguoiGui')} ${noun} này nên không tự duyệt được. ${task.ownRequestNote ?? ''}` : undefined" :passkey="task.needsPasskey" :writes="confirmation ? [] : task.ghi"
+      :lead="impactLoading || impactError ? 'none' : review.lead" :gravest="confirmation ? undefined : review.gravest" :own="task.ownRequest ? `Bạn là ${t('nguoiGui')} ${noun} này nên không tự duyệt được. ${task.ownRequestNote ?? ''}` : undefined" :passkey="task.needsPasskey" :writes="confirmation ? [] : task.ghi"
       :draftable="config.ai && !confirmation" :filled="filled" :inline="inline" :busy="!!busy" :blocked="blocked" :problem="problem" :unsure="unsure" :ready="ready" @send="decide" @check="checkSent" @draft="draft" />
     <component :is="inline ? 'div' : UiActionBar" v-else v-bind="inline ? { class: 'flex justify-end border-t border-ash pt-4' } : {}">
       <template v-if="!inline && task.needsPasskey" #info>Bước này cần xác nhận bằng vân tay hoặc khuôn mặt.</template>

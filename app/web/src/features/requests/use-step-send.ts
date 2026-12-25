@@ -7,7 +7,7 @@ import { kc } from '../../core/api.ts'
 import { isNoAnswer, type ApiError } from '../../core/api-error.ts'
 import { REFRESH, RUN } from '../../core/run.ts'
 import type { CallApi } from '../workspace/live.ts'
-import { caseOf, closedStep, closedText, dropAnswers, loseAnswers, readCase, settle } from './step-answers.ts'
+import { caseOf, closedStep, closedText, dropAnswers, finishedHere, loseAnswers, readCase, settle } from './step-answers.ts'
 import { savePending, takePending, tokenFresh, type PendingDecision, type SeenImpact } from './step-up.ts'
 
 type TaskLike = { id: string; name: string; needsPasskey?: boolean; processKey?: string | null; processInstanceId?: string }
@@ -111,6 +111,7 @@ export function useStepSend(ways: Ways) {
       throw e
     }
     ways.over.value = true
+    finishedHere.add(id)
     dropAnswers(id)
     await ways.sent()
   }

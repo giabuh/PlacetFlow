@@ -5,7 +5,7 @@ import { register } from 'node:module'
 import assert from 'node:assert/strict'
 import { ref } from 'vue'
 import { mountSfc } from '../../../../dev/mount-sfc.mts'
-import { NAVIGATE, ROUTE } from '../../../core/run.ts'
+import { NAVIGATE, REFRESH, ROUTE } from '../../../core/run.ts'
 
 register('./api-feed-hook.mts', import.meta.url) // after mount-sfc's hook, so it answers first
 
@@ -23,7 +23,7 @@ const GROUPS = (phieu: unknown[] = [], o: Record<string, unknown> = {}) => ({ ng
 
 type Sent = [string, { method?: string; body?: unknown } | undefined]
 async function mount(answers: Record<string, unknown> = {}, props: Record<string, unknown> = {}, query: Record<string, string> = {}) {
-  const sent: Sent[] = [], uploads: boolean[] = []
+  const sent: Sent[] = [], uploads: boolean[] = [], refreshed: number[] = []
   const all: Record<string, unknown> = { '/lien-thong/cua-toi': MINE(), '/lien-thong/ban-do': MAP(), '/lien-thong/phieu': GROUPS(), ...answers }
   ;(globalThis as Record<string, unknown>).__api = async (path: string, o?: Sent[1]) => {
     sent.push([path, o])
@@ -32,9 +32,9 @@ async function mount(answers: Record<string, unknown> = {}, props: Record<string
     return structuredClone(a)
   }
   const route = ref({ name: 'lienThong', params: {}, query })
-  const page = await mountSfc('features/ekg/DuLieuPhong.vue', { ...props, onUploads: (can: boolean) => uploads.push(can), provide: { [NAVIGATE]: () => {}, [ROUTE]: route } })
+  const page = await mountSfc('features/ekg/DuLieuPhong.vue', { ...props, onUploads: (can: boolean) => uploads.push(can), provide: { [NAVIGATE]: () => {}, [ROUTE]: route, [REFRESH]: async () => { refreshed.push(1) } } })
   for (let i = 0; i < 6; i++) await page.settle()
-  return { page, sent, uploads, all }
+  return { page, sent, uploads, all, refreshed }
 }
 
 test('nothing to do: no such part, the files with their age, and a head may upload', async () => {
@@ -78,13 +78,14 @@ test('what a file cannot do leads to a register: made here by whoever may, and o
 })
 
 test('two values that differ stand in the row, and following the other department is one confirmed press', async () => {
-  const { page, sent } = await mount({ '/lien-thong/ban-do': MAP([conflict()]), '/tasks/tk-3/lien-thong': PROPOSAL })
+  const { page, sent, refreshed } = await mount({ '/lien-thong/ban-do': MAP([conflict()]), '/tasks/tk-3/lien-thong': PROPOSAL })
   assert.match(page.text, /Cần bạn xử lý \(1\)/)
   assert.match(page.text, /Phòng bạn ghi 190355550770, Phòng Mua hàng ghi 190355550777/)
   await page.press('Sửa theo …0777')
   await page.press('Sửa theo'); await page.settle(); await page.settle()
   assert.deepEqual(sent.find(([p, o]) => p === '/tasks/tk-3' && o?.method === 'POST')![1]!.body, { values: { decision: 'da-sua' } })
   assert.equal(sent.filter(([p]) => p === '/lien-thong/ban-do').length, 2, 'the list is read again')
+  assert.equal(refreshed.length, 1, 'and the work of the whole page, which held this task')
 })
 
 test('keeping one\'s own value asks why; a refusal stays in the sheet', async () => {

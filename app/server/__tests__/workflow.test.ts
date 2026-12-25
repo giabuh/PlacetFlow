@@ -454,6 +454,15 @@ test('a process with neither a rule nor criteria keeps its message', async (t) =
   assert.equal(state.dmnInput, undefined)
 })
 
+test('only the sender reads in the list what they are asked at their supplement, and never why the rules failed', async (t) => {
+  const vars = { title: 'Đi xe buýt', initiator: 'sv1', comment: ' Bạn ghi rõ phường ', ruleOk: false, ruleReasons: 'Hết lượt' }
+  const row = async (task: object, user: WorkflowState['user']) => (await (await fixture(t, { user, queryTasks: [{ id: 't1', name: 'Bước', processDefinitionId: 'xac-nhan-sinh-vien:1:7', variables: Object.entries(vars).map(([name, value]) => ({ name, value })), ...task }] })).call('/api/tasks', undefined, 'GET')).json()[0]
+  const mine = await row({ taskDefinitionKey: 'supplement', assignee: 'sv1' }, { username: 'sv1', roles: ['sinh-vien'] })
+  assert.deepEqual([mine.question, mine.ruleWhy], ['Bạn ghi rõ phường', null])
+  const review = await row({ taskDefinitionKey: 'ctsvReview' }, { username: 'officer', roles: ['ctsv'] })
+  assert.deepEqual([review.question, review.ruleWhy], [null, 'Hết lượt'])
+})
+
 test('a definition still carrying the old flag answers unavailable before submitting, as the worker does', async (t) => {
   const old = '<dataObject id="aiNoteReview" name="aiNoteReview" itemSubjectRef="xsd:string"><extensionElements><flowable:value>true</flowable:value></extensionElements></dataObject>'
   const { call } = await fixture(t, { bpmnXml: BPMN_XML.replace(dataObject('screeningCriteria'), old), reviewContent: async () => assert.fail('no review') })
@@ -546,7 +555,7 @@ test('handled list asks Flowable for the processes this user approved', async (t
   assert.equal(res.statusCode, 200, res.body)
   assert.deepEqual(state.handledQuery!.variables, [{ name: 'approvers', value: '%,tp.hcth,%', operation: 'like', type: 'string' }])
   assert.equal(state.handledQuery!.finished, undefined, 'the finished ones too')
-  assert.deepEqual(res.json().rows[0], { processInstanceId: 'p1', process: 'Duyệt tờ trình', title: 'Máy chiếu', initiatorName: null, amount: null, decision: null, decidedAt: null, waitingFor: 'Ban Giám đốc duyệt', holder: null, ending: null, endedAt: null,
+  assert.deepEqual(res.json().rows[0], { processInstanceId: 'p1', process: 'Duyệt tờ trình', title: 'Máy chiếu', initiatorName: null, amount: null, decision: null, decidedAt: null, waitingFor: 'Ban Giám đốc duyệt', holder: null, withSender: false, ahead: [], ending: null, endedAt: null,
     escalation: 'Vượt định mức còn lại của đơn vị', issueError: null, paper: null, href: null })
 })
 

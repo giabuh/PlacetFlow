@@ -161,14 +161,14 @@ try {
     assert.equal(await page.locator('#viec-moi').count(), 0)
   }
 
-  // Old addresses: one task, one process, all of it; a task that is gone says so.
+  // Old addresses: one task, one process, all of it; a task this person finished says so.
   await open('tp', 'bang-cong-viec?mot=duyet-to-trinh&viec=task-tp1')
   await at(/^#\/viec\/task-tp1$/)
   await button('Duyệt').click()
   await sheet.locator('#gui-quyet-dinh').click()
   await note.waitFor()
   await page.evaluate(() => { location.hash = '#/viec/task-tp1' })
-  await page.getByText('Việc này không còn chờ bạn').waitFor()
+  await page.getByText('Bạn vừa xong việc này').waitFor()
   await open('tp', 'bang-cong-viec?mot=duyet-to-trinh&kieu=panel')
   await at(/^#\/viec\?quy-trinh=duyet-to-trinh$/)
   await open('tp', 'bang-cong-viec?mot=duyet-to-trinh&hai=de-nghi-khac')

@@ -290,6 +290,8 @@ export type TaskSummary = {
   reminder: Reminder | null
   aiVerdict: unknown
   aiBy?: VerdictBy // with aiVerdict: who found it
+  ruleWhy: string | null // the first reason why the rules failed, for whoever may read it on the case
+  question: string | null // at the sender's own supplement: what they are asked
   ownRequest: boolean
   escalation: string | null
   processKey: string | null
@@ -385,6 +387,8 @@ export type HandledRequestItem = {
   decidedAt: string | null
   waitingFor: string | null // null once it has ended
   holder: Holder | null // who has it now, when this person may know
+  withSender: boolean // it waits for its sender to supplement it
+  ahead: { name: string; maybe?: true }[] // while no person has it: the steps that come, the paper last. maybe: only some cases pass it
   ending: string | null // how it ended (workflow/progress.ts endWord)
   endedAt: string | null
   escalation: string | null

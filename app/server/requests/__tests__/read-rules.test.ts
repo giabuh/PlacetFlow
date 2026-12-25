@@ -132,6 +132,11 @@ test('a restricted approval sees chosen staff input, and an earlier comment only
   assert.deepEqual(body.form.map((f: { id: string }) => f.id), ['decision', 'comment', 'exceptionNote'], 'its own form is whole')
 })
 
+test('the list says why the rules failed to whoever reads it on the case, and to nobody else', async (t) => {
+  const why = async (reads?: string[]) => (await (await fixture(t, 'approval1', reads)).call('GET', '/api/tasks')).json()[0].ruleWhy
+  assert.deepEqual([await why(), await why(['title', 'cb_don_vi']), await why([])], ['SECRET-reason', null, null])
+})
+
 test('approvalTrail opens what earlier reviewers said, and nothing else', async (t) => {
   for (const step of ['approval1', 'staff1'] as const) {
     const { call } = await fixture(t, step, ['title', 'approvalTrail'])

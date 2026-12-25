@@ -108,6 +108,7 @@ const toRow = (row?: string) => navigate(row ? 'registerRow' : 'register', { id:
       <UiAlert v-if="told" id="share-result" :tone="told.alone ? 'wait' : 'good'">
         <p class="font-semibold">{{ told.alone ? 'Đã lưu, nhưng chưa có ai khác xem được sổ này' : `Đã chia sẻ ${sheet.name}` }}</p>
         <p v-for="line in told.lines" :key="line">{{ line }}</p>
+        <p v-if="!told.alone && sheet.units?.length">Khi duyệt {{ t('deNghi') }} của {{ t('donVi') }} bạn, ai xem được sổ sẽ thấy sổ ở mục “Dữ liệu đối chiếu”.</p>
       </UiAlert>
       <UiAlert v-if="waiting && sheet.edit" id="import-waiting" tone="info">Bạn đang nhập dở một bảng vào sổ này.<template #action><UiButton size="sm" :href="routeOf('registerImport', { id })">Nhập tiếp</UiButton></template></UiAlert>
       <DueList id="register-dues" :title="`${mine.length} dòng đến hạn, chờ bạn kiểm tra`" :dues="mine" here @done="load" />
