@@ -28,7 +28,7 @@ echo 'PUBLIC_URL=http://192.168.1.20:9080' >> .env    # địa chỉ điểm và
   - **Cửa sổ 4, vận hành quy trình:** `qt.quytrinh` (quản trị quy trình, giữ vai trò `qt-tai-chinh` nên quản lý được ba quy trình chi).
 - Khởi động model AI: ở cửa sổ 4 mở **Quản lý quy trình › Quy trình**, **Tạo quy trình**, **Để AI vẽ theo mô tả**, bấm **Vẽ giúp tôi** một lần với một câu bất kỳ rồi bỏ bản nháp. Với khối A, lần đầu sau khi bật profile `ollama` còn phải đợi tải model (khoảng 2,5 GB). Với khối B hoặc C, bước này kiểm luôn khóa API và mạng; trang **Trạng thái hệ thống** chỉ kiểm có khóa, không gọi thử.
 - Phiếu dự phòng: sau `reset-demo.sh`, cho `nv.mkt` gửi một đề nghị mua sắm nhỏ (ví dụ văn phòng phẩm 2 triệu), `tp.mkt` duyệt, rồi ghi lại mã phiếu (cuối địa chỉ in dưới mã QR). Không thu hồi phiếu này. Làm xong trước giờ demo để nó không nằm trong Việc cần làm.
-- Mỗi lần duyệt thật làm giảm định mức còn lại của Phòng Marketing; chỉ diễn tập một lần rồi chạy lại `reset-demo.sh --yes`.
+- Mỗi lần duyệt thật làm giảm ngân sách còn lại của Phòng Marketing; chỉ diễn tập một lần rồi chạy lại `reset-demo.sh --yes`.
 
 ## Kịch bản
 
@@ -36,8 +36,8 @@ echo 'PUBLIC_URL=http://192.168.1.20:9080' >> .env    # địa chỉ điểm và
 |---|---|---|
 | 0:00–1:30 | **Nỗi đau.** Nêu câu hỏi: "Một khoản chi được duyệt. Sáu tháng sau, ai chứng minh được ai đã duyệt, theo Điều nào của quy chế, trên số liệu nào?" ([PROBLEM.md](PROBLEM.md)). Chiếu `docs/design/so-do-kien-truc.png`. Chạy `./scripts/smoke.sh`. | Hai tầng: dịch vụ lõi không giao diện và ứng dụng quy trình. Cổng APISIX chặn lời gọi không token (401), chặn token người dùng gọi thẳng vào `/workflow` (403). |
 | **Hồi 1: Tờ căn cứ** | | |
-| 1:30–3:00 | **Cửa sổ 1** (`nv.mkt`): **Tạo đề nghị**, chọn **Đề nghị mua sắm**. Nội dung đề nghị "Mua máy in màu cho phòng Marketing", Loại chi **Thiết bị**, Số tiền `25000000`, Nhà cung cấp: gõ `an phat`, chọn **Công ty CP Thiết bị An Phát (mẫu)**. Bấm **Gửi đề nghị**; nếu trang nêu điểm cần xem lại thì đọc rồi bấm **Vẫn gửi**. | Biểu mẫu sinh từ quy trình. Hệ thống kiểm tra điều kiện rồi mới gửi. Số tiền nằm dưới ngưỡng Trưởng phòng của Marketing (50 triệu đồng) nên đề nghị đi tới `tp.mkt`, không tới Ban Giám đốc. Trang của đề nghị cho biết đang ở đâu, ai đang xem; người gửi không thấy ngân sách hay nhận xét dành cho người duyệt. |
-| 3:00–4:30 | **Cửa sổ 2** (`tp.mkt`), **Việc cần làm**, mở đề nghị. Đọc phần **Cần xem trước khi quyết định**: ngân sách Marketing dùng đến đâu nếu duyệt, giá so với các lần trước; bấm **Căn cứ** ở một dòng để thấy nó lấy từ đâu. Bấm **Duyệt**, ghi ý kiến nếu muốn, rồi xác nhận. | Người duyệt quyết định với số liệu tra từ các phòng ban trước mặt. Mọi con số là số thật của bản cài này. Cửa sổ 1: người gửi không thấy phần này. |
+| 1:30–3:00 | **Cửa sổ 1** (`nv.mkt`): **Tạo đề nghị**, chọn **Đề nghị mua sắm**. Nội dung đề nghị "Mua máy in màu cho phòng Marketing", Loại chi **Thiết bị**, Số tiền `25000000`, Nhà cung cấp: gõ `an phat`, chọn **Công ty CP Thiết bị An Phát (mẫu)**. Bấm **Gửi đề nghị**; nếu trang nêu điểm cần xem lại thì đọc rồi bấm **Vẫn gửi**. | Biểu mẫu sinh từ quy trình. Hệ thống kiểm tra điều kiện rồi mới gửi. Số tiền nằm dưới mức Trưởng phòng Marketing được duyệt (50 triệu đồng) nên đề nghị đi tới `tp.mkt`, không tới Ban Giám đốc. Trang của đề nghị cho biết đang ở đâu, ai đang xem; người gửi không thấy số liệu ngân sách hay nhận xét dành cho người duyệt. |
+| 3:00–4:30 | **Cửa sổ 2** (`tp.mkt`), **Việc cần làm**, mở đề nghị. Đọc phần **Cần xem trước khi quyết định**: ngân sách Marketing dùng đến đâu nếu duyệt, giá so với các lần trước; bấm **Lấy từ đâu** ở một dòng để thấy nguồn của con số. Bấm **Duyệt**, ghi ý kiến nếu muốn, rồi xác nhận. | Người duyệt quyết định với số liệu tra từ các phòng ban trước mặt. Mọi con số là số thật của bản cài này. Cửa sổ 1: người gửi không thấy phần này. |
 | 4:30–6:30 | **Cửa sổ 3** (`giamdoc`): **Nhật ký quyết định**, mở dòng vừa có. Đọc từ trên xuống: ai quyết định, dòng "Bản ghi còn nguyên", **Người quyết định đã thấy gì**, rồi **Theo quy chế nào** (các Điều của "Quy chế chi tiêu nội bộ" mà quy trình mua sắm thực thi; bước vừa quyết định mang nhãn **Bước này**). Mở **Cách kiểm tra**. Bấm **In tờ căn cứ**, mở bản xem trước khi in. | Bản ghi trả lời ba câu: ai duyệt, theo Điều nào, trên số liệu nào. Phần kiểm tra cho thấy nội dung khớp sổ. Bản in có tiêu đề **Tờ căn cứ quyết định** và mã QR mở bản ghi trong hệ thống (cần đăng nhập). Nói rõ: tờ này liệt kê các Điều khoản mà quy trình thực thi, không nói quy tắc nào đã khớp với riêng đề nghị này; nhật ký cho thấy bản ghi không bị sửa, không cho thấy quyết định đúng. |
 | 6:30–7:30 | **Cửa sổ 1**, **Đề nghị của tôi**, mở đề nghị vừa duyệt, bấm **Xem Phiếu phê duyệt** để mở phiếu vừa cấp. Mời người xem quét QR trên phiếu bằng điện thoại, hoặc mở `http://localhost:9080/v/<mã phiếu>` trên laptop và chọn tệp PDF ở trang đó. | Điện thoại: **Còn hiệu lực**, ngày cấp, hạn dùng, họ tên viết tắt của người nhận. Laptop: "Khớp với bản gốc". Phiếu chưa có chữ ký số ([LIMITATIONS.md](LIMITATIONS.md)). |
 | **Hồi 2: Quy chế đổi, hệ thống báo trước** | | |
@@ -72,7 +72,7 @@ Câu chuyện: một công ty thương mại, việc đi qua nhiều phòng ban.
 | 0:00–1:30 | Nêu bài toán ([PROBLEM.md](PROBLEM.md)): việc liên phòng ban, dữ liệu rải rác, người duyệt thiếu căn cứ, quy trình đổi thì phải viết phần mềm. Chiếu `docs/design/so-do-kien-truc.png`: dữ liệu có đơn vị sở hữu → quy trình có quy tắc và phân quyền → công cụ giới hạn → AI. Chạy `./scripts/smoke.sh`. | Cổng APISIX chặn lời gọi không token (401) và token người dùng gọi thẳng vào `/workflow` (403). AI chỉ là lớp trên cùng. |
 | 1:30–4:00 | **Cửa sổ 1** (`tp.mkt`), ở trang bất kỳ bấm **Trợ lý**, gõ "Mua 5 laptop cho phòng Marketing khoảng 80 triệu được không?", bấm **Gửi**. Mở vài bước trợ lý đã làm. | Trợ lý hiện từng bước đang làm: đọc câu hỏi, ngân sách, hồ sơ đã có (3 lần mua thiết bị cuối 2025), lý do hay bị trả, rồi viết câu trả lời và đối chiếu số. Kết luận: gửi được nhưng xem lại giá, vì giá +14% so với 3 lần trước và ngân sách Marketing lên 98%, cần Ban Giám đốc duyệt. Bản nháp mua sắm còn thiếu mã số thuế. |
 | 4:00–5:00 | Bấm **Mở bản nháp**. Điền **Nhà cung cấp**: gõ `an phat`, chọn **Công ty CP Thiết bị An Phát (mẫu)**, rồi bấm **Gửi đề nghị**. | Mục do trợ lý điền có nhãn "AI điền, bạn kiểm tra lại"; người gửi kiểm tra từng ô và tự bấm gửi. Trợ lý không gửi thay. |
-| 5:00–7:00 | **Cửa sổ 2** (`giamdoc`), **Việc cần làm**, mở đề nghị laptop. Đọc **Cần xem trước khi quyết định**, bấm **Căn cứ** ở một dòng. Bấm **Yêu cầu bổ sung**, **Soạn giúp tôi**, đọc lại câu hỏi, rồi **Gửi yêu cầu**. | Người duyệt thấy những điểm cần xem và căn cứ của từng điểm. Trợ lý chỉ viết nháp câu hỏi; người duyệt đọc, sửa và tự gửi. |
+| 5:00–7:00 | **Cửa sổ 2** (`giamdoc`), **Việc cần làm**, mở đề nghị laptop. Đọc **Cần xem trước khi quyết định**, bấm **Lấy từ đâu** ở một dòng. Bấm **Yêu cầu bổ sung**, **Soạn giúp tôi**, đọc lại câu hỏi, rồi **Gửi yêu cầu**. | Người duyệt thấy những điểm cần xem và căn cứ của từng điểm. Trợ lý chỉ viết nháp câu hỏi; người duyệt đọc, sửa và tự gửi. |
 | 7:00–8:30 | **Cửa sổ 2**, **Tổng quan**. Ở mục hồ sơ chờ lâu bấm **Giao người khác**, chọn người, ghi lý do, xác nhận. Ở cùng mục bấm **Nhắc người duyệt**, xác nhận. | **Cần bạn xử lý**: việc gấp nhất đứng đầu và đã mở sẵn. Người được giao thấy hồ sơ trong **Việc cần làm**. Việc của `tp.mkt` hiện "Ban Giám đốc nhắc lúc …"; khi Chat bật, tab Chat cũng nhận tin. |
 | 8:30–11:00 | **Cửa sổ 3** (`qt.quytrinh`), **Theo dõi tiến độ › Lý do hay bị trả lại**. Ở "Thiếu báo giá" bấm **Sửa để không lặp lại**, đọc gợi ý, bấm **Mở bản nháp để xem**, xem lại bước **Người gửi nộp hồ sơ**, rồi **Đưa vào sử dụng**. **Cửa sổ 1** mở **Tạo đề nghị › Đề nghị mua sắm**. | Quy trình học từ chính những lần bị trả: mục **Báo giá** thành bắt buộc kèm câu gợi ý. Người quản trị là người đưa vào sử dụng; từ bản mới, người gửi thấy mục bắt buộc. |
 | 11:00–13:00 | **Cửa sổ 2**, **Nhật ký quyết định**, mở bản ghi của quyết định vừa trả lại. | Bảng tác động và **Gợi ý theo quy tắc** lúc đó được giữ cạnh quyết định, kèm dòng "Bản ghi còn nguyên" và việc người duyệt làm theo hay khác gợi ý. |
@@ -128,7 +128,7 @@ Khi được hỏi "người không biết kỹ thuật tự làm được khôn
 Khi được hỏi "công ty mới vào hệ thống thế nào". Cần một bản cài `--sach` trên volume trống và tài khoản `quan.tri`.
 
 1. **Tên tổ chức**, **Mở thiết lập**. Bước 1: chọn cả năm tệp trong `app/examples/cong-ty-moi/`.
-2. Bước 2, kiểm tra: màn hình báo xưởng chưa có trưởng và chưa có định mức; **Xem từng bảng** cho xem đơn vị, nhân sự, định mức. Chưa ghi gì.
+2. Bước 2, kiểm tra: màn hình báo xưởng chưa có trưởng và chưa có ngân sách năm nay; **Xem từng bảng** cho xem đơn vị, nhân sự, định mức. Chưa ghi gì.
 3. Bước 3, quy trình gợi ý (khi có AI): AI đọc `mo-ta.txt` và đề xuất quy trình nên làm trước. Giữ, sửa hoặc xóa từng đề xuất.
 4. Bước 4, **Cài vào hệ thống**. Danh sách mật khẩu lần đầu chỉ hiện một lần: bấm **Tải danh sách mật khẩu**.
 5. Bấm **Mở để sửa** ở một quy trình: AI không tự quyết ai được gửi, nên chọn người gửi rồi **Đưa vào sử dụng**.
@@ -146,7 +146,7 @@ Các con số dưới đây tính tại ngày 01/11/2026; ngày hết ngân sác
    - đã dùng 92% ngân sách năm, hết trước cuối năm;
    - số điện thoại của nhà cung cấp (…456) trùng nhân viên Trần Thị Thu (Phòng Kinh doanh), hiện là "cần kiểm tra, chưa phải kết luận";
    - khoản gia hạn hằng năm tăng khoảng 20%.
-4. **Cho xem căn cứ.** Bấm **Căn cứ** ở dòng trùng số điện thoại: các mục liên quan hiện ra. Bấm nhà cung cấp: một nhà cung cấp, ghép từ hồ sơ của Mua hàng và Kế toán.
+4. **Cho xem căn cứ.** Bấm **Lấy từ đâu** ở dòng trùng số điện thoại: các mục liên quan hiện ra. Bấm nhà cung cấp: một nhà cung cấp, ghép từ hồ sơ của Mua hàng và Kế toán.
 5. **Việc cần làm.** Bấm **Duyệt nhiều hồ sơ**: đề nghị này không có trong danh sách.
 6. **Người gửi.** `nv.mkt` không thấy những điểm này.
 
@@ -212,7 +212,7 @@ Dùng bản cài doanh nghiệp mới. `scripts/e2e-doanh-nghiep.sh` không đ�
 
 **Chuẩn bị.** `nv.mkt` gửi một **Đề nghị mua sắm** (ví dụ văn phòng phẩm 2 triệu); `tp.mkt` mở việc, bấm **Yêu cầu bổ sung** và ghi cần gì; `nv.mkt` sửa rồi bấm **Gửi bổ sung**. Đề nghị lại chờ ở `tp.mkt` và cứ để mở.
 
-1. **Sửa.** `qt.quytrinh` mở Đề nghị mua sắm ở **Quản lý quy trình**, sửa ngưỡng của Trưởng phòng trong quy tắc cấp duyệt.
+1. **Sửa.** `qt.quytrinh` mở Đề nghị mua sắm ở **Quản lý quy trình**, sửa mức tiền Trưởng phòng được duyệt trong quy tắc cấp duyệt.
 2. **Đọc trước khi đổi.** Bấm **Đưa vào sử dụng**. Hộp xác nhận cho biết câu nào của quy trình thay đổi và bao nhiêu hồ sơ đang mở vẫn theo bản cũ. Mở phần chi tiết để thấy quy tắc đổi và Điều quy chế cần xem lại.
 3. **Sau đó.** Xác nhận, về danh sách, chọn **⋯ › Xem lần thay đổi gần nhất** ở dòng Mua sắm: bản đang dùng so với bản trước.
 
