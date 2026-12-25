@@ -16,6 +16,7 @@ test('a unit with room: blue bar, short gon() + %, full money in title and aria-
   assert.match(html, /18%/)
   assert.match(html, /title="7\.000\.000 đ \/ 40\.000\.000 đ"/)
   assert.match(html, /aria-label="[^"]*7\.000\.000 đ \/ 40\.000\.000 đ/)
+  assert.ok(html.includes('Còn lại 33.000.000 đ'))
   assert.ok(!html.includes('Vượt') && !html.includes('trên 80%'))
 })
 

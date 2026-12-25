@@ -177,6 +177,7 @@ export type ProcessCatalogStep = {
   name: string
   state: string
   who?: string // who will be asked, when it is known before sending
+  when?: string // of a step only some requests pass: the rule of the process for it, without a figure
   review?: boolean // whether they decide; else they do a piece of work
 }
 
@@ -267,6 +268,7 @@ export type RequestTimelineResponse = {
   resend: ResendForm | null // only for a request that ended without an approval, or one whose paper was revoked
   passedOver: { steps: string[]; reason: string } | null // reviews nobody was asked for, and why the process went past them
   canWithdraw: boolean // no person has completed a step yet (withdraw.ts checks it again)
+  asksMore: boolean // whoever holds the open step can send it back for more
 }
 // The start form of such a request as it was sent. again: the fields to be filled in anew, by name.
 export type ResendForm = { definition: string; fields: { id: string; name: string; type: string; device?: DeviceKind }[]; values: Record<string, string>; again: string[] }

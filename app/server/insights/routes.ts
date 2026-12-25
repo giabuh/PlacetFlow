@@ -6,11 +6,13 @@ import type { AuthUser, bffToken as platformBffToken, gw as platformGw } from '.
 import type { TermKey } from '../org/types.ts'
 import type { DocLabelsMap } from '../documents/types.ts'
 import { processName } from '../workflow/forms.ts'
-import { flowGraph, planSteps, progressOf, reviewed } from '../workflow/progress.ts'
+import { flowGraph, passedOver, planSteps, progressOf, reviewed } from '../workflow/progress.ts'
 import { manages } from '../workflow/ownership.ts'
 import { loadConfig } from '../org/config.ts'
+import { T } from '../org/terms.ts'
 import { parseRevisions } from '../requests/assistance.ts'
 import { UNDONE } from '../requests/access.ts'
+import { levelUps } from '../requests/level-up.ts'
 import { varsOf, keyOf, hasApprover, parseTrail } from '../requests/instances.ts'
 import { UUID, labelOf } from '../documents/labels.ts'
 import { managersOf } from '../workflow/definitions.ts'
@@ -19,7 +21,7 @@ import { isSystemProcess } from '../workflow/system.ts'
 import { shownVariables, type ShownReader } from '../workspaces/shown.ts'
 import type { ApprovalTrailRow, FlowablePage, FlowableVariable, SourceRegistry } from '../workflow/types.ts'
 import type { FlowableHistoricInstance, FlowableTask } from '../requests/types.ts'
-import { summarize, lineageOf, LINEAGE_ITEMS, chooseView, periodBounds, DAYS } from './overview.ts'
+import { summarize, lineageOf, LINEAGE_ITEMS, chooseView, periodBounds, DAYS, vnDay } from './overview.ts'
 import { boardColumns, byWait, operationsBoard, standing } from './operations.ts'
 import { fixedReviewGroups } from './watch.ts'
 import { noticesFor, type Notice } from '../registers/automation.ts'
@@ -133,8 +135,8 @@ app.get('/api/progress', async (req): Promise<ProgressResponse> => {
       return { ...s, p, startTime: s.instance.startTime ?? null, waitsFor: !s.task ? 'system' as const : back ? 'sender' as const : 'group' as const }
     })
   }))).flat().sort(byWait)
-  // The longest wait comes first, so the first case of a process stands at its slowest step.
-  const slowest = [...Map.groupBy(everything.filter((s) => s.waitsFor === 'group'), (s) => s.p.key).values()].map((list): SlowestStep => {
+  // The longest wait comes first, so the first case of a process stands at its slowest step. Within the limit nothing is slow.
+  const slowest = [...Map.groupBy(everything.filter((s) => s.waitsFor === 'group'), (s) => s.p.key).values()].filter((list) => list[0]!.late).map((list): SlowestStep => {
     const { p, task } = list[0]!, step = task!.taskDefinitionKey
     return { key: p.key, process: p.name, step, name: task!.name, waiting: list.filter((s) => s.task!.taskDefinitionKey === step).length, since: task!.createTime }
   })
@@ -204,6 +206,23 @@ app.get('/api/operations/:key', async (req): Promise<OperationsBoardResponse> =>
   return { key: p.key, name: p.name, limited: cut(hist, tasks), ...board, columns: board.columns.map((c) => ({ ...c, cases: c.cases.map((x) => ({ ...x, initiatorName: names.get(x.initiator ?? '') ?? recorded.get(x.id) ?? null, href: links?.cases.get(x.id) ?? null, holder: holders.get(x.id) ?? null })) })) }
 })
 
+// This year's budgets this person may read (D72). The leadership follows all of them. For anybody else the database answers with their own
+// token which ones: the rule by which the assistant tells them the budget of one unit (sql/011, ekg.readable). Whoever may read none gets
+// null, never an empty table, and so does everybody else while that rule cannot be asked.
+async function budgetsFor(req: FastifyRequest, svc: string, all: boolean): Promise<OverviewQuotaRow[] | null> {
+  const read = () => gw<OverviewQuotaRow[]>(svc, '/data/dinh_muc_con_lai')
+  if (all) return read()
+  try {
+    const mine = await gw<{ unit: string }[] | null>(req.user.token, '/data/rpc/ekg_hoi_ngan_sach', { method: 'POST', body: { p: { year: Number(vnDay(new Date())!.slice(0, 4)) } } })
+    if (!mine?.length) return null
+    const units = new Set(mine.map((b) => b.unit)), rows = (await read()).filter((q) => units.has(q.don_vi))
+    return rows.length ? rows : null
+  } catch (err) {
+    req.log.warn({ err }, 'budgets this person may read are unavailable')
+    return null
+  }
+}
+
 // Overview by role (spec §5.3, §9.2, §9.3): the BFF reads the history, open tasks and documents of the user's scope
 // and filters them to that scope before summarize counts them. The lineage route reads the same, without the
 // requester's per-request progress reads.
@@ -239,7 +258,7 @@ async function loadOverview(req: FastifyRequest, { progress: withProgress = true
   const taskOf = async (t: FlowableTask): Promise<OverviewTask> => {
     const v = varsOf(t.variables)
     const { restricted } = await shown.atStep(t.processDefinitionId, t.taskDefinitionKey)
-    return { id: t.id, name: t.name, taskDefinitionKey: t.taskDefinitionKey, processInstanceId: t.processInstanceId, processKey: keyOf(t.processDefinitionId)!,
+    return { id: t.id, name: t.name, taskDefinitionKey: t.taskDefinitionKey, processInstanceId: t.processInstanceId, processKey: keyOf(t.processDefinitionId)!, process: nameOf.get(keyOf(t.processDefinitionId)!) ?? null,
       createTime: t.createTime, aiVerdict: restricted || v.initiator === username ? null : (v.aiVerdict as string | null) ?? null, review: !(t.assignee && t.assignee === v.initiator),
       own: !t.assignee && v.initiator === username, title: t.assignee === username && v.initiator === username ? (v.title as string | null) ?? null : null }
   }
@@ -259,7 +278,25 @@ async function loadOverview(req: FastifyRequest, { progress: withProgress = true
   const perProcess = async <T>(scope: AnalyzableProcess[], read: (filter: { processDefinitionKey: string }) => Promise<T[]>): Promise<T[]> => (await Promise.all(scope.map((p) => read({ processDefinitionKey: p.key })))).flat()
 
   let view = chooseView(roles, 0)
-  let scope: AnalyzableProcess[] = [], instances: OverviewInstance[], tasks: OverviewTask[], dues: Notice[] = []
+  // Open requests on a budget of a unit this person heads that went to the next level without asking them. They may not read those (D69), so
+  // the page tells only how many are missing from its figures. An outage costs only that sentence.
+  const pastHead = async (seen: OverviewInstance[]): Promise<number> => {
+    const headed = new Set((await gw<{ ma_dv: string; nhom_truong: string | null }[]>(svc, '/data/ns_don_vi?select=ma_dv,nhom_truong')).filter((u) => u.nhom_truong && roles.includes(u.nhom_truong)).map((u) => u.ma_dv))
+    if (!headed.size) return 0
+    const known = new Set(seen.map((i) => i.id))
+    const { data } = await historicPage({ finished: false, variables: [{ name: 'lyDoChuyenCap', value: '_%', operation: 'like', type: 'string' }] })
+    const past = await Promise.all(data.map(async (h) => {
+      const v = varsOf(h.variables)
+      if (known.has(h.id!) || !v.lyDoChuyenCap || v.initiator === username || levelUps(v).length || !headed.has(String(v[String(v.ledgerUnit ?? 'cb_don_vi')]))) return false
+      const [doc, open] = await Promise.all([xmlOf(h.processDefinitionId!), gw<FlowablePage<FlowableTask>>(svc, `/workflow/runtime/tasks?processInstanceId=${enc(h.id!)}`)])
+      const graph = flowGraph(doc), at = open.data[0]?.taskDefinitionKey
+      // With its sender again it stands where it was sent back from.
+      return passedOver(graph, planSteps(graph, { trail: parseTrail(v.approvalTrail), current: at && graph.nodes.get(at)?.review ? at : null })).length > 0
+    }))
+    return past.filter(Boolean).length
+  }
+
+  let scope: AnalyzableProcess[] = [], instances: OverviewInstance[], tasks: OverviewTask[], dues: Notice[] = [], missing = 0
   if (view === 'admin' || view === 'leader') {
     scope = view === 'admin' ? catalog.filter((p) => manages(roles, p.managers)) : catalog
     ;[instances, tasks] = await Promise.all([perProcess(scope, instancesWhere), perProcess(scope, taskQuery).then((list) => Promise.all(list.map(taskOf)))])
@@ -282,12 +319,15 @@ async function loadOverview(req: FastifyRequest, { progress: withProgress = true
       ...approved.map(instanceOf).filter((i) => hasApprover(i.approvers, username)).map((i) => i.processKey)].filter(Boolean))
     view = chooseView(roles, keys.size)
     if (view === 'reviewer') {
-      scope = [...keys].map((key) => ({ key, name: nameOf.get(key) ?? key }))
-      const [found, due] = await Promise.all([perProcess(scope, instancesWhere), noticesFor(gw, svc, req.user)
+      const [found, due] = await Promise.all([perProcess([...keys].map((key) => ({ key, name: '' })), instancesWhere), noticesFor(gw, svc, req.user)
         .catch((err: unknown) => { req.log.warn({ err }, 'register rows that are due are unavailable'); return [] })])
       dues = due
+      // The platform's own process is read for what they settled of it (their handled cases), and stands in no table. One that is in use
+      // no more has the name its cases kept.
+      scope = [...keys].filter((key) => !isSystemProcess(key)).map((key) => ({ key, name: nameOf.get(key) ?? found.find((i) => i.processKey === key)?.process ?? `${T(terms, 'quyTrinh')} không còn dùng` }))
       // Their own requests too, as the application lists them.
       instances = found.filter((i) => whole.has(i.processKey) || hasApprover(i.approvers, username) || waitingOn.has(i.id) || i.initiator === username)
+      missing = await pastHead(instances).catch((err: unknown) => { req.log.warn({ err }, 'requests that went past this head are unavailable'); return 0 })
     } else {
       // The requester's own requests: initiator is set by the BFF at start, as /api/requests and the timeline rely on.
       // Re-checked here as well: another person's request must never reach a requester's overview.
@@ -354,19 +394,19 @@ async function loadOverview(req: FastifyRequest, { progress: withProgress = true
       .map((d) => ({ ...d, process_key: d.process_key ?? 'xac-nhan-sinh-vien', issuer_group: d.issuer_group ?? 'ctsv' }))
       .filter((d) => (view === 'reviewer' ? roles.includes(d.issuer_group) : scopeKeys.has(d.process_key)))
   }
-  // Leaders read the budgets per unit, each unit named as the linked-data registry labels it (as on the review card).
-  const [labels, quotas, sources] = await Promise.all([
+  // The budgets per unit, each unit named as the linked-data registry labels it (as on the review card).
+  const quotas = await budgetsFor(req, svc, view === 'leader')
+  const [labels, sources] = await Promise.all([
     docLabels(svc, documents.map((d) => d.process_key)),
-    view === 'leader' ? gw<OverviewQuotaRow[]>(svc, '/data/dinh_muc_con_lai') : null,
     // As on the review card: an unreachable registry must not hide the budgets; the units then show their codes.
-    view === 'leader' ? labelledSources(svc).catch((e: unknown) => { req.log.warn({ err: e }, 'unit labels unavailable'); return null }) : null,
+    quotas ? labelledSources(svc).catch((e: unknown) => { req.log.warn({ err: e }, 'unit labels unavailable'); return null }) : null,
   ])
   documents = documents.map((d) => ({ ...d, doc_type_label: labelOf(labels, d as { process_key: string; doc_type: string }) }))
   const ids = new Set(documents.map((d) => d.id))
 
   return { terms, view, username, roles, days, now, limited, processes: scope.map(({ key, name }) => ({ key, name })),
     instances, tasks, dues, documents, docEvents: events.filter((e) => ids.has(e.document_id)), quotas,
-    unitLabels: sources?.dinh_muc_con_lai?.cot?.don_vi?.gia_tri as Record<string, string> | undefined, progress }
+    unitLabels: sources?.dinh_muc_con_lai?.cot?.don_vi?.gia_tri as Record<string, string> | undefined, progress, passedOver: missing }
 }
 
 // Behind a figure of open cases: who has each now, and since when. An outage costs only that.

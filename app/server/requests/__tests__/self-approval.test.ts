@@ -71,6 +71,21 @@ test('a head who sends for themself: the review goes to Ban Giám đốc, once, 
   assert.equal(escalationOf(vars, { id: 't2' }), null)
 })
 
+test('until the hand-over is written, the sender is told what is about to happen; a second holder, a stand-in or an outage changes nothing', async () => {
+  const doc = parseXml(XML), me = { username: 'tp.mkt', roles: ['tp-mkt'] }
+  const soon = (e: ReturnType<typeof engine>, who = me) => e.rule.soon('svc', doc, { id: 't1', name: 'Trưởng phòng duyệt', taskDefinitionKey: 'tpReview', createTime: '2026-12-23T00:59:58Z' } as Parameters<typeof e.rule.soon>[2], { initiator: who.username, cb_nhom_truong_don_vi: 'tp-mkt' }, who)
+  const alone = engine(HEAD, [review('t1', 'tp.mkt')])
+  assert.match(requestGuidance({}, await soon(alone), { id: 't1', name: 'Trưởng phòng duyệt' }).summary, /đang chờ Ban Giám đốc ở bước Trưởng phòng duyệt/)
+  assert.deepEqual([alone.state.posts, Object.keys(alone.state.tasks[0]!.vars).length], [[], 2], 'nothing is written')
+  alone.later(120_000)
+  assert.deepEqual(levelUps(await soon(alone)), [], 'later only what was written counts')
+  assert.deepEqual(levelUps(await soon(engine({ ...HEAD, 'tp-mkt': ['tp.mkt', 'pp.mkt'] }))), [])
+  assert.deepEqual(levelUps(await soon(engine(HEAD), { username: 'nv.mkt', roles: ['nhan-vien'] })), [])
+  const down = engine(HEAD)
+  down.state.idpDown = true
+  assert.deepEqual(levelUps(await soon(down)), [])
+})
+
 test('nothing changes where somebody else can decide: another holder, a stand-in, another sender, a task with an owner', async () => {
   const two = engine({ ...HEAD, 'tp-mkt': ['tp.mkt', 'pp.mkt'] }, [review('t1', 'tp.mkt')])
   await two.rule.sweep()

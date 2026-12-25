@@ -14,7 +14,7 @@ export type ThayDoiSummaryInput = {
   dangChay: { tong: number; taiBuocDoi: number }
 }
 
-export type PathSummaryInput = Pick<PathsResult, 'soHoSo' | 'soXong'> & {
+export type PathSummaryInput = Pick<PathsResult, 'soHoSo' | 'soXong' | 'dangMo' | 'daRut' | 'daHuy'> & {
   canh: Array<{ thietKe: boolean }>
   chuaDi: readonly unknown[]
   lapLai: readonly unknown[]
@@ -60,7 +60,9 @@ export function summary(r: ThayDoiSummaryInput | null | undefined): string {
 export function pathSummary(p: PathSummaryInput | null | undefined): string {
   if (!p || !p.soHoSo) return `Chưa có ${t('hoSo')} nào đi qua phiên bản này.`
   const off = p.canh.filter((c) => !c.thietKe).length
-  return `${p.soHoSo} ${t('hoSo')}, ${p.soXong} đã xong; ${off} lối đi ngoài thiết kế, ${p.chuaDi.length} lối thiết kế chưa ai đi, ${p.lapLai.length} bước bị lặp lại.`
+  // Every case stands in one of these, so they add up to the first figure.
+  const stand = ([[p.soXong, 'đã xong'], [p.dangMo, 'đang xử lý'], [p.daRut, 'đã rút lại'], [p.daHuy, 'đã hủy']] as const).filter(([n]) => n).map(([n, word]) => `${n} ${word}`)
+  return `${p.soHoSo} ${t('hoSo')}: ${stand.join(', ')}; ${off} lối đi ngoài thiết kế, ${p.chuaDi.length} lối thiết kế chưa ai đi, ${p.lapLai.length} bước bị lặp lại.`
 }
 
 // "Tên: A → B; Người duyệt: X → Y" for the parts of a step that differ (a new or removed step lists its own).
@@ -73,5 +75,7 @@ export function stepDetail(row: StepDetailRow): string {
 // The word is read when used, not at import: the terms are known only after main.ts has loaded the config.
 const label = (k: StepDetailKey): string => ({ ten: 'Tên', nhom: T('nguoiDuyet'), tiepTheo: 'Bước kế tiếp' })[k]
 
-// The average time a step takes: minutes under an hour, days from two days on.
+// The average time a step takes: minutes under an hour, days from two days on. asShown is the number those words stand for: a bar or a
+// ranking made from it never rests on a difference nobody can read.
+export const asShown = (h: number): number => (h * 60 < 1 ? 0 : h < 1 ? Math.round(h * 60) / 60 : h < 48 ? Math.round(h * 10) / 10 : Math.round(h / 2.4) * 2.4)
 export const averageTime = (h: number): string => (h * 60 < 1 ? 'dưới 1 phút' : h < 1 ? `${Math.round(h * 60)} phút` : h < 48 ? `${number(h)} giờ` : `${number(h / 24)} ngày`)

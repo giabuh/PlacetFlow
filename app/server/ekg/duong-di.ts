@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Designed vs actual paths (spec 6, C2): turns Flowable activity history rows of one process version into the step
 // transitions requests really took. Pure: no IO.
+import { outcomeOf } from '../workflow/progress.ts'
 import type { ActivityHistoryRow, PathEdgeBase, PathStep, PathsResult } from './types.ts'
 
 const START = 'bat-dau'
@@ -9,10 +10,13 @@ const END = 'ket-thuc'
 const rounded = (h: number): number => (h < 1 ? Math.round(h * 1000) / 1000 : Math.round(h * 10) / 10)
 const time = (s: string | null | undefined): number => (s == null ? Infinity : Date.parse(s))
 
-export function pathsOf({ activities, steps, designed, now = Date.now() }: {
+// cases: how each one stands. An activity does not tell whether a case without an end was taken back, stopped or is still open.
+export type PathCase = { id: string; endTime?: string | null; endActivityId?: string | null; deleteReason?: string | null }
+export function pathsOf({ activities, steps, designed, cases = [], now = Date.now() }: {
   activities: ActivityHistoryRow[] | null | undefined
   steps: PathStep[]
   designed: Array<[string, string]> | null | undefined
+  cases?: PathCase[]
   now?: number
 }): PathsResult {
   const names = new Map(steps.map((s) => [s.id, s.ten]))
@@ -28,8 +32,9 @@ export function pathsOf({ activities, steps, designed, now = Date.now() }: {
   const hours = new Map<string, { n: number; sum: number }>()
   // What waits now is no part of an average, but it is where a process is slow.
   const waiting = new Map<string, { n: number; since: number }>()
-  let soXong = 0
-  for (const rows of byInst.values()) {
+  const caseOf = new Map(cases.map((c) => [c.id, c]))
+  let soXong = 0, dangMo = 0, daRut = 0, daHuy = 0
+  for (const [id, rows] of byInst) {
     rows.sort((x, y) => time(x.startTime) - time(y.startTime) || time(x.endTime) - time(y.endTime)
       || (x.activityId < y.activityId ? -1 : x.activityId > y.activityId ? 1 : 0) || x.i - y.i)
     const path = [START]
@@ -50,6 +55,12 @@ export function pathsOf({ activities, steps, designed, now = Date.now() }: {
       }
     }
     if (rows.some((a) => a.activityType === 'endEvent')) { soXong++; path.push(END) }
+    else {
+      const c = caseOf.get(id)
+      if (!c?.endTime) dangMo++
+      else if (outcomeOf(c.endActivityId, c.deleteReason) === 'withdrawn') daRut++
+      else daHuy++
+    }
     for (let k = 1; k < path.length; k++) {
       const key = JSON.stringify([path[k - 1], path[k]])
       counts.set(key, (counts.get(key) || 0) + 1)
@@ -69,5 +80,5 @@ export function pathsOf({ activities, steps, designed, now = Date.now() }: {
     return { buoc, ten: nameOf(buoc), so: h?.n ?? 0, gioTrungBinh: h ? rounded(h.sum / h.n) : null, dangCho: w?.n ?? 0, choLauNhat: w ? Math.max(0, Math.floor((now - w.since) / 36e5)) : null }
   })
     .sort((a, b) => order(a.buoc) - order(b.buoc) || (a.buoc < b.buoc ? -1 : 1))
-  return { soHoSo: byInst.size, soXong, canh, chuaDi, lapLai, thoiGian }
+  return { soHoSo: byInst.size, soXong, dangMo, daRut, daHuy, canh, chuaDi, lapLai, thoiGian }
 }

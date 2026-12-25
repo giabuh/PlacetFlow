@@ -26,7 +26,7 @@ import TaskDetail from './TaskDetail.vue'
 import { loseAnswers } from './step-answers.ts'
 import DeviceValue from './device/DeviceValue.vue'
 import { fileUrl } from './device/capture.ts'
-import { justSent, stateOf } from './state.ts'
+import { justSent, passedText, stateOf } from './state.ts'
 import RequestState, { type Startable } from './RequestState.vue'
 import { nounOf, useApplications } from './applications.ts'
 import { sealBadge, sealsByStep, unmatchedSeals, decisionLabel } from '../ekg/hop-den.ts'
@@ -103,6 +103,8 @@ onMounted(() => { stopLooking = whileSeen(() => { if (timeline.value && !timelin
 onBeforeUnmount(() => { clearInterval(timer); stopLooking() })
 
 const state = computed(() => timeline.value && stateOf(timeline.value, noun.value))
+// Beside the steps only where the sentence above them does not say it already.
+const passed = computed(() => { const said = timeline.value ? passedText(timeline.value) : ''; return state.value?.text?.includes(said) ? '' : said })
 // Where the reader lands when what they pressed went away with the state it belonged to.
 const panel = ref<InstanceType<typeof RequestState> | null>(null)
 const arrive = () => panel.value?.arrive()
@@ -128,7 +130,7 @@ async function loadTask(id: string | null) {
 watch(() => timeline.value?.taskId ?? null, (id, before) => { task.value = null; if (before) loseAnswers(before); loadTask(id) }, { immediate: true })
 async function answered() {
   await load(false)
-  news.value = `Đã gửi bổ sung. ${T('nguoiDuyet')} sẽ xem lại.`
+  news.value = 'Đã gửi bổ sung.' // who reads it stands below
   arrive()
 }
 
@@ -164,7 +166,7 @@ const shownSeals = (found: TimelineView) => sealed(found).filter((x) => props.le
       </template>
 
       <UiPanel v-if="timeline.steps.length" title="Các bước">
-        <p v-if="timeline.passedOver" id="passed-over" class="mb-4 max-w-prose text-small text-steel wrap-anywhere">Không qua {{ timeline.passedOver.steps.map((s) => `bước “${s}”`).join(', ') }}. Lý do: {{ timeline.passedOver.reason }}.</p>
+        <p v-if="passed" id="passed-over" class="mb-4 max-w-prose text-small text-steel wrap-anywhere">{{ passed }}</p>
         <UiStepCards :steps="timeline.steps" :mine="!!timeline.taskId" :holder="timeline.guidance?.holder" class="-mb-5" />
         <UiAlert v-for="o in orphans(timeline)" :key="o.seq" tone="error" class="mt-3">Bản ghi quyết định không khớp: {{ decisionLabel(o.decision) }} lúc {{ dateTime(o.at) }}</UiAlert>
         <ul v-if="shownSeals(timeline).length" class="mt-6 flex flex-col gap-1.5" aria-label="Bản ghi quyết định">

@@ -7,7 +7,7 @@ import { providerOf } from '../ai/llm.ts'
 import { HttpError } from '../errors.ts'
 import { orDown } from './gateway-errors.ts'
 import { foldName, readsBudget } from './concepts.ts'
-import { chaoHoi, hieuNhanh, hoiAi, hoiNhaCungCap, hoiRieng, hoiVeNcc, huongDan, khongXemNganSach, kieuTongHopDonVi, laCauHoi, loaiHoi, mineOf, NEU_DUYET_HET, ngoaiDuLieu, nguoiOf, tachCau, timCuaToi, traLoiTrang, vietSoSanhDonVi, vietTongHop, vietTraLoi } from './duong-tat.ts'
+import { chaoHoi, hieuNhanh, hoiAi, hoiNganSachCacDonVi, hoiNhaCungCap, hoiRieng, hoiVeNcc, huongDan, khongXemNganSach, kieuTongHopDonVi, laCauHoi, loaiHoi, mineOf, ngoaiDuLieu, nguoiOf, tachCau, timCuaToi, traLoiTrang, vietSoSanhDonVi, vietTongHop, vietTraLoi } from './duong-tat.ts'
 import { vnToday } from './dates.ts'
 import { STATUS_LABEL, budgetRunOutLines, compareRunOut, day, dong, statusWord, vnd } from './format.ts'
 import { vendorPoints } from './impact.ts'
@@ -276,7 +276,7 @@ type CatalogRpcPayload = {
 }
 
 // The whitelist of what the model and the node card read per kind: never a submitter, a contact value or a vendor key.
-function linesOf(kind: string, label: unknown, p: Record<string, unknown> | null | undefined, links: NodeLinkRow[] | null | undefined, cat: HoiDapCatalog, capped = false, today: string | null = null): string[] {
+function linesOf(kind: string, label: unknown, p: Record<string, unknown> | null | undefined, links: NodeLinkRow[] | null | undefined, cat: HoiDapCatalog, capped = false, today: string | null = null, requests: number | null = null): string[] {
   p = p ?? {}
   if (kind === 'Request') return [
     ...line('Số tiền', money(p.amount)),
@@ -297,13 +297,13 @@ function linesOf(kind: string, label: unknown, p: Record<string, unknown> | null
       ...line('Năm', Number.isInteger(p.year) && p.year),
       ...line('Đơn vị', p.unit && (cat.names.unit.get(p.unit as string) ?? p.unit)),
       ...line('Hạn mức', money(p.limit)), ...line('Đã duyệt', money(p.approved)), ...line('Đang chờ', money(p.pending)),
-      ...(left === null ? [] : left < 0 ? line('Vượt', vnd(-left)) : line('Còn lại', vnd(left))), ...line(NEU_DUYET_HET, sau !== null && (sau < 0 ? `thiếu ${vnd(-sau)}` : `còn ${vnd(sau)}`)),
+      ...(left === null ? [] : left < 0 ? line('Vượt', vnd(-left)) : line('Còn lại', vnd(left))), ...line('Nếu duyệt hết khoản đang chờ', sau !== null && (sau < 0 ? `thiếu ${vnd(-sau)}` : `còn ${vnd(sau)}`)),
       ...budgetRunOutLines(p as BudgetRunOutInput, today), ...line('Trưởng phòng được duyệt đến', (p.headThreshold as number) > 0 && vnd(p.headThreshold as number)),
     ]
   }
   const counts = new Map<string, number>()
   for (const l of links ?? []) counts.set(l.kind, (counts.get(l.kind) ?? 0) + 1)
-  return [...line('Tên', short(label)), ...[...counts].map(([k, n]) => (capped ? `Liên kết: từ ${n} ${kindLabel(k)} trở lên` : `Liên kết: ${n} ${kindLabel(k)}`))]
+  return [...line('Tên', short(label)), ...[...counts].map(([k, n]) => (k === 'Request' && requests! > n ? `Liên kết: ${requests} ${kindLabel(k)}` : capped ? `Liên kết: từ ${n} ${kindLabel(k)} trở lên` : `Liên kết: ${n} ${kindLabel(k)}`))]
 }
 // No tool lists persons (spec 9, Decision 8), and a person's key holds their username.
 const visibleLinks = (links: NodeLinkRow[] | null | undefined): NodeLinkRow[] => (Array.isArray(links) ? links : []).filter((l) => l?.kind !== 'Person')
@@ -499,6 +499,21 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
   const fact = (cat: HoiDapCatalog, key: string, kind: string, ten: unknown, chiTiet: string[]): HoiDapFact => ({ key, id: cat.hide(key), kind, loai: kindLabel(kind), ten: String(ten ?? ''), chiTiet })
   const requestFact = (cat: HoiDapCatalog, r: RequestRow): HoiDapFact => fact(cat, r.key, 'Request', short(r.label), linesOf('Request', r.label, r.props, [], cat))
 
+  // How many requests a node with more links than are read has, among those this person may read; null when that is not known.
+  async function requestsOf(user: HoiDapUserLike, n: NodeRow, cat: HoiDapCatalog): Promise<number | null> {
+    const field = capped(n) && (Object.keys(LISTS) as HoiDapListField[]).find((f) => LISTS[f][1] === n.kind)
+    const entry = field && [...cat.lists[field].values()].find((e) => e.key === n.key)
+    if (!entry) return null
+    const res = await rpc(user, 'ekg_hoi_tong_hop', { [LISTS[field][0]]: entry.filter, by: 'status' }).catch(() => null) as { count?: unknown } | null
+    return Number(res?.count) || null
+  }
+  // The first year there is a request of, for a total without a time: it includes what was spent before the system was in use.
+  async function firstYear(user: HoiDapUserLike, step: Extract<CheckedStep, { tool: 'tong_hop' }>): Promise<number | null> {
+    const res = await rpc(user, 'ekg_hoi_tong_hop', { ...step.filters, by: 'year', ...(step.phrases.length && { phrases: step.phrases }) }).catch(() => null) as { groups?: Array<{ group?: string }> } | null
+    const years = (res?.groups ?? []).map((g) => Number(g.group)).filter((y) => y > 1900)
+    return years.length ? Math.min(...years) : null
+  }
+
   async function run(user: HoiDapUserLike, step: CheckedStep, i: number, cat: HoiDapCatalog, question: string, nguon: HoiDapLiveReaders | null): Promise<HoiDapStepRun> {
     if (step.tool === 'viec_cho') {
       const r = nguon?.viecCho ? await nguon.viecCho() : null
@@ -624,7 +639,9 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
         : confirmedBy === 'head'
           ? ['Căn cứ xác nhận: Tài khoản là trưởng đơn vị, thấy toàn bộ đề nghị của đơn vị này']
           : []
-      const allFact = agg('tat-ca', 'Tất cả', count, res.amount, scopeNote)
+      const { year, from, to } = step.filters
+      const since = count > 0 && step.by === 'vendor' && !year && !from && !to ? await firstYear(user, step) : null
+      const allFact = agg('tat-ca', 'Tất cả', count, res.amount, [...scopeNote, ...line('Có dữ liệu từ năm', since)])
       const groupFacts = groups.map((g) => {
         const code = g.group || 'khong-ro'
         const label = step.by === 'status' ? STATUS_LABEL[g.group as string] ?? (g.label || 'Không rõ')
@@ -720,7 +737,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
     }
     const n = await rpc(user, 'ekg_hoi_nut', { key: step.key }) as NodeRow | null
     if (!n) return { count: 0, facts: [] }
-    return { count: 1, facts: [fact(cat, n.key, n.kind, labelOf(n), linesOf(n.kind, labelOf(n), n.props, visibleLinks(n.links), cat, capped(n)))] }
+    return { count: 1, facts: [fact(cat, n.key, n.kind, labelOf(n), linesOf(n.kind, labelOf(n), n.props, visibleLinks(n.links), cat, capped(n), null, await requestsOf(user, n, cat)))] }
   }
 
   // The spending intent the plan read, checked against the catalog and the question: an amount the question does not hold
@@ -987,7 +1004,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       const tatOf = (): HieuNhanhResult | null => hieuNhanh(cauHoi, cat, { yearNow: yearNow(), thangNay: Number(vnToday(now()).slice(5, 7)), coViecCho: Boolean(nguon?.viecCho), truoc, roles: user?.roles })
       // A question about the page ("hồ sơ này") needs what the page shows; any other question asked on a page reads the data
       // as anywhere else ("phòng mình còn bao nhiêu ngân sách?" on the inbox), and org-wide budget exhaustion always does.
-      const nhanh = duongTat || hoiNhaCungCap(cauHoi) ? tatOf() : null
+      const nhanh = duongTat || hoiNhaCungCap(cauHoi) || hoiNganSachCacDonVi(cauHoi) ? tatOf() : null
       let tat = nhanh && (!page || !VE_TRANG.test(cauHoi) || nhanh.buoc?.[0]?.sap_het) ? nhanh : null
       // The fast reading said the way the model says it, so both go through the same checks.
       const argsOf = (x: HieuNhanhResult): RawPlanArgs => ({ buoc: x.buoc ?? [], ...(x.hoiLai && { hoi_lai: x.hoiLai }), ...(x.hieuLa && { loai_tin: 'hoi-tiep', cau_day_du: x.hieuLa }) })
@@ -1230,10 +1247,10 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       })])
       if (!n || n.kind === 'Person') throw new HttpError(404, NOT_FOUND)
       const links = visibleLinks(n.links)
-      const dataCheck = n.kind === 'Vendor' ? await kiemTraNcc(user, n.key, cat) : null
+      const [dataCheck, requests] = await Promise.all([n.kind === 'Vendor' ? kiemTraNcc(user, n.key, cat) : null, requestsOf(user, n, cat)])
       return {
         key: n.key, kind: n.kind, kindLabel: kindLabel(n.kind), label: labelOf(n),
-        facts: linesOf(n.kind, labelOf(n), n.props, links, cat, capped(n)).map((l) => { const i = l.indexOf(': '); return { name: l.slice(0, i), value: l.slice(i + 2) } }),
+        facts: linesOf(n.kind, labelOf(n), n.props, links, cat, capped(n), null, requests).map((l) => { const i = l.indexOf(': '); return { name: l.slice(0, i), value: l.slice(i + 2) } }),
         ...(dataCheck && { dataCheck }),
         links: links.map((l) => ({ edge: l.edge, edgeLabel: l.dir === 'in' ? `${kindLabel(l.kind)} liên quan` : EDGE_LABEL[l.edge] ?? l.edge,
           key: l.key, kind: l.kind, kindLabel: kindLabel(l.kind), label: l.label! })),

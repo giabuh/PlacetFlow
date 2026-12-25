@@ -94,20 +94,21 @@ const hoi = async (n: Nguoi, cau: string, { coNganSach = true, truoc }: { coNgan
     if (path.endsWith('ekg_hoi_danh_muc')) return { units: DON_VI.map((u) => ({ ...u, member: u.code === n.donVi })), processes: [{ key: 'mua-sam', name: 'Mua sắm' }], categories: [{ code: 'qc', name: 'Quảng cáo' }], vendors: [], years: [2026] }
     if (path.endsWith('ekg_hoi_ngan_sach')) return NGAN_SACH.filter((b) => coNganSach && (!p.unit || p.unit === b.unit) && n.roles.some((r) => ['ke-toan', 'ban-giam-doc', DON_VI.find((u) => u.code === b.unit)!.head].includes(r)))
       .map((b) => ({ ...b, key: `Budget:${b.unit}:${p.year}`, label: `Ngân sách ${DON_VI.find((u) => u.code === b.unit)!.name} ${p.year}`, year: p.year }))
-    if (path.endsWith('ekg_hoi_tong_hop')) return { count: 4, amount: 7_000_000, groups: [] }
+    if (path.endsWith('ekg_hoi_tong_hop')) return { count: 4, amount: 7_000_000, groups: (p as { by?: string }).by === 'unit' ? [{ group: 'mkt', label: 'Phòng Marketing', count: 3, amount: 5_000_000 }, { group: 'kt', label: 'Phòng Kế toán', count: 1, amount: 2_000_000 }] : [] }
     return { total: 0, rows: [] }
   }
   const h = createHoiDap({ gw: gw as never, chat: async () => { throw new HttpError(503, 'no model') }, now: () => new Date('2026-12-24T03:00:00Z'), duongTat: true })
   return h.ask({ username: 'x', token: 't', roles: n.roles }, cau, { truoc, nguon: { guiDuoc: async () => ['Mua sắm', 'Tạm ứng'] } })
 }
-const MKT = 'đã duyệt 515.000.000 đ trên hạn mức 600.000.000 đ, còn 85.000.000 đ. Nếu duyệt hết 20.000.000 đ đang chờ thì còn 65.000.000 đ.'
-const KT = 'đã duyệt 109.500.000 đ trên hạn mức 150.000.000 đ, còn 40.500.000 đ. Nếu duyệt hết 128.000.000 đ đang chờ thì thiếu 87.500.000 đ.'
-const KHO = 'đã duyệt 90.000.000 đ trên hạn mức 80.000.000 đ, đã vượt 10.000.000 đ.'
+const MKT = 'đã duyệt 515.000.000 đ trên 600.000.000 đ, còn 85.000.000 đ. Nếu duyệt hết 20.000.000 đ đang chờ thì còn 65.000.000 đ.'
+const KT = 'đã duyệt 109.500.000 đ trên 150.000.000 đ, còn 40.500.000 đ. Nếu duyệt hết 128.000.000 đ đang chờ thì thiếu 87.500.000 đ.'
+const KHO = 'đã duyệt 90.000.000 đ trên 80.000.000 đ, vượt 10.000.000 đ.'
 const [NS_MKT, NS_KT] = [`Ngân sách Phòng Marketing 2026: ${MKT}`, `Ngân sách Phòng Kế toán 2026: ${KT}`]
-const CA_BA = `Ngân sách năm 2026 của 3 phòng:\n• Phòng Kế toán: ${KT}\n• Phòng Marketing: ${MKT}\n• Phòng Kho vận: ${KHO}`
+const CA_BA = `Ngân sách năm 2026 của 3 đơn vị bạn được xem:\n• Phòng Kế toán: ${KT}\n• Phòng Marketing: ${MKT}\n• Phòng Kho vận: ${KHO}`
 const KHONG_MKT = 'Tài khoản của bạn không xem được ngân sách của Phòng Marketing. Cần biết thì hãy hỏi trưởng Phòng Marketing hoặc Phòng Kế toán.'
 const KHONG_CAC_PHONG = 'Tài khoản của bạn không xem được ngân sách của các phòng. Cần biết thì hãy hỏi Phòng Kế toán.'
 const CHI_THAY = 'Trong các hồ sơ bạn được xem, tổng là 7.000.000 đ (4 đề nghị; Phòng Marketing, hoàn thành).'
+const THANG = 'Trong các hồ sơ bạn được xem, tổng là 7.000.000 đ (4 đề nghị; hoàn thành, tháng 12/2026 (theo ngày gửi)):\n• Phòng Marketing: 5.000.000 đ\n• Phòng Kế toán: 2.000.000 đ'
 const CHI_MINH = 'Bạn chỉ xem được ngân sách của phòng mình. Các phòng khác, hãy hỏi Phòng Kế toán.'
 
 test('what is spent and what is left: both are answered, for one unit, the own one and all of them, or it is said what is not', async () => {
@@ -120,8 +121,8 @@ test('what is spent and what is left: both are answered, for one unit, the own o
     ['Các phòng đã tiêu bao nhiêu, còn bao nhiêu?', [[KE_TOAN, CA_BA], [GIAM_DOC, CA_BA], [TP, `${NS_MKT}\n${CHI_MINH}`]]],
     ['Tất cả các phòng còn bao nhiêu ngân sách?', [[KE_TOAN, CA_BA], [TP, `${NS_MKT}\n${CHI_MINH}`], [NV, KHONG_CAC_PHONG]]],
     ['Tháng này các phòng đã tiêu bao nhiêu, còn bao nhiêu?', [
-      [KE_TOAN, `${CA_BA}\nĐây là số của cả năm 2026. Trợ lý chưa tính riêng được tháng 12 năm 2026 cho từng phòng.`],
-      [TP, `${NS_MKT}\nĐây là số của cả năm 2026. Trợ lý chưa tính riêng được tháng 12 năm 2026 cho từng phòng. ${CHI_MINH}`]]],
+      [KE_TOAN, `${THANG}\n${CA_BA}\nNgân sách tính theo cả năm.`],
+      [TP, `${THANG}\n${NS_MKT}\nNgân sách tính theo cả năm. ${CHI_MINH}`]]],
     ['Phòng Marketing đã chi bao nhiêu cho quảng cáo, còn bao nhiêu?', [
       [TP, `Phòng Marketing, Quảng cáo, hoàn thành: 4 đề nghị, tổng 7.000.000 đ.\n${NS_MKT}\nNgân sách tính chung cho cả phòng, không chia riêng cho Quảng cáo.`],
       [KE_TOAN, `Trong các hồ sơ bạn được xem, tổng là 7.000.000 đ (4 đề nghị; Phòng Marketing, Quảng cáo, hoàn thành).\n${NS_MKT}\nNgân sách tính chung cho cả phòng, không chia riêng cho Quảng cáo.`]]],

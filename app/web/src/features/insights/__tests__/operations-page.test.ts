@@ -48,24 +48,35 @@ test('each process says its slowest step now, three first, and leads to that ste
 })
 
 test('the step that is usually slow stands on the first page, in minutes when it is quick, and leads to the times of every step', async () => {
-  const usual = [{ key: 'to-trinh', process: 'Duyệt tờ trình', step: 'tpReview', name: 'Trưởng phòng duyệt', hours: 0.05, done: 9 }, { key: 'giay', process: 'Xin giấy', step: 'ct', name: 'CTSV duyệt', hours: 0.02, done: 3 }]
+  const usual = [{ key: 'to-trinh', process: 'Duyệt tờ trình', step: 'tpReview', name: 'Trưởng phòng duyệt', hours: 0.05, done: 9, next: 0.02 }, { key: 'giay', process: 'Xin giấy', step: 'ct', name: 'CTSV duyệt', hours: 0.02, done: 3, next: null }]
   const reply = (path: string) => (path === '/progress/thuong-cham' ? usual : path.startsWith('/operations/') ? { key: 'giay', name: 'Xin giấy', columns: [], open: 0, overdue: 0, limited: false } : path.endsWith('/duong-di') ? { ...thayDoiPaths('admin', 'mua-sam', 1), thoiGian: [{ buoc: 'ct', ten: 'CTSV duyệt', so: 3, gioTrungBinh: 0.02, dangCho: 0, choLauNhat: null }] } : answer([row('1')]))
   const { page, route, asked } = await open(reply, {}, { leader: true })
-  assert.match(page.text, /Thường chậm nhất: Trưởng phòng duyệt của Duyệt tờ trình, trung bình 3 phút \(9 lượt đã xong\)\./)
+  assert.match(page.text, /Tính riêng các lượt đã xong, bước thường lâu nhất là Trưởng phòng duyệt của Duyệt tờ trình: trung bình 3 phút, 9 lượt\. Hồ sơ đang chờ không nằm trong số này\./)
   assert.ok(page.find((p) => p.href === '#/van-hanh?quy-trinh=to-trinh&xem=cot&mo=thoi-gian'))
   route.value = { ...route.value, query: { 'quy-trinh': 'giay' } }
   await page.settle()
-  assert.match(page.text, /Thường chậm nhất: CTSV duyệt, trung bình 1 phút/)
+  assert.match(page.text, /bước thường lâu nhất là CTSV duyệt: trung bình 1 phút/)
   route.value = { ...route.value, query: { 'quy-trinh': 'giay', xem: 'cot', mo: 'thoi-gian' } }
   await page.settle()
   await page.settle()
   assert.ok(asked.includes('/thay-doi/giay/duong-di'), 'the times are open already')
-  assert.match(page.text, /Thời gian trung bình ở mỗi bước[\s\S]*CTSV duyệt \(3 lượt đã xong\)[\s\S]*1 phút/)
+  assert.match(page.text, /Thời gian trung bình ở mỗi bước[\s\S]*Chỉ tính các lượt đã xong[\s\S]*CTSV duyệt \(3 lượt\)[\s\S]*1 phút/)
   page.unmount()
   const other = await open(reply)
-  assert.ok(!other.asked.includes('/progress/thuong-cham') && !/Thường chậm nhất/.test(other.page.text), 'only for who may open the times')
+  assert.ok(!other.asked.includes('/progress/thuong-cham') && !/thường lâu nhất/.test(other.page.text), 'only for who may open the times')
   const lost = await open((path) => (path === '/progress/thuong-cham' ? new Error('x') : answer([row('1')])), {}, { leader: true })
   assert.match(lost.page.text, /Hồ sơ 1/, 'the list stands without the line')
+})
+
+test('two steps that read the same are not one slower than the other, and under a minute nothing is slow', async () => {
+  const said = async (hours: number, next: number | null) => {
+    const usual = [{ key: 'to-trinh', process: 'Duyệt tờ trình', step: 'a', name: 'Trưởng phòng duyệt', hours, done: 9, next }]
+    const { page } = await open((path) => (path === '/progress/thuong-cham' ? usual : answer([row('1')])), {}, { leader: true })
+    const there = !!page.el('thuong-cham')
+    page.unmount()
+    return there
+  }
+  assert.deepEqual([await said(0.01, 0.001), await said(0.051, 0.05), await said(5, 5), await said(5, 4.9)], [false, false, false, true])
 })
 
 test('the figures are the filters: pressing one asks for that list and puts it in the address', async () => {

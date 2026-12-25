@@ -10,7 +10,7 @@ import UiTable from '../../ui/UiTable.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiBarList from '../../ui/UiBarList.vue'
-import { averageTime, pathSummary } from './thay-doi.ts'
+import { asShown, averageTime, pathSummary } from './thay-doi.ts'
 
 const props = defineProps({ paths: { type: Object as PropType<ThayDoiDuongDiResponse>, required: true } })
 const pathCols = [
@@ -19,7 +19,7 @@ const pathCols = [
   { key: 'so', label: 'Số lần' },
   { key: 'thietKe', label: 'So với thiết kế' },
 ]
-const hours = computed(() => (props.paths.thoiGian ?? []).filter((s) => s.gioTrungBinh !== null).map((s) => ({ key: s.buoc, label: `${s.ten} (${s.so} lượt đã xong)`, segments: [{ label: 'Thời gian trung bình', value: s.gioTrungBinh!, tone: 'info' }] })))
+const hours = computed(() => (props.paths.thoiGian ?? []).filter((s) => s.gioTrungBinh !== null).map((s) => ({ key: s.buoc, label: `${s.ten} (${s.so} lượt)`, segments: [{ label: 'Thời gian trung bình', value: asShown(s.gioTrungBinh!), tone: 'info' }] })))
 const waiting = computed(() => (props.paths.thoiGian ?? []).filter((s) => s.dangCho).sort((a, b) => b.choLauNhat! - a.choLauNhat!))
 const span = (h: number) => (h < 1 ? 'dưới 1 giờ' : h < 48 ? `${number(h)} giờ` : `${Math.floor(h / 24)} ngày`)
 const edgeName = (e: PathEdgeBase) => `${e.tuTen} → ${e.denTen}`
@@ -29,7 +29,8 @@ const edgeName = (e: PathEdgeBase) => `${e.tuTen} → ${e.denTen}`
   <div class="flex flex-col gap-4">
     <UiAlert v-if="paths.limited" tone="wait">Lịch sử quá dài nên chỉ tính một phần.</UiAlert>
     <div v-if="hours.length" id="thoi-gian-buoc">
-      <h4 class="mb-2 text-small font-semibold">Thời gian trung bình ở mỗi bước</h4>
+      <h4 class="text-small font-semibold">Thời gian trung bình ở mỗi bước</h4>
+      <p class="mt-1 mb-2 text-small text-steel">Chỉ tính các lượt đã xong, không gồm {{ t('hoSo') }} đang chờ.</p>
       <UiBarList :rows="hours" :format="averageTime" />
     </div>
     <div class="-mb-2"><h4 class="text-small font-semibold">Đường đi thực tế</h4><p class="mt-1 text-small text-steel">Phiên bản {{ paths.phienBan }}: {{ pathSummary(paths) }}</p></div>

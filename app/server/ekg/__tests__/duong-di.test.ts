@@ -81,6 +81,18 @@ test('mean hours one decimal, ordered by steps', () => {
   assert.deepEqual(r.thoiGian.map((t) => [t.buoc, t.so, t.gioTrungBinh]), [['a', 1, 1], ['b', 2, 0.5]])
 })
 
+test('every case is counted once: finished, open, taken back or cancelled', () => {
+  const r = pathsOf({
+    activities: [
+      row('1', 'a', 'userTask', T(9), T(10)), row('1', 'end', 'endEvent', T(10), T(10)),
+      row('2', 'a', 'userTask', T(9), null), row('3', 'a', 'userTask', T(9), T(10)), row('4', 'a', 'userTask', T(9), T(10)),
+    ],
+    steps, designed: [],
+    cases: [{ id: '1', endTime: T(10), endActivityId: 'end' }, { id: '2' }, { id: '3', endTime: T(10), deleteReason: 'rut-lai' }, { id: '4', endTime: T(10), deleteReason: 'khac' }],
+  })
+  assert.deepEqual([r.soHoSo, r.soXong, r.dangMo, r.daRut, r.daHuy], [4, 1, 1, 1, 1])
+})
+
 test('empty activities', () => {
   const r = pathsOf({ activities: [], steps, designed: [['bat-dau', 'a']] })
   assert.equal(r.soHoSo, 0); assert.deepEqual(r.canh, []); assert.equal(r.chuaDi.length, 1)

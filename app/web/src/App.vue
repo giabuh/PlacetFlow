@@ -6,6 +6,7 @@ import type { ApiError } from './core/api-error.ts'
 import { isDestination } from '../../server/studio/presentation.ts'
 import { dateTime, money, personName } from './core/format.ts'
 import { RUN, REFRESH, RELOAD, SEEN, NAVIGATE, ROUTE, createRun } from './core/run.ts'
+import { signOutTo } from './core/sign-out.ts'
 import { newRows, otherRows, sharedList, untilSettled, whileSeen, type SharedList } from './core/shared-list.ts'
 import { knownRoute, parseRoute, routeOf, type ParsedRoute, type RouteName, type RouteParamValues, type RouteQuery, type RouteQueryValues } from './core/router.ts'
 import { accountLinks, pages, navGroups, canCreate, canReview, dailyBar, shown, pageOf, itemOf, processTitle, routeOfItem, roleLabel, tabsOf, searchItems, type HubTabs, type RoleCatalogItem } from './layout/nav.ts'
@@ -110,7 +111,7 @@ const leaving = ref(false)
 const logout = () => (unfinished().length ? leaving.value = true : signOut())
 function signOut() {
   forgetForms()
-  kc.logout()
+  void signOutTo(kc, `${location.origin}/`, (url) => location.replace(url))
 }
 const error = ref('')
 const busy = ref('')
@@ -496,10 +497,9 @@ const menuReady = ref(false)
 watch(() => registersKnown.value && studioKnown.value && roleCatalog.value !== null && menuLists.every((l) => l.loaded || l.failed), (known) => { if (known) menuReady.value = true }, { immediate: true })
 let menuLate: ReturnType<typeof setTimeout> | undefined
 const unit = computed(() => roleLabel(roles, roleCatalog.value))
-// A click on the item already lit does nothing: "Việc cần làm" with a task open keeps the task and what was typed into it.
-// From one's own request the item leads to the list (a supplement half written is kept). An application's own item leads back to its first page, and the canvas to the list it was opened from (its draft is kept).
+// An item leads to its first page, also the one already lit: from a task to the list, from a tab to the first tab. What was typed on a step
+// is kept (step-answers.ts), and so are a form (start.ts) and a draft of the canvas.
 function openItem(id: string) {
-  if (id === current.value && !['track', 'appPage', 'appCase', 'canvas', 'canvasOpen'].includes(route.value.name)) return
   const { name, params } = routeOfItem(id, navCtx.value)
   navigate(name, params)
 }

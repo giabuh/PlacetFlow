@@ -148,7 +148,7 @@ function limited(body: NonNullable<HopDenFullRow['noi_dung']>, { title, thietBi 
 }
 
 export function hopDenRoutes(app: FastifyInstance, ctx: Ctx): void {
-const { gw, bffToken, definitionXml, hopDenOutbox, shown } = ctx
+const { gw, bffToken, definitionXml, hopDenOutbox, shown, W } = ctx
 
 // The limits of records without the mark: sealed on a step without read rules, or before the mark existed. The engine's history
 // names the definition the case ran on and the step of the task; whatever it cannot tell stays hidden. null: the step showed everything.
@@ -198,6 +198,8 @@ async function readable(svc: string, user: AuthUser): Promise<{ filter: string |
   const parts = [`nguoi.eq.${quoted(user.username)}`, ...(admin.length ? [`quy_trinh.in.(${admin.map(quoted).join(',')})`] : [])]
   return { filter: `or=(${parts.join(',')})`, names: new Map(defs.map((d) => [d.key, processName(d) as string])), whole: (key) => admin.includes(key) }
 }
+// A record outlives its process: one that is in use no more has no name, and its key says nothing to a reader.
+const GONE = async (): Promise<string> => `${await W('quyTrinh')} không còn dùng`
 const definitions = (svc: string): Promise<ProcessDefinitionSummary[]> => latestDefinitions(gw, svc)
 const names = async (svc: string): Promise<Map<string, string>> => new Map((await definitions(svc)).map((d) => [d.key, processName(d) as string]))
 
@@ -214,7 +216,7 @@ app.get('/api/hop-den', async (req: FastifyRequest): Promise<HopDenListResponse>
   const narrowed = [decision && `quyet_dinh=eq.${decision}`, decider && `nguoi=eq.${encAll(decider)}`,
     from && `at=gte.${enc(`${from}T00:00:00+07:00`)}`, to && `at=lt.${enc(`${addDays(to, 1)}T00:00:00+07:00`)}`].filter(Boolean).map((x) => `&${x}`).join('')
   const svc = await bffToken()
-  const { filter, names, whole } = await readable(svc, req.user)
+  const { filter, names, whole } = await readable(svc, req.user), gone = await GONE()
   const select = 'seq,at,process_instance_id,task_id,quy_trinh,quyet_dinh,nguoi,title:noi_dung->request->>title,level:noi_dung->impact->>level,amount:noi_dung->request->amount,why:noi_dung->impact->goiY->chips->0->>nhan,hienThi:noi_dung->>hienThi,name:noi_dung->decider->>name,gioiHan:noi_dung->gioiHan'
   const read = (before: unknown, limit: number) => gw(svc, `/data/hop_den?select=${select}&order=seq.desc&limit=${limit}${before !== undefined ? `&seq=lt.${enc(String(before))}` : ''}${narrowed}${filter ? `&${filter}` : ''}`) as Promise<HopDenListRow[]>
   const asShown = async (rows: HopDenListRow[]): Promise<HopDenListRow[]> => {
@@ -225,7 +227,7 @@ app.get('/api/hop-den', async (req: FastifyRequest): Promise<HopDenListResponse>
     })
   }
   const words = fold(q).split(/\s+/).filter(Boolean)
-  const fits = (r: HopDenListRow): boolean => { const own = fold([r.title, names.get(r.quy_trinh) ?? r.quy_trinh, r.name, r.nguoi].join(' ')); return words.every((w) => own.includes(w)) }
+  const fits = (r: HopDenListRow): boolean => { const own = fold([r.title, names.get(r.quy_trinh) ?? gone, r.name, r.nguoi].join(' ')); return words.every((w) => own.includes(w)) }
   let page: HopDenListRow[] = [], next: number | null = null
   if (!words.length) {
     const rows = await read(cursor, PAGE + 1)
@@ -243,7 +245,7 @@ app.get('/api/hop-den', async (req: FastifyRequest): Promise<HopDenListResponse>
       if (scanned + SCAN >= SCAN_MAX) { next = rows.at(-1)!.seq; break }
     }
   }
-  return { items: page.map((r) => ({ seq: r.seq, at: r.at, processInstanceId: r.process_instance_id, process: names.get(r.quy_trinh) ?? r.quy_trinh,
+  return { items: page.map((r) => ({ seq: r.seq, at: r.at, processInstanceId: r.process_instance_id, process: names.get(r.quy_trinh) ?? gone,
     title: r.title ?? null, decision: r.quyet_dinh, by: { username: r.nguoi, name: r.name ?? r.nguoi }, level: r.level ?? null,
     amount: Number(r.amount) > 0 ? Number(r.amount) : null, why: r.level === 'cao' || r.level === 'nghiem-trong' ? r.why ?? null : null, hienThi: r.hienThi ?? null })),
   next }
@@ -303,7 +305,7 @@ app.get('/api/hop-den/:seq', async (req: FastifyRequest): Promise<HopDenDetailRe
   const body = limit ? limited(sealed, limit) : sealed
   // The record is told without the address of its case rather than not at all.
   const links = await app.caseLinks(req.user, [row.process_instance_id]).catch((err: unknown) => { req.log.warn({ err }, 'address of a sealed case unavailable'); return null })
-  return { seq: row.seq, at: row.at, decidedAt: body.decidedAt ?? row.at, processInstanceId: row.process_instance_id, process: names.get(row.quy_trinh) ?? row.quy_trinh,
+  return { seq: row.seq, at: row.at, decidedAt: body.decidedAt ?? row.at, processInstanceId: row.process_instance_id, process: names.get(row.quy_trinh) ?? await GONE(),
     title: body.request?.title ?? null, decision: row.quyet_dinh, by: { username: row.nguoi, name: body.decider?.name ?? row.nguoi }, href: links?.cases.get(row.process_instance_id) ?? null,
     step: body.step ?? null, xacThuc: body.xacThuc ?? null, thietBi: body.thietBi ?? null, body, qr: await QRCode.toDataURL(canCuUrl(row.seq), { margin: 1, width: 240, errorCorrectionLevel: 'M' }),
     check: { bamKhop: check.bam_khop, soKhop: check.so_khop, chuoiKhop: check.chuoi_khop, dauSo: check.dau_so } }

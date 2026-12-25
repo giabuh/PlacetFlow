@@ -13,11 +13,11 @@ register('./api-feed-hook.mts', import.meta.url)
 
 const row = (seq: number, title: string) => ({ seq, title, process: 'Mua sắm', decision: 'duyet', by: { username: 'u' + seq, name: 'Trần Bình' }, at: '2026-12-01T00:00:00Z', level: null, hienThi: null })
 type Answer = (q: URLSearchParams, path: string) => unknown
-async function open(answer: Answer, props = {}) {
+async function open(answer: Answer, props = {}, follow = { coGoiY: 14, theo: 11 }) {
   const asked: string[] = []
   ;(globalThis as unknown as { __api: unknown }).__api = async (path: string) => {
     if (path === '/hop-den/nguoi') return { nguoi: [{ username: 'tp.kho', name: 'Lê An' }] }
-    if (path === '/hop-den/theo-goi-y') return { coGoiY: 4, theo: 3 }
+    if (path === '/hop-den/theo-goi-y') return follow
     asked.push(path)
     const a = answer(new URLSearchParams(path.split('?')[1]), path)
     if (a instanceof Error) throw a
@@ -31,7 +31,7 @@ async function open(answer: Answer, props = {}) {
 test('words, a decision and a day go to the server; the filters can be dropped together', async () => {
   const { page, asked, type } = await open((q) => ({ items: q.get('q') ? [row(1, 'Mua máy in')] : [row(1, 'Mua máy in'), row(2, 'Thuê xe')], next: null }))
   assert.match(page.text, /Thuê xe/)
-  assert.match(page.text, /làm theo gợi ý 3 trên 4 lần/)
+  assert.match(page.text, /làm theo gợi ý 11 trên 14 lần/)
   await type('may in')
   assert.doesNotMatch(page.text, /Thuê xe/)
   const day = async (text: string) => { await page.input('hop-den-tu', text); (page.need('hop-den-tu').props.onBlur as () => void)(); await page.settle() }
@@ -96,6 +96,22 @@ test('a record: the decision, then whether it is intact, what was seen, the regu
   assert.match(page.text, /Sau khoản này còn 10\.500\.000 đ/)
   assert.equal(page.need('hop-den-ho-so').props.href, '#/ung-dung/a/ho-so/b')
   assert.doesNotMatch(page.text, /niêm phong|passkey|đồ thị|mã băm/i)
+})
+
+test('how often a suggestion was followed is not told of a handful', async () => {
+  const { page } = await open(() => ({ items: [row(1, 'Mua máy in')], next: null }), {}, { coGoiY: 9, theo: 0 })
+  assert.match(page.text, /Mua máy in/)
+  assert.doesNotMatch(page.text, /gợi ý/)
+})
+
+test('a record tells each fact once: the budget in its bar, a point not again as a reason of the suggestion', async () => {
+  const rec = hopDenRecord('lead', 128)!, impact = { ...(rec.body as unknown as { impact: { budget: object } }).impact, factors: [
+    { code: 'budget.usage', dimension: 'budget', level: 'trung-binh', text: 'Ngân sách sẽ dùng 79% nếu duyệt', facts: {} }, { code: 'precedent.returned', dimension: 'precedent', level: 'cao', text: '18/21 đề nghị tương tự bị từ chối', facts: {} }],
+  goiY: { muc: 'xem-ky', ketLuan: 'Cần xem kỹ', chips: [{ ma: 'precedent.returned', muc: 'xem-ky', nhan: '18/21 khoản bị trả' }, { ma: 'gia', muc: 'ok', nhan: 'Giá đúng mức thường gặp' }] } }
+  const { page } = await open(() => ({ ...rec, body: { ...rec.body, impact } }), { seq: '128' })
+  assert.match(page.text, /Trung bìnhHạn mức năm 50\.000\.000 đ/)
+  assert.doesNotMatch(page.text, /sẽ dùng 79%|18\/21 khoản/)
+  assert.match(page.text, /18\/21 đề nghị tương tự bị từ chối[\s\S]*Cần xem kỹ[\s\S]*Giá đúng mức thường gặp/)
 })
 
 test('a refusal does not follow the suggestion to ask for more, and the record names both', async () => {

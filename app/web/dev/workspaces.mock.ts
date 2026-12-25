@@ -228,7 +228,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
     return { processInstanceId: id, process: a.app.name, processKey: a.id, title: c.title, status: statusOf(a, c), done: c.outcome !== 'open', running: false, waitingSince: c.outcome === 'open' ? iso(c.since) : null, overdue: c.outcome === 'open' && now - c.since >= LATE, taskId: null, documentId: null, paper: null,
       steps: c.outcome === 'withdrawn' ? [] : a.flow.steps.map((s, i) => ({ id: s.id, name: s.name, state: state(i), ...(c.past[i] && { at: iso(c.past[i]!.at), byName: PEOPLE[c.past[i]!.by] ?? c.past[i]!.by }) })), progress: null,
       events: [{ at: iso(c.at), text: a.app.create }, ...c.past.map((p) => ({ at: iso(p.at), text: p.step })), ...takenBack(c)], seals: [], sent: described(a, c),
-      guidance: guidanceOf(a, c), resend: ['open', 'approved'].includes(c.outcome) ? null : resend(a, c), passedOver: null, canWithdraw: c.outcome === 'open' && !c.past.length } as unknown as RequestTimelineResponse
+      guidance: guidanceOf(a, c), resend: ['open', 'approved'].includes(c.outcome) ? null : resend(a, c), passedOver: null, canWithdraw: c.outcome === 'open' && !c.past.length, asksMore: false } as unknown as RequestTimelineResponse
   }
 
   return {

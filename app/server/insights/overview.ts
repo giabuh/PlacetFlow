@@ -4,6 +4,7 @@
 // to divide by the figure is null, so the output never holds NaN or Infinity and nothing is estimated.
 import { codeLabel } from '../sources/linked.ts'
 import { cameToResult, outcomeOf } from '../workflow/progress.ts'
+import { isSystemProcess } from '../workflow/system.ts'
 import { DEFAULT_TERMS, t, T } from '../org/terms.ts'
 import type { Notice } from '../registers/automation.ts'
 import { daysLate } from '../registers/inspection-list.ts'
@@ -104,6 +105,8 @@ type Figure = {
   period: boolean
   trend: OverviewTrend | null
 }
+const mean = (hours: number[]): number | null => (hours.length ? Math.round((hours.reduce((a, h) => a + h, 0) / hours.length) * 10) / 10 : null)
+
 type ProcessFigureData = {
   key: string
   name: string
@@ -111,6 +114,7 @@ type ProcessFigureData = {
   lists: { running: OverviewInstance[]; completed: OverviewInstance[]; approved: OverviewInstance[]; rejected: OverviewInstance[] }
   timed: OverviewInstance[]
   hoursOf: Map<OverviewInstance, number>
+  hoursBefore: Map<OverviewInstance, number> // of the period before
   warned: OverviewInstance[]
   started: OverviewInstance[]
   values: { running: number; overdue: number; completed: number; approved: number; rejected: number; approvalRate: number | null; avgHours: number | null; avgHoursBefore: number | null; aiWarnRate: number | null }
@@ -137,6 +141,8 @@ function figures(input: OverviewInput) {
   // Defence in depth: outside the requester view only the processes in scope count, whatever else was passed.
   const scoped = <T extends { processKey: string }>(list: T[]): T[] => (view === 'requester' ? list : list.filter((x) => keys.has(x.processKey)))
   const instances = scoped(input.instances ?? [])
+  // A process that is in no list (the platform's own, or one that is gone) is told by what it is, never by its key.
+  const nameOf = (key: string, own?: string | null): string => names.get(key) ?? (isSystemProcess(key) ? 'Dữ liệu của phòng' : own || `${T(terms, 'quyTrinh')} không còn dùng`)
   const tasks = scoped(input.tasks ?? [])
   const documents = input.documents ?? []
   const running = (i: OverviewInstance): boolean => !i.endTime
@@ -148,7 +154,8 @@ function figures(input: OverviewInput) {
   const forMe = (input.tasks ?? []).filter((t) => !t.own)
   const lateForMe = forMe.filter(isStale).length, lateDues = (input.dues ?? []).filter((n) => daysLate(n.due, today(now.getTime())) > 0).length
   // Each own decision keeps its request, so its lineage can name it.
-  const ownRows: OwnRow[] = instances.flatMap((i) => (i.trail ?? []).filter((r) => r.by === username).map((r) => ({ ...r, instance: i })))
+  // A question of Dữ liệu của phòng they settled is work they did, as "Đã xử lý" lists it, though its process stands in no table.
+  const ownRows: OwnRow[] = [...instances, ...(view === 'reviewer' ? (input.instances ?? []).filter((i) => isSystemProcess(i.processKey)) : [])].flatMap((i) => (i.trail ?? []).filter((r) => r.by === username).map((r) => ({ ...r, instance: i })))
   const finished = instances.filter((i) => cameToResult(i.endActivityId, i.deleteReason))
   const startTime = (i: OverviewInstance) => i.startTime
   const endTime = (i: OverviewInstance) => i.endTime
@@ -201,8 +208,8 @@ function figures(input: OverviewInput) {
     // A negative duration (an end before its start: clock skew, an imported row) is no duration at all.
     // One its sender took back was never handled, so it says nothing about how long handling takes.
     const hoursIn = (list: OverviewInstance[]) => new Map<OverviewInstance, number>(list.filter((i) => !withdrawn(i)).map((i): [OverviewInstance, number] => [i, (msOf(i.endTime) - msOf(i.startTime)) / HOUR]).filter(([, h]) => Number.isFinite(h) && h >= 0))
-    const average = (hours: Map<OverviewInstance, number>) => (hours.size ? Math.round(([...hours.values()].reduce((a, h) => a + h, 0) / hours.size) * 10) / 10 : null)
-    const hoursOf = hoursIn(ended), timed = [...hoursOf.keys()]
+    const average = (hours: Map<OverviewInstance, number>) => mean([...hours.values()])
+    const hoursOf = hoursIn(ended), hoursBefore = hoursIn(own.filter((i) => inPrevious(i.endTime))), timed = [...hoursOf.keys()]
     const warned = started.filter((i) => AI_WARNING.has(i.aiVerdict))
     const completed = ended.filter((i) => outcomeOf(i.endActivityId) === 'approved')
     const lists = {
@@ -214,22 +221,22 @@ function figures(input: OverviewInput) {
     const late = staleReviews.filter((t) => t.processKey === p.key)
     const decided = lists.approved.length + count(lists.rejected, (i) => Boolean(i.reviewed))
     return {
-      key: p.key, name: p.name, late, lists, timed, hoursOf, warned, started,
+      key: p.key, name: p.name, late, lists, timed, hoursOf, hoursBefore, warned, started,
       values: {
         running: lists.running.length, overdue: late.length, completed: completed.length, approved: lists.approved.length, rejected: lists.rejected.length,
         approvalRate: decided ? Math.round((100 * lists.approved.length) / decided) : null,
-        avgHours: average(hoursOf), avgHoursBefore: limited ? null : average(hoursIn(own.filter((i) => inPrevious(i.endTime)))),
+        avgHours: average(hoursOf), avgHoursBefore: limited ? null : average(hoursBefore),
         aiWarnRate: started.length ? Math.round((100 * warned.length) / started.length) : null,
       },
     }
   })
 
-  return { view, terms, limited, bounds, names, instances, finished, tasks, scopeDocuments, cards, perProcess, handled, rowAt, isStale }
+  return { view, terms, limited, bounds, nameOf, instances, finished, tasks, scopeDocuments, cards, perProcess, handled, rowAt, isStale }
 }
 
 // Finance may keep a budget for a unit that the organization has not added yet.
 const noUnit = (code: string, labels: OverviewInput['unitLabels']): boolean => !!labels && !Object.hasOwn(labels, code)
-const unitName = (code: string, labels: OverviewInput['unitLabels'], terms: Partial<Terms>): string => (noUnit(code, labels) ? `Mã “${code}”, chưa có ${t(terms, 'donVi')} nào mang mã này` : codeLabel(code, labels))
+const unitName = (code: string, labels: OverviewInput['unitLabels'], terms: Partial<Terms>): string => (noUnit(code, labels) ? `${T(terms, 'donVi')} chưa đặt tên (${code})` : codeLabel(code, labels))
 
 export function summarize(input: OverviewInput): OverviewResponse {
   const f = figures(input)
@@ -242,7 +249,7 @@ export function summarize(input: OverviewInput): OverviewResponse {
   const explain = Object.fromEntries([
     ...cards.map((c) => c.id),
     ...(view === 'requester' ? [] : ['process.running', 'process.overdue', 'process.completed', 'process.approved', 'process.rejected', 'process.avgHours', 'process.aiWarnRate']),
-    ...(view === 'leader' ? ['quota.used'] : []),
+    ...(view === 'leader' || input.quotas ? ['quota.used'] : []),
   ].filter((id) => RULES[id]).map((id) => [id, RULES[id](view, q)]))
 
   // Requests arriving per day against those handled: a reviewer's own decisions, or for the whole scope the requests that ended.
@@ -267,15 +274,19 @@ export function summarize(input: OverviewInput): OverviewResponse {
     }
   }
 
+  const all = (of: 'hoursOf' | 'hoursBefore') => f.perProcess.flatMap((p) => [...p[of].values()])
+
   // unitLabels: the registry's labels of the quota view's don_vi codes; a unit without one shows its code.
   return {
     view, days, limited: f.limited, cards, explain, chart,
     progress: view === 'requester' ? input.progress ?? null : null,
     table: view === 'requester' ? null : table,
-    quotas: view === 'leader' && Array.isArray(input.quotas)
+    speed: view === 'leader' ? { avgHours: mean(all('hoursOf')), before: f.limited ? null : mean(all('hoursBefore')), count: all('hoursOf').length, countBefore: f.limited ? null : all('hoursBefore').length } : null,
+    passedOver: input.passedOver ?? 0,
+    quotas: Array.isArray(input.quotas)
       ? input.quotas.map((q) => ({ code: q.don_vi, unit: unitName(q.don_vi, input.unitLabels, terms), used: q.da_duyet, limit: q.han_muc, left: q.con_lai, ...(noUnit(q.don_vi, input.unitLabels) && { noUnit: true as const }) }))
       : null,
-    activity: activityOf(view, f.instances, f.scopeDocuments, input.docEvents ?? [], f.names, terms),
+    activity: activityOf(view, f.instances, f.scopeDocuments, input.docEvents ?? [], f.nameOf, terms),
   }
 }
 
@@ -367,20 +378,20 @@ export function lineageOf(input: OverviewInput, metric: string, { process = null
     kind = (fig as Figure).kind
   }
 
-  const titleOf = (i: OverviewInstance): string => i.title || f.names.get(i.processKey) || i.processKey
+  const titleOf = (i: OverviewInstance): string => i.title || f.nameOf(i.processKey, i.process)
   const instanceTitle = new Map(f.instances.map((i) => [i.id, titleOf(i)]))
   // A requester's own requests and tasks open for them. What anybody else may open is asked for the few that are shown (routes.ts).
   const itemOf = (x: FigureMember): LineageResult['members'][number] => {
     if (kind === 'quyetDinh') return { kind, id: (x as OwnRow).instance.id, title: titleOf((x as OwnRow).instance), at: (x as OwnRow).at, note: decisionVerb((x as OwnRow).decision), href: null, caseId: (x as OwnRow).instance.id }
     if ('due' in x) return { kind: 'dong', id: x.item, title: [x.label, x.code].filter(Boolean).join(' · '), at: x.due, note: `Đến hạn trong sổ ${x.name}`, href: `#/so-du-lieu/${x.book}/dong/${x.item}` }
     if (kind === 'viec') {
-      const title = [(x as OverviewTask).name, instanceTitle.get((x as OverviewTask).processInstanceId!) ?? (x as OverviewTask).title ?? f.names.get((x as OverviewTask).processKey) ?? (x as OverviewTask).processKey].filter(Boolean).join(' · ')
+      const title = [(x as OverviewTask).name, instanceTitle.get((x as OverviewTask).processInstanceId!) ?? (x as OverviewTask).title ?? f.nameOf((x as OverviewTask).processKey, (x as OverviewTask).process)].filter(Boolean).join(' · ')
       return { kind, id: (x as OverviewTask).id, title, at: (x as OverviewTask).createTime, note: f.isStale(x as OverviewTask) ? 'quá 3 ngày' : null, ...(requester ? { href: `#/viec/${(x as OverviewTask).id}` } : { href: null, caseId: (x as OverviewTask).processInstanceId }) }
     }
     if (kind === 'vanBan') return { kind, id: null, title: (x as OverviewDocument).doc_type_label || T(terms, 'vanBan'), at: (x as OverviewDocument).issued_at, note: null, href: null }
     const note = hoursOf ? `${HOURS.format(hoursOf.get(x as OverviewInstance)!)} giờ`
       : metric === 'process.aiWarnRate' ? verdictLabel((x as OverviewInstance).aiVerdict)
-      : (x as OverviewInstance).title ? f.names.get((x as OverviewInstance).processKey) ?? (x as OverviewInstance).processKey : null
+      : (x as OverviewInstance).title ? f.nameOf((x as OverviewInstance).processKey, (x as OverviewInstance).process) : null
     return { kind, id: (x as OverviewInstance).id, title: titleOf(x as OverviewInstance), at: fig!.atOf(x), note, ...(requester ? { href: `#/de-nghi/${(x as OverviewInstance).id}` } : { href: null, caseId: (x as OverviewInstance).id }) }
   }
   const members = fig.members.map(itemOf).sort((a, b) => (msOf(b.at) || 0) - (msOf(a.at) || 0) || String(a.id).localeCompare(String(b.id)))
@@ -392,14 +403,14 @@ export function lineageOf(input: OverviewInput, metric: string, { process = null
 // in scope. Every view also reads the issuing or revoking of its documents (for requesters, the documents passed in).
 // Each item carries its parts beside the sentence, so the page can draw them (kind, decision code, who, title); documents
 // of one type issued (or revoked) on one Vietnamese day are one item with their count.
-function activityOf(view: OverviewView, instances: OverviewInstance[], documents: OverviewDocument[], docEvents: OverviewDocEvent[], names: Map<string, string>, terms: Partial<Terms>): OverviewActivityItem[] {
+function activityOf(view: OverviewView, instances: OverviewInstance[], documents: OverviewDocument[], docEvents: OverviewDocEvent[], nameOf: (key: string, own?: string | null) => string, terms: Partial<Terms>): OverviewActivityItem[] {
   const items: { t: number; text: string; kind: string; decision: string | null; who: string | null; title: string; count: number }[] = []
   const add = (at: unknown, item: { kind: string; title: string; text: string; decision?: string | null; who?: string | null; count?: number }) => {
     const t = msOf(at)
     if (Number.isFinite(t)) items.push({ t, decision: null, who: null, count: 1, ...item })
   }
   const person = (r: TrailEntry): string | undefined => r.byName || r.by
-  const titleOf = (i: OverviewInstance): string => i.title || names.get(i.processKey) || i.processKey || ''
+  const titleOf = (i: OverviewInstance): string => i.title || nameOf(i.processKey, i.process)
 
   for (const i of instances) {
     const title = titleOf(i)
