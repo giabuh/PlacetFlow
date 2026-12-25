@@ -62,6 +62,30 @@ test('an application opens on what waits for the person, with the figures of its
   some.m.unmount()
 })
 
+test('an application that takes no new case says so on every one of its pages, and to its manager where to change it', async () => {
+  const stopped = { '/workspaces/nhap-kho': () => ({ ...view, canStart: false, stopped: true }) }
+  const { m } = await open('#/ung-dung/nhap-kho', stopped)
+  assert.match(m.text, /Đang tạm ngừng nhận hồ sơ mới\. Hồ sơ đã gửi vẫn được xử lý bình thường\./)
+  assert.doesNotMatch(m.text, /Mở Quản lý quy trình|Tạo phiếu nhập/)
+  m.unmount()
+  const own = await open('#/ung-dung/nhap-kho', { ...stopped, '/workspaces/nhap-kho': () => ({ ...view, canStart: false, manage: true, stopped: true }) })
+  assert.match(own.m.text, /Mở Quản lý quy trình/)
+  own.m.unmount()
+  const running = await open('#/ung-dung/nhap-kho')
+  assert.doesNotMatch(running.m.text, /tạm ngừng/)
+  running.m.unmount()
+})
+
+test('the invented cases of a preview are believable: days within two weeks, sums from 1.500.000, small counts', async () => {
+  const fields = [['tien', 'Số tiền (đồng)'], ['ngay', 'Số ngày nghỉ']].map(([id, name]) => ({ id: id!, name: name!, type: 'long', required: true }))
+  const { rows } = await sampleData({ ...view, pages: [{ ...view.pages[0]!, blocks: [{ id: 'r', type: 'records', fields }] }] }).records({})
+  for (const r of rows) {
+    const days = (Date.now() - Date.parse(r.startedAt)) / 86_400_000
+    assert.ok(days >= 0 && days <= 14, r.startedAt)
+    assert.ok(Number(r.values.tien) >= 1_500_000 && Number(r.values.ngay) >= 1 && Number(r.values.ngay) <= 5)
+  }
+})
+
 test('a finished step names the case that waits longest next', async () => {
   const told: unknown[] = []
   const { m } = await open('#/ung-dung/nhap-kho/ho-so/mau-1?lam=1', {}, { onNext: (href: unknown) => { told.push(href) } })

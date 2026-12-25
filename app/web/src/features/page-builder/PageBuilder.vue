@@ -314,6 +314,8 @@ onMounted(openFocus)
 watch(() => props.focus, openFocus)
 
 const choices = <K extends string>(names: Record<K, string>) => (Object.keys(names) as K[]).map((id) => ({ id, label: names[id] }))
+// The first page and the page of a case are both called after the process: their kind tells them apart.
+const byKind = (p: { kind: string }) => p.kind === 'home' || p.kind === 'record'
 const ACTION = 'inline-flex min-h-8 shrink-0 cursor-pointer items-center gap-1 rounded-button px-2 text-small font-medium text-charcoal hover:bg-paper disabled:cursor-not-allowed disabled:opacity-40'
 </script>
 
@@ -331,9 +333,9 @@ const ACTION = 'inline-flex min-h-8 shrink-0 cursor-pointer items-center gap-1 r
             <li v-for="p in pages" :key="p.id">
               <button :id="`pb-page-${p.id}`" type="button" :aria-current="p.id === page.id ? 'page' : undefined" class="flex w-full cursor-pointer flex-col gap-1 rounded-button px-2.5 py-2 text-left"
                 :class="p.id === page.id ? 'bg-blue-tint' : 'hover:bg-row-hover'" @click="openPage(p.id); pane = 'page'">
-                <span class="w-full text-small font-semibold wrap-anywhere" :class="p.id === page.id ? 'text-blue-deep' : 'text-charcoal'">{{ p.title }}</span>
+                <span class="w-full text-small font-semibold wrap-anywhere" :class="p.id === page.id ? 'text-blue-deep' : 'text-charcoal'">{{ byKind(p) ? kindName(p.kind) : p.title }}</span>
                 <span class="flex flex-wrap items-center gap-1.5 text-micro text-steel">
-                  <span>{{ kindName(p.kind) }}</span>
+                  <span class="min-w-0 wrap-anywhere">{{ byKind(p) ? p.title : kindName(p.kind) }}</span>
                   <UiBadge v-if="p.kind !== 'custom'" :tone="customized(p.id) ? 'current' : 'neutral'">{{ customized(p.id) ? 'Đã chỉnh' : 'Tự sinh' }}</UiBadge>
                   <UiBadge v-if="app.findings.some((f) => f.page === p.id)" tone="bad">Cần sửa</UiBadge>
                 </span>
