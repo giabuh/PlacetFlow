@@ -52,9 +52,9 @@ const options = computed(() => {
 })
 const noun = computed(() => nounOf(apps.value.get(chosen.value), t('deNghi')))
 const trackHref = (r: RequestListItem) => routeOf('track', { id: r.process_instance_id })
-// The application's own page of the case, when the viewer may open it.
 // What its paper is called, as the form promised it.
 const paperKind = (r: RequestListItem) => props.processes.find((p) => p.key === r.process_key)?.document || t('vanBan')
+// The application's own page of the case, when the viewer may open it.
 const caseHref = (r: RequestListItem) => (apps.value.get(keyOf(r))?.open ? routeOf('appCase', { key: r.process_key, id: r.process_instance_id }, { ve: 'mine' }) : trackHref(r))
 
 const isSupplement = (r: RequestListItem) => r.guidance?.nextAction === 'supplement'
