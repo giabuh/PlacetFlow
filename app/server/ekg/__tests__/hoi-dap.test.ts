@@ -349,6 +349,18 @@ test('the suppliers bought from most, without a time: from which year on, and th
   assert.doesNotMatch(await ask('Nhà cung cấp nào được mua nhiều nhất năm 2026?'), /từ năm 2024/)
 })
 
+test('what all units have spent and have left, with the asker\'s own token, on every provider and without the model', async () => {
+  const budget = [['mkt', 'Phòng Marketing', 600, 515], ['kd', 'Phòng Kinh doanh', 800, 400]].map(([unit, ten, limit, approved]) => ({ key: `Budget:${unit}:2026`, label: `Ngân sách ${ten} 2026`, unit, year: 2026, limit: Number(limit) * 1e6, headThreshold: 1, approved: Number(approved) * 1e6, pending: 0 }))
+  for (const cau of ['Ngân sách của tất cả các phòng còn bao nhiêu?', 'Tháng này các phòng đã tiêu bao nhiêu, còn bao nhiêu?']) {
+    const h = nccOf({ budget, duongTat: false })
+    const out = await h.hoiDap.ask({ ...USER, roles: ['ke-toan'] }, cau)
+    assert.match(out.answer.text, /2 đơn vị bạn được xem:\n• Phòng \S+.*\n• Phòng/, cau)
+    assert.match(out.answer.text, /Phòng Marketing: đã duyệt 515\.000\.000 đ trên 600\.000\.000 đ, còn 85\.000\.000 đ/)
+    assert.equal(out.hoiLai ?? null, null)
+    assert.ok(h.rpcs('ekg_hoi_ngan_sach').every((c) => c.token === USER.token))
+  }
+})
+
 test('a failed guard shows the facts the steps read, not requests searched again by the words; a made-up citation is dropped', async () => {
   let n = 0
   const h = harness({ plan: FIND, answer: { ...GOOD, trich_dan: ['khac'] }, rows: () => { n += 1; return { total: 1, rows: [REQ] } } })

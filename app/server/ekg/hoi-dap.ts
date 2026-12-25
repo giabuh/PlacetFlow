@@ -7,7 +7,7 @@ import { providerOf } from '../ai/llm.ts'
 import { HttpError } from '../errors.ts'
 import { orDown } from './gateway-errors.ts'
 import { foldName } from './concepts.ts'
-import { chaoHoi, hieuNhanh, hoiAi, hoiNhaCungCap, hoiRieng, hoiVeNcc, huongDan, kieuTongHopDonVi, laCauHoi, mineOf, ngoaiDuLieu, tachCau, timCuaToi, traLoiTrang, vietSoSanhDonVi, vietTongHop, vietTraLoi } from './duong-tat.ts'
+import { chaoHoi, hieuNhanh, hoiAi, hoiNganSachCacDonVi, hoiNhaCungCap, hoiRieng, hoiVeNcc, huongDan, kieuTongHopDonVi, laCauHoi, mineOf, ngoaiDuLieu, tachCau, timCuaToi, traLoiTrang, vietSoSanhDonVi, vietTongHop, vietTraLoi } from './duong-tat.ts'
 import { vnToday } from './dates.ts'
 import { STATUS_LABEL, budgetRunOutLines, compareRunOut, day, dong, statusWord, vnd } from './format.ts'
 import { vendorPoints } from './impact.ts'
@@ -1000,7 +1000,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       const tatOf = (): HieuNhanhResult | null => hieuNhanh(cauHoi, cat, { yearNow: yearNow(), thangNay: Number(vnToday(now()).slice(5, 7)), coViecCho: Boolean(nguon?.viecCho), truoc, roles: user?.roles ?? [] })
       // A question about the page ("hồ sơ này") needs what the page shows; any other question asked on a page reads the data
       // as anywhere else ("phòng mình còn bao nhiêu ngân sách?" on the inbox), and org-wide budget exhaustion always does.
-      const nhanh = duongTat || hoiNhaCungCap(cauHoi) ? tatOf() : null
+      const nhanh = duongTat || hoiNhaCungCap(cauHoi) || hoiNganSachCacDonVi(cauHoi) ? tatOf() : null
       let tat = nhanh && (!page || !VE_TRANG.test(cauHoi) || nhanh.buoc?.[0]?.sap_het) ? nhanh : null
       // The fast reading said the way the model says it, so both go through the same checks.
       const argsOf = (x: HieuNhanhResult): RawPlanArgs => ({ buoc: x.buoc ?? [], ...(x.hoiLai && { hoi_lai: x.hoiLai }), ...(x.hieuLa && { loai_tin: 'hoi-tiep', cau_day_du: x.hieuLa }) })
