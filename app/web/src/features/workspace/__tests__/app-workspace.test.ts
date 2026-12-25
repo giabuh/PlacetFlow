@@ -77,12 +77,13 @@ test('an application that takes no new case says so on every one of its pages, a
 })
 
 test('the invented cases of a preview are believable: days within two weeks, sums from 1.500.000, small counts', async () => {
-  const fields = [['tien', 'Số tiền (đồng)'], ['ngay', 'Số ngày nghỉ']].map(([id, name]) => ({ id: id!, name: name!, type: 'long', required: true }))
+  const fields = [['tien', 'Số tiền (đồng)'], ['ngay', 'Số ngày nghỉ'], ['giaoVien', 'Số giáo viên'], ['hopDong', 'Số hợp đồng']].map(([id, name]) => ({ id: id!, name: name!, type: 'long', required: true }))
   const { rows } = await sampleData({ ...view, pages: [{ ...view.pages[0]!, blocks: [{ id: 'r', type: 'records', fields }] }] }).records({})
   for (const r of rows) {
     const days = (Date.now() - Date.parse(r.startedAt)) / 86_400_000
     assert.ok(days >= 0 && days <= 14, r.startedAt)
-    assert.ok(Number(r.values.tien) >= 1_500_000 && Number(r.values.ngay) >= 1 && Number(r.values.ngay) <= 5)
+    assert.ok(Number(r.values.tien) >= 1_500_000)
+    for (const small of ['ngay', 'giaoVien', 'hopDong']) assert.ok(Number(r.values[small]) >= 1 && Number(r.values[small]) <= 5, small)
   }
 })
 

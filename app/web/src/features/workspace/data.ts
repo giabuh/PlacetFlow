@@ -38,7 +38,7 @@ export function fieldsOf(app: Pick<WorkspaceView, 'pages'>): FlowField[] {
 const DAY = 86_400_000
 const day = (i: number) => new Date(Date.now() - (1 + i % 13) * DAY).toISOString().slice(0, 10)
 // Sums of money look like sums of money; every other number is a small one (days, pieces).
-const MONEY = /tiền|phí|giá|đồng|vnđ|ngân sách|doanh thu|lương/i
+const MONEY = /(?<!\p{L})(tiền|phí|(?<!đánh )giá|(?<!hợp )đồng|vnđ|ngân sách|doanh thu|lương)(?!\p{L})/iu
 const SUMS = [1_500_000, 3_200_000, 4_750_000, 8_400_000, 12_600_000, 2_150_000, 26_000_000]
 function sampleValue(f: FlowField, i: number): RecordValue {
   if (f.type === 'long' || f.type === 'integer' || f.type === 'double') return MONEY.test(f.name) ? SUMS[i % SUMS.length]! : 1 + i % 5
