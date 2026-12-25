@@ -227,7 +227,7 @@ function figures(input: OverviewInput) {
 
 // Finance may keep a budget for a unit that the organization has not added yet.
 const noUnit = (code: string, labels: OverviewInput['unitLabels']): boolean => !!labels && !Object.hasOwn(labels, code)
-const unitName = (code: string, labels: OverviewInput['unitLabels'], terms: Partial<Terms>): string => (noUnit(code, labels) ? `Mã “${code}”, chưa có ${t(terms, 'donVi')} nào mang mã này` : codeLabel(code, labels))
+const unitName = (code: string, labels: OverviewInput['unitLabels'], terms: Partial<Terms>): string => (noUnit(code, labels) ? `${T(terms, 'donVi')} chưa đặt tên (${code})` : codeLabel(code, labels))
 
 export function summarize(input: OverviewInput): OverviewResponse {
   const f = figures(input)

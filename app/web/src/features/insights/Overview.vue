@@ -365,7 +365,7 @@ function onBulletinOpen(l: BulletinLink) {
     <template v-if="data">
       <UiPanel v-if="quotas" id="ngan-sach-nam" :title="`Ngân sách năm theo ${t('donVi')}`" :description="`Đã duyệt chi trong năm trên hạn mức, chưa trừ khoản đang chờ duyệt.${quotas.length > 1 ? ` ${T('donVi')} gần hết hạn mức nhất đứng đầu.` : ''}`">
         <UiQuotaList :quotas="quotas" :on-source="data.view === 'leader' ? (q) => openSource({ so: 'quota.used', donVi: q.code }, `Đã dùng của ${q.unit}`) : null" />
-        <p v-if="quotas.some((q) => q.noUnit)" id="dinh-muc-chua-co" class="mt-4 text-small text-steel">Hạn mức này được lập cho một mã không có trong danh sách {{ t('donVi') }}. Nhờ người lập hạn mức kiểm tra lại mã, hoặc nhờ quản trị hệ thống thêm {{ t('donVi') }}.</p>
+        <p v-if="quotas.some((q) => q.noUnit)" id="dinh-muc-chua-co" class="mt-4 text-small text-steel">Có hạn mức lập cho một mã chưa có trong danh sách {{ t('donVi') }}. Người lập hạn mức kiểm tra lại mã, hoặc quản trị hệ thống thêm {{ t('donVi') }} đó.</p>
       </UiPanel>
 
       <UiPanel v-if="data.progress" :title="`${T('deNghi')} đang xử lý`" flush>
