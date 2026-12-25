@@ -120,7 +120,7 @@ try {
     await page.keyboard.press('Enter')
     await page.locator('#settings-name').fill('Công ty Mới')
     await page.locator('#settings-save').click()
-    await page.getByText('Đã lưu, áp dụng ngay cho mọi người').waitFor()
+    await page.locator('[data-notice]:visible', { hasText: 'Đã lưu, áp dụng ngay cho mọi người' }).waitFor()
     await capture(`name-${width}`)
 
     // --- the old addresses ---
@@ -189,7 +189,7 @@ try {
     assert.equal(await page.locator('#settings-word-donVi').inputValue(), 'phòng ban')
     await capture(`organization-${width}`)
     await page.locator('#settings-save').click()
-    await page.getByText('Đã lưu, áp dụng ngay cho mọi người').waitFor()
+    await page.locator('[data-notice]:visible', { hasText: 'Đã lưu, áp dụng ngay cho mọi người' }).waitFor()
     await page.locator('#settings-save:disabled').waitFor()
 
     // --- setting up from the sample files as they are ---

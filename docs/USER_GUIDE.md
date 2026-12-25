@@ -150,11 +150,11 @@ Trưởng đơn vị (và người được giao tải tệp) đưa số liệu 
 2. Xem lại các dòng, đặt tên dữ liệu, bấm **Tiếp tục**.
 3. Đọc phần **Tệp này nói về gì?**: trang nói rõ số liệu sẽ dùng vào việc gì, và báo trước nếu tệp chỉ để xem lại. Sửa cột nào hiểu sai, rồi bấm **Đúng rồi, lưu dữ liệu này**. Muốn sửa từng dòng hoặc được nhắc ngày kiểm tra thì bấm **Tạo sổ từ tệp này**.
 
-**Xem lại số đã đưa vào:** bấm tên dữ liệu hoặc **Xem**. Chỉ trưởng đơn vị và người đã tải bản đang dùng xem được các dòng.
+**Xem lại số đã đưa vào:** bấm tên dữ liệu hoặc **Xem**. Chỉ trưởng đơn vị và người đã tải bản đang dùng xem được các dòng. Dữ liệu lấy từ phần mềm của phòng thì trưởng đơn vị cũng bấm **Xem** để đọc; ở đây chỉ xem, không sửa.
 
 **Tải bản mới:** bấm **Tải bản mới** ở dòng của dữ liệu. Bạn thấy trước dòng nào thêm, bớt, đổi rồi mới bấm **Cập nhật dữ liệu**. Nút **⋯** có **Người tải bản mới** để giao việc này cho một người trong phòng, **Tải tệp mẫu** và **Các lần đã tải**.
 
-**Khi hai phòng ghi khác nhau:** phần **Cần bạn xử lý** nêu hai giá trị. Chọn **Phòng tôi đúng** và ghi lý do, hoặc **Sửa theo** giá trị kia. PlacetFlow không tự sửa tệp hay phần mềm của phòng: phòng sửa ở nơi giữ dữ liệu, hệ thống đọc lại và tự đóng yêu cầu khi thấy giá trị mới. Theo dõi ở phần **Các yêu cầu sửa dữ liệu**.
+**Khi hai phòng ghi khác nhau:** phần **Cần bạn xử lý** nêu hai giá trị. Chọn **Phòng tôi đúng** và ghi lý do, hoặc **Sửa theo …** để đồng ý với giá trị kia. PlacetFlow không tự sửa tệp hay phần mềm của phòng: bạn sửa ở nơi giữ dữ liệu, rồi vào **Việc cần làm** bấm **Tôi đã sửa xong** hoặc **Tôi đã tải bản mới**. Theo dõi ở phần **Các yêu cầu sửa dữ liệu**.
 
 ## Tạo và quản lý quy trình
 
@@ -224,7 +224,7 @@ Dành cho người có vai trò Quản trị hệ thống.
 - **Sửa một người:** bấm tên người đó. Ở đây cũng có **Cấp lại mật khẩu** và **Khóa tài khoản**. Khi khóa người đang duyệt cho một đơn vị, trang hỏi chọn người thay rồi đưa bạn trở lại để khóa. Dòng đỏ **Chưa khóa** nghĩa là người đó vẫn đăng nhập được.
 - **Thêm đơn vị:** bấm **Thêm đơn vị** dưới danh sách đơn vị. Đưa người đã có tài khoản vào: mở đơn vị, bấm **Chọn người đã có tài khoản**.
 - **Đổi người duyệt:** chọn đơn vị rồi bấm **Đổi người duyệt**.
-- **Vai trò** quyết định một người thấy trang nào và duyệt hồ sơ nào. Bấm **Các vai trò** để xem mỗi vai trò mở được trang nào, làm bước nào, và để thêm hoặc đổi tên.
+- **Vai trò** quyết định một người thấy trang nào và duyệt hồ sơ nào. Bấm **Các vai trò** để xem mỗi vai trò mở được trang nào, làm bước nào, và để thêm hoặc đổi tên. Khi thêm vai trò, chọn đơn vị trong danh sách. Quyền **Toàn quyền** chỉ người cài hệ thống cấp hoặc bỏ được.
 
 ## Thiết lập tổ chức
 

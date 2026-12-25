@@ -8,9 +8,9 @@ import { managedRoles, plain } from './model.ts'
 import type { CreatedUserResponse, KeycloakCallOptions, KeycloakClient, KeycloakRole, KeycloakUser, PasswordResponse, StaffRow, TermKey, UnitRow, UserRow, UsersResponse, WarnLogger } from './types.ts'
 
 export const SYSTEM_ADMIN = 'quan-tri-he-thong'
-// The roles that administer, and `admin`, which holds every other role: ?state=admin lists who has one.
 // Everything at once, given by whoever installs the system and by nobody here.
 const FULL = 'admin'
+// The roles that administer, and `admin`, which holds every other role: ?state=admin lists who has one.
 export const ADMIN_ROLES = [SYSTEM_ADMIN, 'quan-tri-quy-trinh', FULL]
 const PAGE = 20
 const MANY = 1000
