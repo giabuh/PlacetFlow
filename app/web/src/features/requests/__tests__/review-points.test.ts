@@ -107,6 +107,9 @@ test('the gravest point is kept in its first sentence for the sheet of the appro
   assert.equal(at('Cộng lại là 55.000.000 đ, vượt mức. Cần kiểm tra.')!.text, 'Cộng lại là 55.000.000 đ, vượt mức.')
   assert.equal(at('Lần đầu chi.', { level: 'trung-binh' }), undefined)
   assert.deepEqual(reviewOf({ ...nothing, rule: bad }).gravest, { tone: 'bad', text: 'Vượt định mức' })
+  const lacking = reviewOf({ ...nothing, impact: impact('task-tp2') as NonNullable<ReviewInput['impact']>, empty: [{ id: 'attachment', name: 'Báo giá', asked: true }] })
+  assert.equal(lacking.points[0]!.id, 'con-thieu')
+  assert.equal(lacking.gravest!.tone, 'bad', 'a missing file does not stand in for what is worse')
 })
 
 test('what is missing comes directly after the failed rules, before any other grave point', () => {

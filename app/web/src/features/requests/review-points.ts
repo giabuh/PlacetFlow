@@ -118,5 +118,7 @@ export function reviewOf({ rule, impact, ai, changes = [], reply, escalation, is
     ...(ai && !says && !unread && !(failed && ai.by !== 'ai') && !(rule && ai.by !== 'ai') ? [{ id: 'ai-tham-dinh', text: `${who}: ${verdictLabel(ai.verdict, ai.by)}`, aiNgoai: ai.aiNgoai }] : []),
     ...(impact ? [{ id: 'du-lieu-luc', text: `${DATA}: ${impact.syncedAt ? `đọc lúc ${dateTime(impact.syncedAt)}${stale(impact.syncedAt) || impact.syncError ? ', có thể chưa mới' : ''}` : 'chưa đồng bộ lần nào'}` }] : []),
   ]
-  return { points, lead, conclusion, checked, rest, ...(grave && { gravest: { tone: grave.tone === 'bad' ? 'bad' : 'wait', text: firstSentence(grave.text) } }) }
+  // What is missing stands first to be asked for; the sheet of an approval repeats what is worse.
+  const worst = points.find((p) => p.tone === 'bad') ?? grave
+  return { points, lead, conclusion, checked, rest, ...(worst && { gravest: { tone: worst.tone === 'bad' ? 'bad' : 'wait', text: firstSentence(worst.text) } }) }
 }
