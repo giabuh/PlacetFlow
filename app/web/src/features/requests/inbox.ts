@@ -3,13 +3,14 @@
 // #/viec?quy-trinh=<key>&buoc=<stepKey>&ai=<verdict>&muc=<level>&han=qua query.
 import type { Reminder, TaskSummary } from '../../../../server/requests/types.ts'
 import { shortDateTime } from '../../core/format.ts'
+import { t } from '../../core/terms.ts'
 import { verdictLabel, IMPACT_LABEL, type Tone } from '../../ui/status.ts'
 import { filterRows } from '../../ui/table.ts'
 import { theoThuTu } from '../tro-ly/lam-giup.ts'
 
 // A row of the lists the browser holds (App.vue); a row of an older answer may lack what was added since.
-export type WorkItem = Omit<TaskSummary, 'title' | 'initiator' | 'aiVerdict' | 'initiatorName' | 'amount' | 'overdue' | 'impactWhy' | 'reminder'>
-  & Partial<Pick<TaskSummary, 'initiatorName' | 'amount' | 'overdue' | 'impactWhy' | 'reminder'>> & { title?: string; initiator?: string | null; aiVerdict?: string | null }
+export type WorkItem = Omit<TaskSummary, 'title' | 'initiator' | 'aiVerdict' | 'initiatorName' | 'amount' | 'overdue' | 'impactWhy' | 'reminder' | 'ruleWhy' | 'question'>
+  & Partial<Pick<TaskSummary, 'initiatorName' | 'amount' | 'overdue' | 'impactWhy' | 'reminder' | 'ruleWhy' | 'question'>> & { title?: string; initiator?: string | null; aiVerdict?: string | null }
 
 export type TaskFilterable = {
   id?: string | number
@@ -53,9 +54,10 @@ export const forMe = <T extends { ownRequest?: boolean }>(tasks: T[]): T[] => ta
 // The one number of what waits for this person, on every page: the cases, and the register rows that are due.
 export const waitingCount = (tasks: { ownRequest?: boolean }[], dues: unknown[] = []): number => forMe(tasks).length + dues.length
 
-// Whoever waited longest comes first, the late ones with them.
+// The one order of the home page and of the list: what is late, then what came back to its sender, then whoever waited longest.
+const pressing = (t: TaskFilterable): number => (t.overdue ? 0 : t.mode === 'supplement' ? 1 : 2)
 export const inboxOrder = <T extends TaskFilterable>(tasks: T[]): T[] =>
-  [...tasks].sort((a, b) => (Date.parse(a.createTime ?? '') || 0) - (Date.parse(b.createTime ?? '') || 0))
+  [...tasks].sort((a, b) => pressing(a) - pressing(b) || (Date.parse(a.createTime ?? '') || 0) - (Date.parse(b.createTime ?? '') || 0))
 
 // The rows as the list shows them, without the cases this person sent (they wait for somebody else), which is also the way from one case to the next. suggested: the order the assistant proposed.
 export const searchFields = (t: WorkItem): unknown[] => [t.title, t.workspace?.subject, t.name, processName(t), t.initiatorName, t.initiator]
@@ -81,11 +83,18 @@ export function reminded({ by, at }: Reminder, now = Date.now()): string {
 // The one thing a row has to say beyond its facts; nothing about what is in order. Red is kept for a case that failed its rules: on every
 // second row it would say nothing.
 export function rowNote(t: WorkItem): { tone: Tone; text: string } | null {
-  if (t.aiVerdict === 'khong-du-dieu-kien') return { tone: 'bad', text: verdictLabel(t.aiVerdict, t.aiBy) }
+  if (t.aiVerdict === 'khong-du-dieu-kien') return { tone: 'bad', text: [verdictLabel(t.aiVerdict, t.aiBy), t.ruleWhy].filter(Boolean).join(': ') }
   if (t.impactWhy) return { tone: 'wait', text: t.impactWhy }
   if (t.impactLevel === 'cao' || t.impactLevel === 'nghiem-trong') return { tone: 'wait', text: `Ảnh hưởng ${IMPACT_LABEL[t.impactLevel]!.toLowerCase()}` }
   if (t.aiVerdict === 'can-luu-y') return { tone: 'wait', text: verdictLabel(t.aiVerdict, t.aiBy) }
   return t.impactFailed ? { tone: 'neutral', text: 'Chưa tính được ảnh hưởng' } : null
+}
+
+// Everything a row says beyond its facts, the same on the home page and in the list: what its sender is asked, who reminded, what is out of order.
+export const rowNotes = (row: WorkItem): { id: string; tone: Tone; text: string }[] => {
+  const note = rowNote(row)
+  return [...row.mode === 'supplement' ? [{ id: 'hoi', tone: 'wait' as const, text: `Cần bạn bổ sung: ${row.question || `mở ra để xem ${t('nguoiDuyet')} cần gì`}` }] : [],
+    ...row.reminder ? [{ id: 'nhac', tone: 'wait' as const, text: reminded(row.reminder) }] : [], ...note ? [{ id: 'canh-bao', ...note }] : []]
 }
 
 // The most ids POST /api/tasks/batch takes in one call (MAX_BATCH of the BFF).

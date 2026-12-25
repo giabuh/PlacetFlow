@@ -93,7 +93,8 @@ test('budget year: approved spending counts by the year it was decided, pending 
 test('within 90% of the head\'s threshold, below it: trung bình', () => {
   assert.equal(factor(run({}, { amount: 45e6 }), 'budget.nearThreshold')!.level, 'trung-binh')
   assert.equal(factor(run({}, { amount: 44.9e6 }), 'budget.nearThreshold'), undefined)
-  assert.equal(factor(run({}, { amount: 50e6 }), 'budget.nearThreshold'), undefined, 'at the threshold it goes up a level by rule, not here')
+  assert.equal(factor(run({}, { amount: 50e6 }), 'budget.nearThreshold')!.level, 'trung-binh', 'the rules send up only what is above it: the head still decides here')
+  assert.equal(factor(run({}, { amount: 50_000_001 }), 'budget.nearThreshold'), undefined, 'above it goes up a level by rule, not here')
 })
 
 test('precedents: fewer than 3 is not enough; half of them refused or sent back is cao, with the reasons', () => {
@@ -122,6 +123,14 @@ test('split: requests to the same vendor in the 14 days before, each under the t
     undefined, '15 days before is outside the window')
   assert.equal(factor(run({ peers: [peer({ vendor: V, amount: 20e6, submittedAt: '2026-10-25' }), peer({ vendor: V, amount: 15e6, submittedAt: '2026-10-18', status: 'rejected' })] }, { amount: 20e6 }), 'anomaly.split'),
     undefined, 'a rejected request is no part of a split')
+})
+
+test('split: exactly the threshold is not over it, and a part of exactly the threshold is one the head decides', () => {
+  const split = (amount: number, mine = 20e6) => factor(run({ peers: [peer({ vendor: V, amount, submittedAt: '2026-10-25' })] }, { amount: mine }), 'anomaly.split')
+  assert.equal(split(30e6), undefined, 'together 50.000.000 of 50.000.000')
+  assert.equal(split(30_000_001)!.facts.total, 50_000_001)
+  assert.ok(split(50e6) && split(20e6, 50e6))
+  assert.equal(split(20e6, 50_000_001), undefined, 'the directors decide this one anyway')
 })
 
 test('a split is of one department: what others buy from the same supplier, or the rest of the same process, is none of it', () => {

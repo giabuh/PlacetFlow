@@ -532,19 +532,32 @@ app.get('/api/workspaces/:key/records/:id', async (req): Promise<RecordDetail> =
   const at = openTask(c, access, user, byCase(tasks), holding)
   const [row] = await withHolders(svc, [{ c, access, task: at.task, row: rowOf(c, access, at) }])
   const current = row!.step && row!.step.id !== AUTO ? row!.step.id : null
-  const [history, paper] = await Promise.all([historyOf(svc, c, access, user, terms, current, done), paperOf(svc, c, user)])
-  return { row: row!, ...names, ...(paper && { paper }), ...history, done }
+  const [history, paper, sender] = await Promise.all([historyOf(svc, c, access, user, terms, current, done), paperOf(svc, c, user), row!.mine ? null : senderOf(svc, c, access)])
+  return { row: row!, ...names, ...(sender && { sender }), ...(paper && { paper }), ...history, done }
 })
+
+// Whether this person reads a value the case looked up, by the steps they have a part in.
+function reads({ def, grants }: Pick<Access, 'def' | 'grants'>): (id: string) => boolean {
+  const at = (step: string) => fieldAccess(def.policy, step).canRead
+  return (id) => grants.manager || grants.starter || grants.current.some((step) => at(step)(id)) || grants.past.some((steps) => steps.length > 0 && steps.every((step) => at(step)(id)))
+    || (!!grants.told && ['', ...def.flow.steps.map((s) => s.id)].every((step) => at(step)(id)))
+}
+
+// The sender by name as the screen of a step names them: the staff list, else what the case looked up and this person may read. Never a login.
+async function senderOf(svc: string, c: Case, access: Access): Promise<string | null> {
+  const by = c.vars.initiator
+  if (typeof by !== 'string' || !by) return null
+  try {
+    return (await staffNames(gw, svc, [by])).get(by) ?? recordedName(dataObjects(parseXml(await rawXml(svc, c.definition))), c.vars, await loadSources(gw, svc), reads(access))
+  } catch (err) { app.log.warn({ err, pid: c.id }, 'sender of a case not named'); return null }
+}
 
 // The suppliers this person reads by number, by name as well: from the look-up of the case, as far as their steps show it.
 async function namesOf(svc: string, c: Case, { def, grants }: Access): Promise<{ names?: Record<string, string> }> {
   // The sender opens the case before it has looked anything up.
   const early = !Object.keys(c.vars).some((id) => id.endsWith('_found'))
   if (early && (!grants.starter || c.end)) return {}
-  const at = (step: string) => fieldAccess(def.policy, step).canRead
-  const may = (id: string): boolean => grants.manager || grants.starter || grants.current.some((step) => at(step)(id)) || grants.past.some((steps) => steps.length > 0 && steps.every((step) => at(step)(id)))
-    || (!!grants.told && ['', ...def.flow.steps.map((s) => s.id)].every((step) => at(step)(id)))
-  const read = readable(def, grants)
+  const may = reads({ def, grants }), read = readable(def, grants)
   try {
     const found = await supplierNames(dataObjects(parseXml(await rawXml(svc, c.definition))), def.flow.start.fields.map((f) => ({ id: f.id, type: f.type, writable: !f.readOnly })), c.vars, () => registrations(gw, svc), may, early ? (s, number) => supplierByNumber(gw, svc, s, number) : undefined)
     const names = [...found].filter(([id]) => read.has(id))

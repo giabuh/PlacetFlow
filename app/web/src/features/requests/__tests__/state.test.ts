@@ -76,3 +76,15 @@ test('whoever handles or manages a case reads where it stands, and that it waits
   assert.equal(said({ ...ended, outcome: 'rejected', ending: 'Từ chối' }), 'Từ chối ngày 23/11/2026')
   assert.equal(said({ ...ended, outcome: 'withdrawn', ending: 'Đã rút lại' }), 'Người gửi đã rút lại ngày 23/11/2026')
 })
+
+test('whoever ended a case reads that it was them, with their words; one that waits for its sender says so', () => {
+  const ended = { step: null, since: null, endedAt: '2026-11-23T03:00:00Z', taskId: null, holder: null }
+  const mine = { state: 'done', byName: 'Bạn', decision: 'tu-choi', comment: 'Chưa cần' }, other = { state: 'done', decision: 'tu-choi' }
+  const refused = { ...ended, outcome: 'rejected' as const, ending: 'Từ chối' }, approved = { ...ended, outcome: 'approved' as const, ending: 'Đã duyệt' }
+  assert.deepEqual(caseState(refused, false, [mine]), { tone: 'bad', title: 'Bạn đã từ chối ngày 23/11/2026', quote: 'Chưa cần' })
+  assert.deepEqual(caseState(approved, false, [{ ...mine, decision: 'duyet', comment: undefined }, { state: 'done', issue: true }]), { tone: 'good', title: 'Bạn đã duyệt ngày 23/11/2026', quote: undefined })
+  assert.equal(caseState(refused, false, [{ ...mine, decision: 'duyet' }, other]).title, 'Từ chối ngày 23/11/2026', 'somebody else decided last')
+  const open = { ...ended, outcome: 'open' as const, endedAt: null, ending: null, step: { id: 'more', name: 'Bổ sung đề nghị' }, since: '2026-11-22T03:00:00Z' }
+  assert.deepEqual(caseState(open, false, [mine, { state: 'current', supplement: true }]), { tone: 'wait', title: 'Chờ người gửi bổ sung từ 22/11/2026 10:00' })
+  assert.match(caseState({ ...open, taskId: 't' }, false, [{ state: 'current', supplement: true }]).title, /^Đang chờ bạn/)
+})

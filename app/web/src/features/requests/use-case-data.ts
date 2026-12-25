@@ -6,9 +6,10 @@ import type { HoiDapSimilarResponse, TaskImpactResponse, TaskLienThongResponse }
 import { fetchImpact, fetchSimilar, fetchSummary } from '../ekg/impact.ts'
 import { fetchProposal, isLienThong } from '../ekg/lien-thong.ts'
 import type { CallApi } from '../workspace/live.ts'
+import type { UnitRegisters } from '../../../../server/registers/routes.ts'
 import type { SeenImpact } from './step-up.ts'
 
-type TaskLike = { id: string; mode?: string; expense?: boolean; processKey?: string | null; impact?: TaskImpactResponse | null }
+type TaskLike = { id: string; mode?: string; ownRequest?: boolean; expense?: boolean; processKey?: string | null; impact?: TaskImpactResponse | null }
 
 export function useCaseData({ task, mode, given, callApi }: { task: () => TaskLike; mode: () => string; given: () => TaskImpactResponse | null | undefined; callApi: CallApi }) {
   const confirmation = () => isLienThong(task())
@@ -52,13 +53,22 @@ export function useCaseData({ task, mode, given, callApi }: { task: () => TaskLi
     const near = await fetchSimilar(callApi, id)
     if (task().id === id) similar.value = near as HoiDapSimilarResponse | null
   }
-  onMounted(() => { loadProposal(); loadImpact() })
-  watch(() => task().id, loadProposal)
+  // The registers of the sender's unit that this person may open. Nothing when they cannot be read: the decision does not wait for them.
+  const registers = ref<UnitRegisters | null>(null)
+  async function loadRegisters() {
+    const { id, ownRequest } = task()
+    registers.value = null
+    if (mode() !== 'review' || confirmation() || ownRequest) return
+    const found = await callApi<UnitRegisters>(`/tasks/${encodeURIComponent(id)}/registers`).catch(() => null)
+    if (task().id === id) registers.value = found?.registers?.length ? found : null
+  }
+  onMounted(() => { loadProposal(); loadImpact(); loadRegisters() })
+  watch(() => task().id, () => { loadProposal(); loadRegisters() })
   watch(() => [task().id, given()], loadImpact)
 
   // What of the impact stands on the page as the decision is made, for the decision log: the figures by name (the review block draws them
   // as soon as they are here), or null when they were not here yet. Nothing for a step that has none. The server checks it against its own.
   const daXem = (): SeenImpact | undefined => (impact.value?.dau ? { tacDong: impact.value.dau } : impactLoading.value || impactError.value ? { tacDong: null } : undefined)
 
-  return { proposal, proposalError, proposalLoading, impact, impactError, impactLoading, similar, daXem }
+  return { proposal, proposalError, proposalLoading, impact, impactError, impactLoading, similar, registers, daXem }
 }

@@ -83,3 +83,8 @@ test('impact levels: Thấp is good, Trung bình waits, Cao and Nghiêm trọng 
   assert.deepEqual(['thap', 'trung-binh', 'cao', 'nghiem-trong', 'x'].map((l) => toneOf('impact', l)), ['good', 'wait', 'bad', 'bad', 'neutral'])
   assert.deepEqual(Object.values(IMPACT_LABEL), ['Thấp', 'Trung bình', 'Cao', 'Nghiêm trọng'])
 })
+
+test('a handled case that went back to its sender says so in amber', () => {
+  const back = { waitingFor: 'Bổ sung đề nghị', ending: null, withSender: true }
+  assert.deepEqual([handledNow(back), toneOf('handled', back)], ['Chờ người gửi bổ sung', 'wait'])
+})

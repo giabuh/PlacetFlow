@@ -420,12 +420,12 @@ export type MockTask = {
   processDefinitionId: string; mode: 'staff' | 'review' | 'supplement'
   id: string; name: string; taskDefinitionKey: string; createTime: string;
   escalation: string | null; ownRequest: boolean; impactLevel: ImpactLevel | null; impactFailed: boolean; review: boolean;
-  impactWhy: string | null; initiatorName: string | null; amount: number | null; overdue: boolean
+  ruleWhy: string | null; question: string | null; impactWhy: string | null; initiatorName: string | null; amount: number | null; overdue: boolean
   title: string; initiator: string; aiVerdict: string; aiBy?: 'ai' | 'luat'; processKey: string; process: string;
 }
 const reviewTask = (id: string, name: string, key: string, hoursAgo: number, rest: Pick<MockTask, 'title' | 'initiator' | 'aiVerdict' | 'processKey' | 'process'> & Partial<MockTask>): MockTask =>
   ({ id, name, mode: 'review', processDefinitionId: `${rest.processKey}:1:mock`, taskDefinitionKey: key, createTime: ago(hoursAgo), escalation: null, ownRequest: false, impactLevel: null, impactWhy: null, impactFailed: false, review: true,
-    initiatorName: PEOPLE[rest.initiator] ?? null, amount: null, overdue: hoursAgo >= 72, reminder: null, ...rest })
+    initiatorName: PEOPLE[rest.initiator] ?? null, amount: null, overdue: hoursAgo >= 72, reminder: null, ruleWhy: null, question: null, ...rest })
 
 // GET /api/tasks/:id/impact for the tờ trình tasks, computed by the server's own impactOf over a small graph of Phòng Hành
 // chính - Tổng hợp: a budget of 50.000.000 đ with 18.500.000 đ approved this year, and one supplier that two departments
@@ -688,18 +688,18 @@ const leveled = (t: MockTask): MockTask => {
   return { ...t, impactLevel: level, impactWhy: level === 'cao' || level === 'nghiem-trong' ? goiY.chips[0]!.nhan : null, amount: instanceVars(t).soTien as number }
 }
 
-export const tasks = (who = 'ctsv'): MockTask[] => inboxOf(who).map(withBy)
+export const tasks = (who = 'ctsv'): MockTask[] => inboxOf(who).map((t) => withBy({ ...t, ruleWhy: t.mode === 'review' ? ruleOf(instanceVars(t))?.reasons[0] ?? null : null }))
 function inboxOf(who: string): MockTask[] {
   if (who === 'staff') {
     return ['An', 'Bình'].map((name, i) => ({
       id: `task-staff-${i}`, mode: 'staff', processDefinitionId: 'tuyen-sinh:1:mock', name: 'Xếp lớp', taskDefinitionKey: 'xepLop', createTime: ago(2 + i),
-      title: `TS-00${i + 1} · Nguyễn Minh ${name}`, initiator: 'phong.tuyensinh', initiatorName: null, amount: null, overdue: false, reminder: null, impactWhy: null, aiVerdict: '', escalation: null,
+      title: `TS-00${i + 1} · Nguyễn Minh ${name}`, initiator: 'phong.tuyensinh', initiatorName: null, amount: null, overdue: false, reminder: null, ruleWhy: null, question: null, impactWhy: null, aiVerdict: '', escalation: null,
       ownRequest: false, impactLevel: null, impactFailed: false, review: false, processKey: 'tuyen-sinh', process: 'Tiếp nhận học viên',
     }))
   }
   if (who === 'sv') {
     return [{ id: 'task-supp', mode: 'supplement', processDefinitionId: 'xac-nhan-sinh-vien:1:mock', name: SUPPLEMENT_XN, taskDefinitionKey: 'supplement', createTime: new Date().toISOString(),
-      title: 'Giấy xác nhận để hoãn nghĩa vụ quân sự', initiator: USERS.sv.preferred_username, initiatorName: 'Nguyễn Văn An', amount: null, overdue: false, reminder: null, impactWhy: null, aiVerdict: 'can-luu-y', escalation: null, ownRequest: false, impactLevel: null, impactFailed: false, review: false,
+      title: 'Giấy xác nhận để hoãn nghĩa vụ quân sự', initiator: USERS.sv.preferred_username, initiatorName: 'Nguyễn Văn An', amount: null, overdue: false, reminder: null, ruleWhy: null, question: ASKED, impactWhy: null, aiVerdict: '', escalation: null, ownRequest: false, impactLevel: null, impactFailed: false, review: false,
       processKey: 'xac-nhan-sinh-vien', process: NAME['xac-nhan-sinh-vien'] }]
   }
   if (who === 'tp') {
@@ -735,9 +735,9 @@ function inboxOf(who: string): MockTask[] {
 }
 
 export const handled = () => [
-  { processInstanceId: 'pi-h1', process: NAME['duyet-to-trinh'], title: 'Tờ trình mua máy chiếu phòng B2.04', initiatorName: 'Đỗ Minh Hải' as string | null, amount: 12_500_000 as number | null, decision: 'duyet', decidedAt: ago(5), waitingFor: 'Ban Giám đốc duyệt' as string | null, holder: { name: 'Ban Giám đốc' } as Holder | null, ending: null as string | null, endedAt: null as string | null, escalation: 'Số tiền vượt định mức còn lại của đơn vị.', issueError: null, paper: null as 'issuing' | 'issued' | null, href: null as string | null },
-  { processInstanceId: 'pi-h2', process: NAME['xac-nhan-sinh-vien'], title: 'Giấy xác nhận vay vốn', initiatorName: 'Nguyễn Văn An', amount: null, decision: 'duyet', decidedAt: ago(30), waitingFor: 'Kiểm tra lại trước khi cấp', holder: { name: 'Phòng CTSV', work: true }, ending: null, endedAt: null, href: null, escalation: null, issueError: 'Chưa cấp được văn bản: hồ sơ sinh viên vừa thay đổi.', paper: null },
-  { processInstanceId: 'pi-h3', process: NAME['duyet-to-trinh'], title: 'Tờ trình thuê xe đưa đón đoàn khảo sát', initiatorName: 'Đỗ Minh Hải', amount: 18_000_000, decision: 'tu-choi', decidedAt: ago(75), waitingFor: null, holder: null, ending: 'Từ chối', endedAt: ago(75), escalation: null, issueError: null, paper: null, href: null },
+  { processInstanceId: 'pi-h1', process: NAME['duyet-to-trinh'], title: 'Tờ trình mua máy chiếu phòng B2.04', initiatorName: 'Đỗ Minh Hải' as string | null, amount: 12_500_000 as number | null, decision: 'duyet', decidedAt: ago(5), waitingFor: 'Ban Giám đốc duyệt' as string | null, holder: { name: 'Ban Giám đốc' } as Holder | null, withSender: false, ahead: [] as { name: string; maybe?: true }[], ending: null as string | null, endedAt: null as string | null, escalation: 'Số tiền vượt định mức còn lại của đơn vị.', issueError: null, paper: null as 'issuing' | 'issued' | null, href: null as string | null },
+  { processInstanceId: 'pi-h2', process: NAME['xac-nhan-sinh-vien'], title: 'Giấy xác nhận vay vốn', initiatorName: 'Nguyễn Văn An', amount: null, decision: 'duyet', decidedAt: ago(30), waitingFor: 'Kiểm tra lại trước khi cấp', holder: { name: 'Phòng CTSV', work: true }, withSender: false, ahead: [] as { name: string; maybe?: true }[], ending: null, endedAt: null, href: null, escalation: null, issueError: 'Chưa cấp được văn bản: hồ sơ sinh viên vừa thay đổi.', paper: null },
+  { processInstanceId: 'pi-h3', process: NAME['duyet-to-trinh'], title: 'Tờ trình thuê xe đưa đón đoàn khảo sát', initiatorName: 'Đỗ Minh Hải', amount: 18_000_000, decision: 'tu-choi', decidedAt: ago(75), waitingFor: null, holder: null, withSender: false, ahead: [] as { name: string; maybe?: true }[], ending: 'Từ chối', endedAt: ago(75), escalation: null, issueError: null, paper: null, href: null },
 ]
 
 const AI_REVIEW: Record<string, string> = {
@@ -1403,12 +1403,12 @@ type MockBlackBox = {
 const BLACK_BOX: MockBlackBox[] = [
   { seq: 128, ago: 5, decision: 'duyet', who: 'tp', level: 'trung-binh', title: 'In ấn tài liệu sự kiện cuối năm', amount: 21_000_000, ok: true, hienThi: 'da-hien',
     said: { yKien: 'Đồng ý. Lần sau gửi trước ít nhất một tuần.', ngoaiLe: 'Nhà in cũ ngừng nhận việc, sự kiện diễn ra trong ba ngày nữa nên không kịp xin đủ ba báo giá.', quyTac: { dat: false, lyDo: ['Khoản trên 20 triệu đồng cần đủ ba báo giá'] } },
-    goiY: { muc: 'luu-y', ketLuan: 'Xem lại ngân sách', chips: [{ ma: 'budget.after', muc: 'luu-y', nhan: 'Ngân sách 85% sau khoản này' }, { ma: 'precedent.price', muc: 'ok', nhan: 'Giá như thường lệ' }] } },
+    goiY: { muc: 'luu-y', ketLuan: 'Xem lại ngân sách', chips: [{ ma: 'budget.after', muc: 'luu-y', nhan: 'Ngân sách 85% sau khoản này' }, { ma: 'precedent.price', muc: 'ok', nhan: 'Giá đúng mức thường gặp' }] } },
   { seq: 121, ago: 30, decision: 'bo-sung', who: 'tp', level: 'cao', title: 'Mua máy chiếu cho phòng họp lớn', amount: 64_000_000, ok: true, hienThi: 'chua-hien',
     said: { yKien: 'Bạn gửi thêm báo giá của một nơi khác.', quyTac: { dat: true, lyDo: [] } },
     goiY: { muc: 'ok', ketLuan: 'Có thể duyệt', chips: [{ ma: 'budget.after', muc: 'ok', nhan: 'Ngân sách 62% sau khoản này' }] } },
   { seq: 117, ago: 80, decision: 'tu-choi', who: 'lead', level: 'nghiem-trong', title: 'Thuê đơn vị tổ chức hội nghị khách hàng', amount: 240_000_000, ok: false,
-    goiY: { muc: 'chan', ketLuan: 'Nên yêu cầu bổ sung: vượt hạn mức năm', chips: [{ ma: 'budget.over', muc: 'chan', nhan: 'Vượt hạn mức năm' }, { ma: 'precedent.price', muc: 'luu-y', nhan: 'Giá +18% so với thường lệ' }] } },
+    goiY: { muc: 'chan', ketLuan: 'Nên yêu cầu bổ sung: vượt hạn mức năm', chips: [{ ma: 'budget.over', muc: 'chan', nhan: 'Vượt hạn mức năm' }, { ma: 'precedent.price', muc: 'luu-y', nhan: 'Giá cao hơn mức thường gặp 18%' }] } },
   ...Array.from({ length: 33 }, (_, k): MockBlackBox => ({ seq: 116 - k, ago: 100 + k * 9, decision: 'duyet', who: k % 3 ? 'tp' : 'lead', level: k % 2 ? 'thap' : null, title: `Văn phòng phẩm đợt ${33 - k}`, amount: 2_000_000 + k * 150_000, ok: true })),
 ]
 const boxWho = (w: string) => ({ username: USERS[w].preferred_username, name: USERS[w].name })

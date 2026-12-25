@@ -9,7 +9,7 @@ const GOI_Y = {
   ketLuan: 'Xem lại giá',
   nut: 'duyet',
   chips: [
-    { ma: 'gia', chieu: 'precedent', muc: 'luu-y', nhan: 'Giá +14% so với thường lệ',
+    { ma: 'gia', chieu: 'precedent', muc: 'luu-y', nhan: 'Giá cao hơn mức thường gặp 14%',
       canCu: [{ label: 'Hồ sơ này' }, { label: 'Thiết bị' }, { fact: 'trung vị 70 tr của 3 khoản' }], lienQuan: [] },
     { ma: 'budget.usage', chieu: 'budget', muc: 'ok', nhan: 'Ngân sách 85% sau khoản này',
       canCu: [{ label: 'Ngân sách phòng' }, { fact: 'đã dùng 85%' }], lienQuan: [] },
@@ -27,7 +27,7 @@ test('GoiYTroLy renders region, label, verdict with muc colour and the exact num
   assert.match(html, /text-amber[^>]*>Xem lại giá</)
   const buttons = html.match(/<button\b/g) ?? []
   assert.equal(buttons.length, 3)
-  assert.match(html, /Giá \+14% so với thường lệ/)
+  assert.match(html, /Giá cao hơn mức thường gặp 14%/)
   assert.match(html, /Ngân sách 85% sau khoản này/)
   assert.match(html, /Sắp có khoản tiếp theo/)
 })
@@ -42,9 +42,9 @@ test('GoiYTroLy loading state shows 4 pulsing "đang đọc…" chips', async ()
 test('clicking a chip toggles its popover with evidence formatted as "A › B › C"', async () => {
   const page = await mountSfc('features/tro-ly/GoiYTroLy.vue', { goiY: GOI_Y, loading: false } as Parameters<typeof mountSfc>[1]) as Awaited<ReturnType<typeof mountSfc>> & { unmount: () => void }
   assert.equal(page.text.includes('Hồ sơ này › Thiết bị › trung vị 70 tr của 3 khoản'), false)
-  await page.press('Giá +14% so với thường lệ')
+  await page.press('Giá cao hơn mức thường gặp 14%')
   assert.equal(page.text.includes('Hồ sơ này › Thiết bị › trung vị 70 tr của 3 khoản'), true)
-  await page.press('Giá +14% so với thường lệ')
+  await page.press('Giá cao hơn mức thường gặp 14%')
   assert.equal(page.text.includes('Hồ sơ này › Thiết bị › trung vị 70 tr của 3 khoản'), false)
   page.unmount()
 })

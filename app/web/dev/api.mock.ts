@@ -534,7 +534,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     finished.add(id!)
     const row = state.tasks.find((t) => t.id === id), decision = (body as { values?: { decision?: string } } | undefined)?.values?.decision
     if (row && decision) decidedNow.unshift({ processInstanceId: samples.some((s) => s.row.id === id) ? 'ho-so-' + id : F.taskDetail(id!).processInstanceId, process: row.process!, title: row.title!, initiatorName: row.initiatorName ?? null, amount: samples.some((s) => s.row.id === id) ? null : F.taskDetail(id!).amount, decision, decidedAt: new Date().toISOString(),
-      waitingFor: decision === 'tu-choi' ? null : decision === 'duyet' ? 'Đang xử lý tự động' : 'Bổ sung hồ sơ', holder: null, ending: decision === 'tu-choi' ? 'Từ chối' : null, endedAt: decision === 'tu-choi' ? new Date().toISOString() : null, escalation: null, issueError: null, paper: decision === 'duyet' ? 'issuing' : null, href: null })
+      waitingFor: decision === 'tu-choi' ? null : decision === 'duyet' ? 'Đang xử lý tự động' : 'Bổ sung hồ sơ', holder: null, withSender: decision === 'bo-sung', ahead: decision === 'duyet' ? [{ name: 'Cấp phiếu phê duyệt' }] : [], ending: decision === 'tu-choi' ? 'Từ chối' : null, endedAt: decision === 'tu-choi' ? new Date().toISOString() : null, escalation: null, issueError: null, paper: decision === 'duyet' ? 'issuing' : null, href: null })
     state.tasks = state.tasks.filter((t) => t.id !== id)
     return { ok: true }
   }

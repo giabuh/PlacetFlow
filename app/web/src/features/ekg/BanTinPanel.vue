@@ -306,7 +306,7 @@ const TONE: Record<NhacFeedback['tone'], string> = { ok: 'text-green', wait: 'te
                   <span class="min-w-0 wrap-anywhere"><span class="font-semibold">{{ nameOf(p) }}</span> · {{ p.ly }}</span>
                 </label>
               </template>
-              <p v-if="leftOut(dialog, dialog.chon)" id="giao-tam-vang" class="mt-1 text-small text-steel wrap-anywhere">{{ leftOut(dialog, dialog.chon) }}</p>
+              <UiDisclosure v-if="leftOut(dialog, dialog.chon)" id="giao-tam-vang" summary="Vì sao không thấy một người?" class="mt-1 text-small"><p class="text-steel wrap-anywhere">{{ leftOut(dialog, dialog.chon) }}</p></UiDisclosure>
             </template>
           </fieldset>
         </template>

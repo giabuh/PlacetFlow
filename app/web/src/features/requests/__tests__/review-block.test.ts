@@ -29,12 +29,27 @@ test('around the content: what is grave before it with a way to the rest, the li
   const part = (part: string, more: Point[] = points) => mountSfc('features/requests/ReviewPoints.vue', { review: { ...review(more), checked }, part } as Parameters<typeof mountSfc>[1])
   const first = await part('first'), later = await part('later')
   assert.deepEqual(['a', 'b', 'chuoi-budget.usage'].map((id) => [!!first.el(id), !!later.el(id)]), [[true, false], [false, true], [false, true]])
-  assert.match(first.text, /Xem thêm 1 điểm ở dưới nội dung/)
+  assert.match(first.text, /Xem thêm 2 điểm ở dưới nội dung/, 'every point that stands there is counted')
   assert.deepEqual([/Đúng quy tắc/.test(first.text), /Đúng quy tắc/.test(later.text)], [false, true], 'said once')
   const alone = await part('first', [point('a')])
   assert.equal(alone.el('toi-diem-sau'), null)
   assert.match(alone.text, /Đúng quy tắc/)
   assert.equal((await part('later', [point('a')])).text.trim(), '')
+})
+
+test('grave points beyond the first three follow the content too: one link leads to everything that is left', async () => {
+  const points = ['a', 'b', 'c', 'd', 'e'].map((id) => point(id)), at = (part: string) => mountSfc('features/requests/ReviewPoints.vue', { review: review(points), part } as Parameters<typeof mountSfc>[1])
+  const first = await at('first'), later = await at('later')
+  assert.deepEqual(points.map((p) => [!!first.el(p.id), !!later.el(p.id)]), [[true, false], [true, false], [true, false], [false, true], [false, true]])
+  assert.deepEqual(first.text.match(/Xem thêm[^<]*?điểm[^.]*/g)?.map((x) => x.trim()), ['Xem thêm 2 điểm ở dưới nội dung'])
+  assert.doesNotMatch(later.text, /Xem thêm/)
+})
+
+test('where the data come from is not repeated on every line', async () => {
+  const page = await mount([point('a', { proof: 'Đã duyệt 510 tr' }), point('b'), point('c', { source: 'Quy tắc' })])
+  assert.doesNotMatch(page.text, /Dữ liệu tổ chức/)
+  assert.match(page.text, /Điểm c[\s\S]*Quy tắc/)
+  assert.match(page.text, /Căn cứ\s*Đã duyệt 510 tr/)
 })
 
 test('"nothing to see" waits for the figures, and is not said when they could not be read', async () => {

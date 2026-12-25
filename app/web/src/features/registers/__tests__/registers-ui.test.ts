@@ -396,7 +396,7 @@ test('the head of a unit opens a register to everybody in it, lets another group
   await choose(page, 'unit', 'Được xem và sửa')
   await choose(page, 'reader', 'Tổ kho')
   await press(page, 'Lưu')
-  assert.match(words(page.need('share-result')), /Đã chia sẻ Kho[\s\S]*Mọi người trong Phòng Kho vận được sửa: 1 người khác\.[\s\S]*Tổ kho được xem: 2 người\./)
+  assert.match(words(page.need('share-result')), /Đã chia sẻ Kho[\s\S]*Mọi người trong Phòng Kho vận được sửa: 1 người khác\.[\s\S]*Tổ kho được xem: 2 người\.[\s\S]*sẽ thấy sổ ở mục “Dữ liệu đối chiếu”/)
   const { reader, editor, unit, unit_edit } = memory.books[0]!
   assert.deepEqual({ reader, editor, unit, unit_edit }, { reader: 'kho', editor: null, unit: 'kv', unit_edit: true })
   assert.match(page.text, /1 dòng\. Mọi người trong Phòng Kho vận được sửa, Tổ kho được xem\./)

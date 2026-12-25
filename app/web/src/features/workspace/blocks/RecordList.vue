@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- One row a case, the whole row opens it: its name and two facts, where it stands and since when. One that waits for the reader says
-     "Xử lý". The arrow keys go from row to row. -->
+     what they do with it. The arrow keys go from row to row. -->
 <script setup lang="ts">
 import type { FlowField } from '../../../../../server/studio/app.ts'
 import type { RecordPage, RecordRow } from '../../../../../server/workspaces/types.ts'
@@ -15,6 +15,8 @@ const props = defineProps<{ found: RecordPage; fields: FlowField[] }>()
 const emit = defineEmits<{ open: [id: string] }>()
 const page = usePage()
 const facts = (r: RecordRow) => props.fields.map((f) => ({ name: f.name, value: showValue(f.type, r.values[f.id]) })).filter((f) => f.value !== '—').slice(0, 2).map((f) => `${f.name}: ${f.value}`).join(' · ')
+// What came back to its sender is answered, not handled.
+const verb = (r: RecordRow) => (page.value.app.steps.find((s) => s.id === r.step?.id)?.kind === 'revise' ? 'Bổ sung' : 'Xử lý')
 function move(event: KeyboardEvent) {
   const rows = [...(event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('[data-case]')], at = rows.indexOf(event.target as HTMLElement)
   const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: rows.length - 1 }[event.key]
@@ -39,7 +41,7 @@ function move(event: KeyboardEvent) {
             <time v-else :datetime="r.endedAt ?? r.startedAt" :title="dateTime(r.endedAt ?? r.startedAt)" class="text-small text-fog tabular-nums">{{ date(r.endedAt ?? r.startedAt) }}</time>
           </span>
         </span>
-        <span v-if="r.taskId" class="flex shrink-0 items-center gap-1 text-small font-semibold text-blue"><span class="max-sm:sr-only">Xử lý</span><UiIcon name="chevron-right" /></span>
+        <span v-if="r.taskId" class="flex shrink-0 items-center gap-1 text-small font-semibold text-blue"><span class="max-sm:sr-only">{{ verb(r) }}</span><UiIcon name="chevron-right" /></span>
         <UiIcon v-else name="chevron-right" class="text-fog" />
       </button>
     </li>

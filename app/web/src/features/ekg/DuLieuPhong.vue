@@ -7,7 +7,7 @@ import type { LienThongCuaToiResponse, LienThongPhieuResponse, PhieuSourceGroup 
 import { api } from '../../core/api.ts'
 import { dateTime, number } from '../../core/format.ts'
 import { routeOf } from '../../core/router.ts'
-import { NAVIGATE, RELOAD, ROUTE } from '../../core/run.ts'
+import { NAVIGATE, REFRESH, RELOAD, ROUTE } from '../../core/run.ts'
 import { showTarget } from '../../core/target.ts'
 import { t } from '../../core/terms.ts'
 import { toast } from '../../ui/toast.ts'
@@ -130,7 +130,9 @@ async function land() {
 }
 // The row is gone, and the button that had the focus with it.
 const list = ref<HTMLElement | null>(null)
-const done = async () => { fixing.value = null; await load(); await nextTick(); list.value?.focus?.({ preventScroll: true }) }
+// The list of work and its number, on every page, let go of it too.
+const refresh = inject(REFRESH, null)
+const done = async () => { fixing.value = null; await Promise.all([load(), refresh?.()]); await nextTick(); list.value?.focus?.({ preventScroll: true }) }
 onMounted(async () => { await load(); await land() })
 watch(wanted, land)
 const reload = inject(RELOAD, undefined)

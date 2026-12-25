@@ -24,12 +24,17 @@ test('a first visit asks what to send, with at most six choices that open their 
 })
 
 test('a row says what is asked: what came back first, with the words of the reviewer, then the work of others', async () => {
-  const page = await mount({ tasks: list([task('t1'), task('t2', { mode: 'supplement', title: 'Giấy vay vốn' })]), requests: list([{ ...REQUEST, taskId: 't2', comment: 'Ghi rõ phường' }, { ...REQUEST, process_instance_id: 'pi-2', title: 'Đơn khác' }]) })
+  const page = await mount({ tasks: list([task('t1'), task('t2', { mode: 'supplement', title: 'Giấy vay vốn', question: 'Ghi rõ phường' })]), requests: list([{ ...REQUEST, taskId: 't2' }, { ...REQUEST, process_instance_id: 'pi-2', title: 'Đơn khác' }]) })
   assert.match(page.text, /Giấy vay vốn[\s\S]*Cần bạn bổ sung: Ghi rõ phường[\s\S]*Tờ trình t1[\s\S]*Trưởng phòng duyệt · Tờ trình · nv\.an gửi/)
   assert.equal(page.need('need-t2').props.href, '#/de-nghi/pi-1?tu=home', 'answered on the page of the request')
   assert.equal(page.need('need-t1').props.href, '#/viec/t1?tu=home')
   assert.match(page.text, /Đề nghị gần đây[\s\S]*Đơn khác/)
   assert.doesNotMatch(page.text, /Bạn muốn gửi gì/)
+})
+
+test('home warns of a case in the words of the list', async () => {
+  const page = await mount({ tasks: list([task('t1', { aiVerdict: 'khong-du-dieu-kien', aiBy: 'luat', ruleWhy: 'Vượt định mức còn lại' }), task('t2', { impactWhy: 'Ngân sách 101% sau khoản này' })]) })
+  assert.match(page.text, /Tờ trình t1[\s\S]*Không đủ điều kiện: Vượt định mức còn lại[\s\S]*Tờ trình t2[\s\S]*Ngân sách 101% sau khoản này/)
 })
 
 test('how long something waits reads as a length of time', async () => {
@@ -39,8 +44,8 @@ test('how long something waits reads as a length of time', async () => {
 
 test('a reminder stands under the work it is about', async () => {
   const page = await mount({ tasks: list([task('t1', { reminder: { by: 'Ban Giám đốc', at: '2020-01-02T06:58:00Z' } }), task('t2')]) })
-  assert.match(page.need('need-t1-nhac').text + page.text, /Ban Giám đốc nhắc lúc 13:58 ngày 02\/01/)
-  assert.equal(page.el('need-t2-nhac'), null)
+  assert.match(page.need('nhac-t1').text + page.text, /Ban Giám đốc nhắc lúc 13:58 ngày 02\/01/)
+  assert.equal(page.el('nhac-t2'), null)
 })
 
 test('five rows, then the way to all of them', async () => {

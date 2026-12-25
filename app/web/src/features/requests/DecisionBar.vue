@@ -7,11 +7,12 @@ import type { TaskWriteSummary } from '../../../../server/requests/types.ts'
 import UiActionBar from '../../ui/UiActionBar.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
+import UiIcon from '../../ui/UiIcon.vue'
 import UiSheet from '../../ui/UiSheet.vue'
 import Fields, { type FormFieldView } from './Fields.vue'
 import SendNotice from './SendNotice.vue'
 import { barOf, choicesOf, fieldsOf, sendWord, type Choice } from './decision.ts'
-import type { Lead } from './review-points.ts'
+import type { Gravest, Lead } from './review-points.ts'
 
 const props = defineProps<{
   form: FormFieldView[]
@@ -20,6 +21,7 @@ const props = defineProps<{
   failed: boolean // the rules did not pass
   confirmation: boolean
   lead: Lead
+  gravest?: Gravest // what weighs most against approving, said once more before it is done
   own?: string // the person sent this case: who decides it
   passkey?: boolean
   writes?: TaskWriteSummary[] // what approving changes in the data of a department
@@ -83,6 +85,9 @@ defineExpose({ isOpen: computed(() => !!open.value), show: (id: string) => { cho
     </template>
     <template v-else-if="choice">
       <p v-if="filled" id="tro-ly-da-dien" class="text-small text-violet">Trợ lý đã điền theo lời bạn. Xem lại, sửa nếu cần rồi bấm “{{ sendWord(choice) }}”.</p>
+      <p v-if="choice.kind === 'approve' && gravest" id="diem-nang-nhat" class="flex items-start gap-2 font-semibold" :class="gravest.tone === 'bad' ? 'text-red-deep' : 'text-amber'">
+        <UiIcon :name="gravest.tone === 'bad' ? 'circle-alert' : 'triangle-alert'" class="mt-0.5" /><span class="min-w-0 wrap-anywhere">{{ gravest.text }}</span>
+      </p>
       <Fields v-if="fields.length" ref="form" :key="choice.id" v-model="text" :fields="fields" />
       <UiButton v-if="draftable && choice.kind === 'ask'" id="soan-giup" icon="sparkles" class="self-start" :disabled="busy" @click="emit('draft')">Soạn giúp tôi</UiButton>
       <UiAlert v-if="choice.kind === 'approve' && writes?.length" tone="info">
