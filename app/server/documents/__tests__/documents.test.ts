@@ -243,7 +243,7 @@ test('the public check names what it shows as the paper does, in the same order'
 })
 
 test('a line without a value is not printed: an empty one looks like a mistake on a paper', { skip }, async () => {
-  const text = await paperText({ fields: [{ id: 'title', name: 'Nội dung', value: 'Mua ghế' }, { id: 'tenNcc', name: 'Tên nhà cung cấp', value: '' }, { id: 'attachment', name: 'Báo giá', value: '' }, { id: 'n', name: 'Số lượng', value: 0 }], requester: { id: 'x', name: 'Lê Bình', unit: '' } })
+  const text = await paperText({ fields: [{ id: 'title', name: 'Nội dung', value: 'Mua ghế' }, { id: 'tenNcc', name: 'Tên nhà cung cấp', value: '' }, { id: 'attachment', name: 'Báo giá', value: null }, { id: 'n', name: 'Số lượng', value: 0 }], requester: { id: 'x', name: 'Lê Bình', unit: '' } })
   assert.doesNotMatch(text, /Tên nhà cung cấp|Báo giá|Đơn vị:/)
   assert.match(text, /Số lượng: 0/)
 })

@@ -205,7 +205,7 @@ export async function renderRecord({ id, orgName = ORG_NAME, printNationalHeader
     row(`${T(terms, 'donVi')}:`, requester.unit)
   }
   heading(`Nội dung ${t(terms, 'hoSo')}`)
-  for (const f of fields) row(`${f.name}:`, f.id === 'attachment' ? String(f.value).split('/').pop() : f.value)
+  for (const f of fields) row(`${f.name}:`, f.id === 'attachment' ? String(f.value ?? '').split('/').pop() : f.value)
   if (sourceSha256) row('Mã băm tệp gốc (SHA-256):', sourceSha256)
   heading('Các cấp đã duyệt')
   for (const s of trail) {
