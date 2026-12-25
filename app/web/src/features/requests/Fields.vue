@@ -130,7 +130,7 @@ function hintOf(field: FormFieldView) {
 function missing(field: FormFieldView) {
   const name = inline(field.name)
   if (field.id === 'attachment') return 'Hãy chọn tệp đính kèm.'
-  if (asSupplier(field)) return `Chọn một nhà cung cấp trong danh sách${field.supplier!.nameField ? ', hoặc bấm “Không thấy trong danh sách”' : ', hoặc gõ mã số thuế'}.`
+  if (asSupplier(field)) return `Chọn một nhà cung cấp trong danh sách${field.supplier!.nameField ? ', hoặc bấm “Chưa chọn, hoặc không thấy trong danh sách”' : ', hoặc gõ mã số thuế'}.`
   if (field.device === 'photo') return `Hãy thêm ảnh: ${name}.`
   if (field.device === 'signature') return 'Hãy ký vào khung.'
   if (field.device === 'location') return 'Hãy bấm “Lấy vị trí hiện tại”.'
@@ -175,7 +175,7 @@ defineExpose({ validate, refuse, left })
     :hint="hintOf(f)" :wide="f.type === 'string' || !!f.device">
     <component :is="DEVICE[f.device as DeviceKind]" v-if="DEVICE[f.device as DeviceKind]" :id="`f-${f.id}`" v-model="values[f.id]" v-bind="f.device === 'photo' || f.device === 'signature' ? { task } : {}" />
     <div v-else-if="isUnlisted(f)" class="flex flex-wrap items-center gap-x-3 gap-y-1">
-      <p class="text-body text-charcoal wrap-anywhere">Chưa có trong danh sách{{ f.supplier!.department && ` của ${f.supplier!.department}` }}.</p>
+      <p class="text-body text-charcoal wrap-anywhere">Chưa chọn nhà cung cấp nào trong danh sách{{ f.supplier!.department && ` của ${f.supplier!.department}` }}.</p>
       <UiButton :id="`f-${f.id}`" size="sm" variant="quiet" @click="searchAgain(f)">Tìm lại trong danh sách</UiButton>
     </div>
     <SupplierInput v-else-if="asSupplier(f)" v-bind="attrs" :id="`f-${f.id}`" v-model="values[f.id]" :field="f.id" :definition="definition" :nameable="!!f.supplier!.nameField" :call-api="callApi" :aria-required="mustFill(f) || undefined" @unlisted="(typed: string) => notListed(f, typed)" />

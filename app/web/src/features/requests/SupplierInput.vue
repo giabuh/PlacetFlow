@@ -66,7 +66,7 @@ const UNLISTED = 'unlisted'
 const missing = computed(() => !!asked.value && asked.value === text.value.trim() && !found.value.length)
 const options = computed<ComboOption[]>(() => (chosen.value && !digitsOf(text.value)) || !found.value.length ? [] : [
   ...found.value.map((s) => ({ value: s.number, label: s.name, note: `Mã số thuế ${s.number}` })),
-  ...(props.nameable ? [{ value: UNLISTED, label: 'Không thấy trong danh sách', aside: true }] : [])])
+  ...(props.nameable ? [{ value: UNLISTED, label: 'Chưa chọn, hoặc không thấy trong danh sách', aside: true }] : [])])
 function pick(value: string) {
   later.cancel()
   if (value === UNLISTED) return unlisted()
@@ -90,7 +90,7 @@ function retry() {
 
 // A name nobody chose would be lost without a word.
 const loose = computed(() => (left.value && !chosen.value && text.value.trim() && !digitsOf(text.value)
-  ? `Chưa chọn nhà cung cấp. Chọn một tên trong danh sách${props.nameable ? ', hoặc bấm “Không thấy trong danh sách”' : ', hoặc gõ mã số thuế'}.` : ''))
+  ? `Chưa chọn nhà cung cấp. Chọn một tên trong danh sách${props.nameable ? ', hoặc bấm “Chưa chọn, hoặc không thấy trong danh sách”' : ', hoặc gõ mã số thuế'}.` : ''))
 const problem = inject(FIELD_ERROR, null)
 if (problem) {
   watchEffect(() => { problem.value = loose.value })
@@ -108,6 +108,6 @@ if (problem) {
   </div>
   <div class="flex flex-wrap gap-2 empty:hidden">
     <UiButton v-if="failed" size="sm" @click="retry">Thử lại</UiButton>
-    <UiButton v-if="nameable && !chosen" size="sm" variant="quiet" @click="unlisted">Không thấy trong danh sách</UiButton>
+    <UiButton v-if="nameable && !chosen" size="sm" variant="quiet" @click="unlisted">Chưa chọn, hoặc không thấy trong danh sách</UiButton>
   </div>
 </template>

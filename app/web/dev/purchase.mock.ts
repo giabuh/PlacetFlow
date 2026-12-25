@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// ?mua=1: a purchase and a payment of the sample enterprise, for whoever is signed in. Their suppliers are found by name as the server
+// ?mua=1: a purchase, a payment and an advance of the sample enterprise, for whoever is signed in. Their suppliers are found by name as the server
 // finds them (server/sources/suppliers.ts). ?mua=hong: the list of suppliers does not load. An amount above 50 million goes past the head
 // of the unit, above 90 million it is more than is left of the budget; "ngân sách" in the title fails a rule about data the sender does not enter.
 import { requestGuidance, validateDraft } from '../../server/requests/assistance.ts'
@@ -22,6 +22,9 @@ const PROCESSES = [
   process('thanh-toan', 'Đề nghị thanh toán', 'Thanh toán cho nhà cung cấp theo hóa đơn; cấp duyệt theo ngưỡng và ngân sách còn lại của đơn vị.', [
     field('title', 'Nội dung thanh toán', { required: true }), ...common, field('mstNcc', 'Bên nhận tiền (mã số thuế)', { required: true, supplier: { department: 'Phòng Mua hàng' } }),
     field('soHoaDon', 'Số hóa đơn', { required: true }), field('attachment', 'Hóa đơn')]),
+  process('tam-ung', 'Đề nghị tạm ứng', 'Nhân viên đề nghị tạm ứng cho công việc; khoản tạm ứng tính vào ngân sách của đơn vị.', [
+    field('title', 'Mục đích tạm ứng', { required: true }), field('soTien', 'Số tiền (đồng)', { type: 'long', required: true }),
+    field('hanHoanUng', 'Ngày dự kiến hoàn ứng', { type: 'date', required: true, notPast: true, hint: 'Ngày bạn nộp hóa đơn và trả lại tiền thừa.' }), field('note', 'Thuyết minh'), field('attachment', 'Giấy tờ kèm theo', { hint: 'Ví dụ giấy mời, báo giá, kế hoạch công tác.' })]),
 ]
 // The first of data/doanh-nghiep/seed.mts VENDORS, which the browser cannot read, and a name that needs two lines on a phone.
 const VENDORS = ([['9900100001', 'Công ty TNHH Phần mềm Vân Khê (mẫu)'], ['9900100002', 'Công ty TNHH Văn phòng phẩm Bình Minh (mẫu)'], ['9900100003', 'Công ty CP Thiết bị An Phát (mẫu)'], ['9900100004', 'Công ty TNHH Quảng cáo Ánh Dương (mẫu)'],
@@ -60,7 +63,7 @@ export function purchaseMock(params: URLSearchParams, user: { preferred_username
       if (known) return timeline(known)
       const { processId, values } = body as { processId: string; values: Record<string, unknown> }, p = byId(processId)!
       if (route === '/agent/preflight') {
-        const draft = validateDraft(p.fields, values), listed = VENDORS.some((v) => v.mst === draft.values.mstNcc)
+        const draft = validateDraft(p.fields, values), listed = !NOT_LISTED[p.key] || VENDORS.some((v) => v.mst === draft.values.mstNcc)
         const reasons = [...(/ngân sách/i.test(String(draft.values.title ?? '')) ? [BUDGET] : []), ...(listed ? [] : [NOT_LISTED[p.key]!])]
         return { missing: draft.missing, rule: draft.missing.length ? null : { ok: !reasons.length, reasons }, ai: null, verdict: reasons.length ? 'khong-du-dieu-kien' : 'hop-le', review: '', by: 'luat',
           nextSteps: reasons.includes(BUDGET) ? ['Điều kiện trong hồ sơ hiện chưa đạt. Hãy liên hệ đơn vị xử lý để kiểm tra hoặc làm rõ.'] : [], ...(!listed && { about: { [NOT_LISTED[p.key]!]: 'mstNcc' } }) } satisfies PreflightResponse

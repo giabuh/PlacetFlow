@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 // The words of the public page that checks a paper: one sentence per state that says what to do, the facts to compare with the
 // paper in hand, and what a compared file means. The page knows the ledger, never who tampered with what: no sentence accuses.
-// The words are fixed here on purpose: whoever reads this page does not know the organization's own words.
+// The words are fixed here on purpose: whoever reads this page does not know the organization's own words. Only what names a line of the
+// paper says it as the paper does.
 import type { VerifyDocumentResponse } from '../../../../server/documents/types.ts'
 import { date, dateTime } from '../../core/format.ts'
+import { t } from '../../core/terms.ts'
 import { BAD_ANCHOR, shownAnchor, type AnchorMemory } from './anchor-memory.ts'
 import { docCode } from './thu-hoi.ts'
 
 export type VerifyDoc = VerifyDocumentResponse & {
+  template?: string
   template_label?: string | null
+  number_label?: string | null
   holder_name?: string | null
   name_short?: string | null
   student_tail?: string | null
@@ -44,22 +48,26 @@ export function stateOf(doc: VerifyDoc, moc: string | null): PaperState {
 // Staff holders are shown by name; students only by abbreviated name and the last digits of their id; any other recipient has no
 // public details.
 function holderOf(doc: VerifyDoc): Fact[] {
-  if (doc.holder_name) return [{ label: 'Người nhận', value: doc.holder_name }]
-  if (!doc.name_short) return [{ label: 'Người nhận', value: 'Không có thông tin' }]
-  return [{ label: 'Người nhận', value: doc.name_short, note: 'Tên được viết tắt để giữ kín thông tin cá nhân.' }, { label: 'Mã người nhận', value: `******${doc.student_tail}` }]
+  const name = doc.template === 'giay-xac-nhan' ? 'Họ và tên' : `Người ${t('deNghi')}`
+  if (doc.holder_name) return [{ label: name, value: doc.holder_name }]
+  if (!doc.name_short) return [{ label: name, value: 'Không có thông tin' }]
+  return [{ label: name, value: doc.name_short, note: 'Tên được viết tắt để giữ kín thông tin cá nhân.' }, { label: doc.number_label ?? 'Mã người nhận', value: `******${doc.student_tail}` }]
 }
 
+// The lines of the paper (server/documents/documents.ts), by the same names and from its top to its bottom.
 export function factsOf(doc: VerifyDoc, id: string): Fact[] {
   const kind = doc.doc_type_label ?? '', template = doc.template_label
-  const linked = (label: string, other: string | null | undefined): Fact[] => (other ? [{ label, value: docCode(other, doc.issued_at), href: `/v/${other}` }] : [])
+  // By its long code: the year in the short one is that of the other paper, which this answer does not hold.
+  const linked = (label: string, other: string | null | undefined): Fact[] => (other ? [{ label, value: other, href: `/v/${other}` }] : [])
   return [
     ...linked('Bản thay thế', doc.replaced_by),
-    { label: 'Mã văn bản', value: id },
-    { label: 'Loại văn bản', value: template && !kind.includes(template) ? `${template} · ${kind}` : kind },
+    { label: 'Đơn vị cấp', value: doc.org_name ?? '', note: 'In ở đầu tờ giấy.' },
+    { label: 'Loại văn bản', value: template && !kind.includes(template) ? `${template} · ${kind}` : kind, note: 'Là tên của tờ giấy.' },
     ...holderOf(doc),
-    { label: 'Đơn vị cấp', value: doc.org_name ?? '' },
     { label: 'Ngày cấp', value: date(doc.issued_at) },
-    { label: 'Hạn dùng', value: date(doc.expires_at) },
+    { label: 'Có giá trị đến hết ngày', value: date(doc.expires_at) },
+    { label: `Mã ${t('vanBan')}`, value: id },
+    { label: 'Mã rút gọn', value: docCode(id, doc.issued_at), note: 'Giấy cấp trước đây không in dòng này.' },
     ...(doc.revoked_at ? [{ label: 'Thu hồi lúc', value: dateTime(doc.revoked_at) }] : []),
     ...(doc.revoke_kind ? [{ label: 'Lý do thu hồi', value: doc.revoke_kind }] : []),
     ...linked('Cấp lại thay cho', doc.replaces),

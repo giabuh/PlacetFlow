@@ -65,10 +65,10 @@ test('typing an unaccented query matches requests, processes and documents; Ente
   await key(page, 'Enter')
   assert.deepEqual(navCalls[0], { name: 'track', params: { id: 'pi-1' }, query: {} })
 
-  // Second match is the issued document, which opens #/van-ban?q=2280600001.
+  // Second match is the issued document, which opens the papers narrowed to its code.
   await key(page, 'ArrowDown')
   await key(page, 'Enter')
-  assert.deepEqual(navCalls[1], { name: 'docs', params: {}, query: { q: '2280600001' } })
+  assert.deepEqual(navCalls[1], { name: 'docs', params: {}, query: { q: 'VB-D1' } })
 })
 
 test('Escape emits close without navigating; empty results offer a shortcut to the process catalog; documentsError shows its notice', async () => {
@@ -121,6 +121,30 @@ test('a miss says what can be searched and hands the words to the assistant; wit
   await alone.input('quick-search-input', 'bao gio co luong')
   assert.equal(alone.el('quick-search-ask'), null)
   assert.match(alone.text, /hỏi trưởng đơn vị/)
+})
+
+const LONG = '1b4e28ba-2fa1-11d2-883f-0016d3cca427'
+test('a code no paper of the list has: the long one opens the check, the short one says what to do; neither calls the paper false', async () => {
+  const to: QuickRouteTarget[] = []
+  const page = await mount({ assistant: true, onNavigate: (x: QuickRouteTarget) => to.push(x) })
+  await page.input('quick-search-input', ` http://x/v/${LONG}?moc=7.ab `)
+  assert.match(page.text, /Không có văn bản nào mang mã này trong những văn bản bạn được xem/)
+  await key(page, 'Enter')
+  assert.deepEqual(to, [{ name: 'verify', params: { id: `${LONG}?moc=7.ab` }, query: {} }])
+  await page.input('quick-search-input', 'VB-2026-1B4E28BA')
+  assert.match(page.text, /quét mã QR trên giấy, hoặc gõ vào đây dòng “Mã văn bản” dài 36 ký tự/)
+  assert.equal(page.el('quick-search-verify'), null)
+  assert.doesNotMatch((await mount({ documents: null })).text, /mang mã này/)
+})
+
+test('the long code finds its paper however it was copied; a question goes to the assistant', async () => {
+  const asked: string[] = []
+  const page = await mount({ assistant: true, documents: [{ id: LONG, title: 'Tạm ứng', issued_at: '2026-12-01T00:00:00Z' }], onAsk: (q: string) => asked.push(q) })
+  await page.input('quick-search-input', LONG.replaceAll('-', '').toUpperCase())
+  assert.match(page.text, /Tạm ứng/)
+  await page.input('quick-search-input', 'nhà cung cấp')
+  await key(page, 'Enter')
+  assert.deepEqual(asked, ['Nhà cung cấp nào được mua nhiều nhất?'])
 })
 
 test('on a phone: "Đóng" and no word of keys it does not have; the hint in the box is short', async () => {

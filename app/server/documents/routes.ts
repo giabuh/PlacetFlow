@@ -5,7 +5,7 @@ import type { Ctx } from '../index.ts'
 import type { AuthUser } from '../infra/platform.ts'
 import type { DocumentListRow, DocumentPermissionResponse, DocumentsListResponse, ReissueDocumentResponse, ReissueFieldsResponse, RevokeDocumentResponse, VerifyDocumentResponse, VerifyDocumentRow } from './types.ts'
 import { HttpError } from '../errors.ts'
-import { templateLabel } from '../workflow/templates.ts'
+import { templateLabel, templateNumber } from '../workflow/templates.ts'
 import { loadConfig, ORG_NAME } from '../org/config.ts'
 import { T } from '../org/terms.ts'
 import { stampRevoked } from './documents.ts'
@@ -77,7 +77,7 @@ app.get('/public/verify/:id', { config: { rateLimit: { max: 30, timeWindow: '1 m
   if (doc.status === 'khong-ton-tai') return { status: doc.status, ...(doc.dau_so as boolean && { dau_so: doc.dau_so }) }
   if (doc.status === 'khong-xac-minh') return { status: doc.status, khong_khop: doc.khong_khop! }
   const labels = await docLabels(svc, [doc.process_key!]).catch(() => ({}))
-  return { ...doc, doc_type_label: labelOf(labels, doc as { process_key: string; doc_type: string }), template_label: templateLabel(doc.template), org_name: doc.org_name ?? ORG_NAME }
+  return { ...doc, doc_type_label: labelOf(labels, doc as { process_key: string; doc_type: string }), template_label: templateLabel(doc.template), number_label: templateNumber(doc.template), org_name: doc.org_name ?? ORG_NAME }
 })
 
 app.get('/v/:id', (_req, reply) => reply.sendFile('verify.html'))

@@ -47,7 +47,7 @@ defineExpose({ arrive: () => panel.value?.arrive() })
 <template>
   <CaseState ref="panel" :state="state">
     <template v-if="timeline.documentId || startable || timeline.canWithdraw || change" #footer>
-      <PaperButtons v-if="timeline.documentId" :id="timeline.documentId" :issued-at="issuedAt" :revoked="revoked" :busy="busy" :call-api="callApi" />
+      <PaperButtons v-if="timeline.documentId" :id="timeline.documentId" :kind="processes.find((p) => p.key === timeline.processKey)?.document" :issued-at="issuedAt" :revoked="revoked" :busy="busy" :call-api="callApi" />
       <UiButton v-if="startable" id="send-again" variant="primary" :disabled="!!busy" @click="correct">{{ timeline.status === 'Từ chối' || revoked ? 'Sửa và gửi lại' : apps.get(startable.key)?.create ?? `Tạo ${t('deNghi')} mới` }}</UiButton>
       <WithdrawRequest v-if="timeline.canWithdraw" :id="id" :title="title" :disabled="!!busy" :call-api="callApi" @changed="emit('withdrawn')" />
       <p v-if="change" id="correct-hint" class="min-w-0 text-small text-steel wrap-anywhere">{{ change }}</p>

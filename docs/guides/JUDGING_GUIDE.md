@@ -97,7 +97,7 @@ flowchart LR
 | **1** | `nv.mkt` | **Tạo đề nghị › Đề nghị mua sắm**: Thiết bị · `25000000` · MST `9900100003` → **Gửi đề nghị** (trang nêu điểm cần xem lại thì đọc rồi **Vẫn gửi**) | Hồ sơ qua bước kiểm tra tự động rồi tới người duyệt |
 | **2** | `tp.mkt` | **Việc cần làm** → mở đề nghị → đọc **Cần xem trước khi quyết định** → **Duyệt** rồi xác nhận | Hiện ngân sách còn lại, tiền lệ & cảnh báo liên phòng |
 | **3** | `giamdoc` | **Nhật ký quyết định** → mở dòng mới nhất → **Cách kiểm tra** → **In tờ căn cứ** | Có **Theo quy chế nào** (*Bước này*), dòng "Bản ghi còn nguyên" (SHA-256), bản in kèm QR |
-| **4** | `nv.mkt` | **Đề nghị của tôi** → **Xem văn bản** (PDF) → quét QR hoặc mở `/v/<mã phiếu>` | Trang công khai (không cần đăng nhập) báo **Còn hiệu lực** |
+| **4** | `nv.mkt` | **Đề nghị của tôi** → **Xem Phiếu phê duyệt** (PDF) → quét QR hoặc mở `/v/<mã phiếu>` | Trang công khai (không cần đăng nhập) báo **Còn hiệu lực** |
 
 ![Một bản ghi của Nhật ký quyết định: ai quyết định, đã thấy gì và theo quy chế nào](../design/anh-hop-den-sha256.png)
 

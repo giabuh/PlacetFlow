@@ -18,7 +18,10 @@ test('a paper is found by its code or its address, however it was copied', () =>
 
 test('a code that cannot be used says which one can, also for the short code staff see', () => {
   assert.match(codeProblem(' '), /^Hãy nhập mã/)
-  assert.match(codeProblem('VB-2026-3F9A'), /mã rút gọn.*36 ký tự/)
+  for (const short of ['VB-2026-3F9A', 'VB-2026-1B4E28BA', '2026-1b4e28ba', '1B4E28BA', 'vb 2026 1b4e28ba']) {
+    assert.equal(paperPath(short), null, 'a short code opens no paper')
+    assert.match(codeProblem(short), /mã rút gọn.*“Mã văn bản” dài 36 ký tự/, short)
+  }
   assert.match(codeProblem('123'), /Chưa nhận ra.*1b4e28ba-/)
   assert.match(codeProblem(ID.replace('2fa1', '2fg1')), /không có “g” \(ở chỗ “-2fg1-1”\)/)
   assert.match(codeProblem('http://x/v/' + ID.replace('2fa1', '2fg1')), /không có “g”/)
@@ -44,15 +47,19 @@ test('an address copied in part is not a paper that fails', () => {
   assert.equal(stateOf(doc('khong-xac-minh', {}, { khongKhop: ['nho'] }), null).title, 'Chưa xác minh được')
 })
 
-test('the facts to compare begin with the code printed on the paper', () => {
+test('the facts to compare have the names and the order of the paper', () => {
   const facts = factsOf(doc('hop-le'), ID)
-  assert.deepEqual(facts[0], { label: 'Mã văn bản', value: ID })
-  assert.deepEqual(facts.map((f) => f.label), ['Mã văn bản', 'Loại văn bản', 'Người nhận', 'Mã người nhận', 'Đơn vị cấp', 'Ngày cấp', 'Hạn dùng'])
+  assert.deepEqual(facts.map((f) => f.label), ['Đơn vị cấp', 'Loại văn bản', 'Họ và tên', 'Mã số sinh viên', 'Ngày cấp', 'Có giá trị đến hết ngày', 'Mã văn bản', 'Mã rút gọn'])
+  assert.equal(facts[6].value, ID)
+  assert.match(facts[7].value, /^VB-\d{4}-1B4E28BA$/)
+  assert.match(facts[7].note!, /trước đây không in/, 'an older paper is not taken for a false one')
+  const slip = factsOf(doc('hop-le', { template: 'phieu-phe-duyet', name_short: null, holder_name: 'Bùi Văn Tài' }), ID)
+  assert.deepEqual(slip[2], { label: 'Người đề nghị', value: 'Bùi Văn Tài' })
   assert.equal(facts[1].value, 'Giấy xác nhận sinh viên · Vay vốn', 'the template is not said twice')
   assert.match(facts[2].note!, /viết tắt/)
   assert.equal(factsOf(doc('hop-le', {}, { student: false }), ID)[2].value, 'Không có thông tin')
   const revoked = factsOf(doc('da-thu-hoi', { replaced_by: ID, revoke_kind: 'Cấp nhầm' }), 'x')
-  assert.deepEqual([revoked[0].label, revoked[0].href], ['Bản thay thế', `/v/${ID}`])
+  assert.deepEqual([revoked[0].label, revoked[0].value, revoked[0].href], ['Bản thay thế', ID, `/v/${ID}`])
   assert.ok(revoked.some((f) => f.label === 'Lý do thu hồi' && f.value === 'Cấp nhầm'))
 })
 

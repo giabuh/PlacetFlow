@@ -34,6 +34,17 @@ export function meaningIndex(objects: readonly string[]): number {
   return at + 1
 }
 
+// The hint people read under each field (bpmn.ts fieldHints), one line per field.
+export const hintObjectXml = (hints: Iterable<readonly [string, string]>): string =>
+  `    <dataObject id="goiYMuc" name="goiYMuc" itemSubjectRef="xsd:string">\n      <extensionElements><flowable:value>\n${[...hints].map(([id, hint]) => esc(`${id} = ${hint}`)).join('\n')}\n      </flowable:value></extensionElements>\n    </dataObject>`
+
+// After every other data object of a built BPMN, where the canvas writes them.
+export function withHints(xml: string, hints: Record<string, string>): string {
+  if (!Object.keys(hints).length) return xml
+  const end = xml.lastIndexOf('</dataObject>') + '</dataObject>'.length
+  return `${xml.slice(0, end)}\n${hintObjectXml(Object.entries(hints))}${xml.slice(end)}`
+}
+
 // The same place in a whole built BPMN (scripts/build-bundled.mts): the objects there are joined by newlines.
 export function withMeanings(xml: string, value: string): string {
   if (!value) return xml
