@@ -253,6 +253,8 @@ Nút **⋯** có **Trả về hàng**, **Chuyển sang nơi khác** (khi bước
 Bấm **Trợ lý** ở thanh trên cùng hoặc Ctrl+J. Màn hình rộng: trợ lý đứng cạnh trang và ở lại khi bạn sang trang khác. Màn hình hẹp: trợ lý phủ lên trang, bấm nút đóng để quay lại. Trợ lý không có trên trang soạn quy trình.
 
 - Hỏi bằng lời thường: "Ngân sách phòng mình còn bao nhiêu?", "Ngân sách của tất cả các phòng còn bao nhiêu?", "Việc nào nên duyệt trước?", "Bạn làm được gì?". Câu trả lời kèm nguồn, và chỉ dùng dữ liệu bạn được xem. Có thể hỏi hai điều trong một câu; phần nào chưa trả lời được thì trợ lý nói rõ.
+- Ngân sách: hỏi "Các phòng đã tiêu bao nhiêu, còn bao nhiêu?" để xem mỗi phòng một dòng. Câu sau đó cho biết sẽ còn hay thiếu bao nhiêu nếu duyệt hết khoản đang chờ. Ngân sách của một phòng chỉ trưởng phòng đó, Kế toán và Ban Giám đốc xem được; người khác được trợ lý chỉ nên hỏi ai.
+- Hỏi số lượng hàng còn trong kho: trợ lý chỉ đường đến **Sổ dữ liệu**.
 - Hỏi cách làm một việc, ví dụ "Cách sửa đề nghị đã gửi?": bạn nhận các bước có đánh số và nút mở đúng trang.
 - Hỏi "Nhà cung cấp … có vấn đề gì không?" để biết dữ liệu các phòng có chỗ nào nên kiểm tra. Đó là gợi ý từ dữ liệu, không phải kết luận về công ty. "Chưa ghi nhận vấn đề nào" không có nghĩa là chắc chắn không có.
 - Bấm **Soạn đề nghị** và nói nhu cầu; trợ lý soạn nháp, bạn bấm **Mở bản nháp**, kiểm tra rồi tự gửi.
