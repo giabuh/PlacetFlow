@@ -384,11 +384,12 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
     const names = can === 'don_vi' ? [...cat.lists.don_vi.values()].map((e) => e.name)
       : can === 'quy_trinh' ? [...cat.lists.quy_trinh.values()].map((e) => e.name)
         : can === 'nam' ? [...cat.years].sort((a, b) => b - a).slice(0, 3).map(String)
-          : can === 'viec' && nguon?.viecCho ? ((await nguon.viecCho().catch(() => null))?.viec ?? []).map((v) => v.title)
+          : can === 'viec' && nguon?.viecCho ? ((await nguon.viecCho().catch(() => null))?.viec ?? []).map((v) => v.title).slice(0, 6)
             : []
     // "phòng mình" becomes the unit chosen, so the question reads as if it had named it.
     const MINH = /(phòng|đơn vị|bộ phận|ban)( của)? (mình|tôi)(?!\p{L})/iu
-    return names.filter(Boolean as unknown as (s: string | undefined) => s is string).slice(0, 6).map((nhan) => ({ nhan,
+    // Every unit and every process: a cut list hid the one a chief accountant looked for.
+    return names.filter(Boolean as unknown as (s: string | undefined) => s is string).map((nhan) => ({ nhan,
       cau: can === 'don_vi' && MINH.test(question) ? question.replace(MINH, nhan) : `${question} (${HOI_LAI_WORD[can]}: ${nhan})` }))
   }
   function catalogFrom(c: CatalogRpcPayload | null | undefined): HoiDapCatalog {
