@@ -90,7 +90,7 @@ export type ProgressRow = {
 // Of one process: the step where a group has let a case wait the longest, and how many wait there.
 export type SlowestStep = { key: string; process: string; step: string; name: string; waiting: number; since: string }
 export type ProgressResponse = {
-  slowest: SlowestStep[] // of every process with a case at a group, the longest wait first, whatever is filtered
+  slowest: SlowestStep[] // of every process where a case waits at a group past the limit, the longest wait first, whatever is filtered
   processes: OperationsProcessResponse
   counts: { open: number; overdue: number; sender: number } // of the chosen process and step
   step: string | null // the name of the step asked for

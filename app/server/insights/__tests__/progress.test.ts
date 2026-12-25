@@ -102,6 +102,8 @@ test('each process says where it is slow now: the step with the longest wait at 
   const slow = { key: KEY, process: 'cap-thiet-bi', step: 'check', name: 'Kiểm kho', waiting: 2, since: state.cases.find((c) => c.id === 'c1')!.task!.since }
   assert.deepEqual((await progress('quan.ly')).body.slowest, [slow])
   assert.deepEqual((await progress('quan.ly', '?loc=nguoi-gui&buoc=approve')).body.slowest, [slow])
+  for (const c of state.cases) if (c.task) c.task.since = ago(0)
+  assert.deepEqual((await progress('quan.ly')).body.slowest, [], 'a wait within the limit is not slow')
   // The sender, or the system, is not a step of the office that is slow.
   state.cases = state.cases.filter((c) => ['c5', 'c6'].includes(c.id))
   assert.deepEqual((await progress('quan.ly')).body.slowest, [])

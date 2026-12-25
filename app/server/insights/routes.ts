@@ -134,8 +134,8 @@ app.get('/api/progress', async (req): Promise<ProgressResponse> => {
       return { ...s, p, startTime: s.instance.startTime ?? null, waitsFor: !s.task ? 'system' as const : back ? 'sender' as const : 'group' as const }
     })
   }))).flat().sort(byWait)
-  // The longest wait comes first, so the first case of a process stands at its slowest step.
-  const slowest = [...Map.groupBy(everything.filter((s) => s.waitsFor === 'group'), (s) => s.p.key).values()].map((list): SlowestStep => {
+  // The longest wait comes first, so the first case of a process stands at its slowest step. Within the limit nothing is slow.
+  const slowest = [...Map.groupBy(everything.filter((s) => s.waitsFor === 'group'), (s) => s.p.key).values()].filter((list) => list[0]!.late).map((list): SlowestStep => {
     const { p, task } = list[0]!, step = task!.taskDefinitionKey
     return { key: p.key, process: p.name, step, name: task!.name, waiting: list.filter((s) => s.task!.taskDefinitionKey === step).length, since: task!.createTime }
   })

@@ -1332,7 +1332,7 @@ export function progress(boards: OperationsBoardResponse[], query: URLSearchPara
       startTime: x.startTime, since: x.since, hours: x.hours, overdue: x.overdue, taskId, href: x.href ?? null, remind: !taskId && x.overdue && remindable.includes(item) ? item : null }
   }))).sort(byWait)
   const all = everything.filter((r) => !step || boards.find((b) => b.key === r.processKey)!.columns.some((c) => c.id === step && c.name === r.step))
-  const slowest = [...Map.groupBy(everything.filter((r) => r.waitsFor === 'group'), (r) => r.processKey).values()].map((list) => ({ key: list[0]!.processKey, process: list[0]!.process, name: list[0]!.step!,
+  const slowest = [...Map.groupBy(everything.filter((r) => r.waitsFor === 'group'), (r) => r.processKey).values()].filter((list) => list[0]!.overdue).map((list) => ({ key: list[0]!.processKey, process: list[0]!.process, name: list[0]!.step!,
     step: boards.find((b) => b.key === list[0]!.processKey)!.columns.find((c) => c.name === list[0]!.step)!.id, waiting: list.filter((r) => r.step === list[0]!.step).length, since: list[0]!.since! }))
   const kept = all.filter((r) => (only === 'qua-han' ? r.overdue : only === 'nguoi-gui' ? r.waitsFor === 'sender' : true))
   const size = 50, page = Math.min(Number(query.get('trang') ?? 1), Math.max(1, Math.ceil(kept.length / size)))
@@ -1342,7 +1342,7 @@ export function progress(boards: OperationsBoardResponse[], query: URLSearchPara
 
 // GET /api/progress/thuong-cham, and the times behind it (thayDoiPaths) for the processes of the mock's boards.
 export const boardPaths = (key: string) => ({ ...thayDoiPaths('admin', 'mua-sam', 1), key, name: NAME[key]! })
-export const usuallySlow = (who: string): UsuallySlow[] => operations(who).map(({ key }) => { const [slow] = boardPaths(key).thoiGian.sort((a, b) => b.gioTrungBinh - a.gioTrungBinh); return { key, process: NAME[key]!, step: slow!.buoc, name: slow!.ten!, hours: slow!.gioTrungBinh, done: slow!.so } })
+export const usuallySlow = (who: string): UsuallySlow[] => operations(who).map(({ key }) => { const [slow, next] = boardPaths(key).thoiGian.sort((a, b) => b.gioTrungBinh - a.gioTrungBinh); return { key, process: NAME[key]!, step: slow!.buoc, name: slow!.ten!, hours: slow!.gioTrungBinh, done: slow!.so, next: next!.gioTrungBinh } })
 
 export function operationsBoard(key: string, empty = false): OperationsBoardResponse {
   const boards = BOARDS()
@@ -1911,7 +1911,7 @@ export const thayDoiPaths = (who: string, key: string, phienBan?: string | numbe
   const taken = used ? Object.entries(TD_TAKEN).map(([k, so]) => { const [tu, den] = k.split('>'); return { ...edge([tu, den], so), thietKe: TD_DESIGNED.some(([x, y]) => x === tu && y === den) } }).sort((p, q) => q.so - p.so || p.tu.localeCompare(q.tu) || p.den.localeCompare(q.den)) : []
   return {
     key, name: PROCESS_NAME[key], phienBan: v,
-    soHoSo: used ? 5 : 0, soXong: used ? 4 : 0, canh: taken,
+    soHoSo: used ? 5 : 0, soXong: used ? 3 : 0, dangMo: used ? 1 : 0, daRut: used ? 1 : 0, daHuy: 0, canh: taken,
     chuaDi: TD_DESIGNED.filter(([x, y]) => !TD_TAKEN[`${x}>${y}`] || !used).map(([x, y]) => ({ tu: x, den: y, tuTen: tdNames[x], denTen: tdNames[y] })),
     lapLai: used ? [{ buoc: 'tpReview', ten: tdNames.tpReview, soHoSo: 1 }] : [],
     thoiGian: used ? [{ buoc: 'tpReview', ten: tdNames.tpReview, so: 6, gioTrungBinh: 4.5, dangCho: 2, choLauNhat: 150 }, { buoc: 'bgdReview', ten: tdNames.bgdReview, so: 5, gioTrungBinh: 22, dangCho: 0, choLauNhat: null }, { buoc: 'supplement', ten: tdNames.supplement, so: 1, gioTrungBinh: 9.5, dangCho: 0, choLauNhat: null }] : [],

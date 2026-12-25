@@ -32,6 +32,8 @@ const view = computed(() => {
     parts: r.segments.filter((s) => s.value > 0).map((s) => ({ ...s, width: share(s.value, r.total), title: `${s.label}: ${props.format(s.value)}` })),
   }))
 })
+// Nothing above zero: the figures stand alone, without a row of empty bars.
+const drawn = computed(() => view.value.some((r) => r.total > 0))
 // One legend entry per tone, named after the first segment that uses it.
 const legend = computed(() => {
   const seen = new Map<string, string>()
@@ -50,7 +52,7 @@ const legend = computed(() => {
             <span class="min-w-0 wrap-anywhere">{{ r.label }}</span>
             <b class="shrink-0 font-semibold tabular-nums">{{ r.shown }}</b>
           </div>
-          <div class="mt-1.5 h-2 rounded-pill bg-paper" aria-hidden="true">
+          <div v-if="drawn" class="mt-1.5 h-2 rounded-pill bg-paper" aria-hidden="true">
             <div class="flex h-full overflow-hidden rounded-pill" :style="{ width: `${r.width}%` }">
               <span v-for="(s, i) in r.parts" :key="i" class="h-full" :class="fill(s.tone)" :style="{ width: `${s.width}%` }" :title="s.title"></span>
             </div>
@@ -58,7 +60,7 @@ const legend = computed(() => {
           <span class="sr-only">{{ r.text }}</span>
         </li>
       </ul>
-      <ul class="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-small text-steel">
+      <ul v-if="drawn" class="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-small text-steel">
         <li v-for="item in legend" :key="item.tone" class="flex items-center gap-2">
           <span class="size-2 shrink-0 rounded-pill" :class="fill(item.tone)" aria-hidden="true"></span>
           <span>{{ item.label }}</span>
