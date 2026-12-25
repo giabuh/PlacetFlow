@@ -1734,3 +1734,11 @@ test('a miss about figures does not list the requests one may send', async () =>
   assert.doesNotMatch(out.answer.text, /Bạn gửi được/)
   assert.match(out.answer.text, /hãy hỏi trưởng phòng của bạn/)
 })
+
+test('asking back which unit offers every unit, not the first six', async () => {
+  const units = Array.from({ length: 9 }, (_, i) => ({ code: `p${i}`, name: i === 8 ? 'Phòng Mua hàng' : `Phòng Số ${i}` }))
+  const out = await harness({ duongTat: true, catalog: { ...CATALOG, units } }).hoiDap.ask({ ...USER, roles: ['nhan-vien'] }, 'Năm nay phòng mình đã chi bao nhiêu?')
+  assert.equal(out.answer.by, 'hoi-lai')
+  assert.equal(out.luaChon!.length, 9)
+  assert.equal(out.luaChon!.at(-1)!.cau, 'Năm nay Phòng Mua hàng đã chi bao nhiêu?')
+})
