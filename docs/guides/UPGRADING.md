@@ -5,11 +5,15 @@ Các bước cho máy đã cài bản trước. Bản cài mới không cần đ
 
 ## Nhánh super-upgrade · thử nghiệm trước khi phát hành
 
-Giữ bản sao của toàn bộ hệ thống và kiểm tra trên môi trường riêng trước khi nâng cấp. Chạy các migration theo thứ tự đến 049 bằng công cụ nâng cấp của dự án. Chỉ mục mới phục vụ danh sách đề nghị có thể chặn ghi trong lúc tạo. Với bảng lớn, lên lịch bảo trì hoặc nhờ quản trị cơ sở dữ liệu tạo trước cùng chỉ mục bằng `CREATE INDEX CONCURRENTLY` ngoài giao dịch. Kiểm tra chỉ mục hợp lệ trước khi tiếp tục.
+Giữ bản sao của toàn bộ hệ thống và kiểm tra trên môi trường riêng trước khi nâng cấp. Chạy các migration theo thứ tự đến 055 bằng công cụ nâng cấp của dự án. Chỉ mục mới phục vụ danh sách đề nghị có thể chặn ghi trong lúc tạo. Với bảng lớn, lên lịch bảo trì hoặc nhờ quản trị cơ sở dữ liệu tạo trước cùng chỉ mục bằng `CREATE INDEX CONCURRENTLY` ngoài giao dịch. Kiểm tra chỉ mục hợp lệ trước khi tiếp tục.
 
 Trong **Quản lý quy trình**, kiểm tra bản nháp bằng từng vai, thử liên kết khách đã hết hạn và mở một việc của phiên bản trước. Khi quay về bản phát hành cũ, xem lại liên kết công khai và kiểm tra các việc đang chạy. Thao tác này chỉ đổi phiên bản dùng cho lượt khởi tạo tiếp theo. Dữ liệu và cấu trúc bảng vẫn giữ nguyên.
 
 **SQL và máy chủ ứng dụng phải lên cùng nhau.** Bản này sửa cả hai đầu: SQL 048 thêm cột `ended`, hàm `register_ended` và đổi câu trả lời của `register_reserve`, `register_retry`; SQL 049 thêm bảng `request_start` để gửi lại một đề nghị không tạo hồ sơ thứ hai (thiếu nó thì mọi lần gửi đều lỗi; đã chạy bản 049 trước đó thì chạy lại, vì `request_reserve` nay nhận thêm dấu của nội dung đã gửi); SQL 009 và 022 đổi phần đọc đồ thị tri thức. Chạy `docker compose stop app`, rồi `./scripts/up.sh`: script chạy migration xong mới bật bản mới. Chạy lẫn bản cũ với bản mới thì việc gửi hồ sơ vào sổ có thể bị từ chối nhầm.
+
+SQL 055 chuyển nhóm được xem của mỗi sổ dữ liệu từ cột `reader` sang `readers` (nhiều nhóm). Mọi sổ giữ đúng nhóm đang có. Yêu cầu chia sẻ gửi qua API phải dùng `readers: []`; dạng cũ `reader` bị trả 400.
+
+**Quy trình mẫu có bản mới.** Ở bản cài có dữ liệu mẫu, các quy trình mẫu được cập nhật khi khởi động (đề nghị tạm ứng kèm được giấy tờ, câu chữ dễ hiểu hơn). Bản sửa tay của một quy trình mẫu vẫn nằm trong **Phiên bản**; hồ sơ đang mở vẫn theo bản cũ.
 
 **Tên người và mật khẩu.** `./scripts/up.sh` chạy thêm `scripts/setup-accounts.sh`: từ đó chỉ người quản trị sửa được họ tên và email, mật khẩu mới cần ít nhất 8 ký tự, và nhập sai 10 lần thì tài khoản tạm khóa. Nếu tự dựng thì chạy script này một lần. Quyết định mới ghi tên theo danh sách nhân sự, người chưa có trong danh sách hiện bằng tên đăng nhập: xem lại **Người và đơn vị** để ai duyệt hồ sơ cũng có đơn vị. Trước đó ai cũng tự đổi được tên của mình, nên hãy xem lại họ tên trong **Người dùng**. Bản ghi đã niêm phong giữ nguyên và vẫn kiểm tra được. Tệp tải lên có đuôi tên hoặc nội dung khác loại đã khai (ví dụ tệp bất kỳ mang tên `.pdf`) nay bị từ chối. Xem [Cấu hình](CONFIGURATION.md#tài-khoản-và-mật-khẩu).
 

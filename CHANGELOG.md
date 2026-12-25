@@ -7,12 +7,22 @@
 
 ### Added
 
+- **Rút lại, sửa và gửi lại đề nghị.** Người gửi xem lại nội dung đã gửi, rút lại khi chưa ai xử lý, và gửi lại từ nội dung cũ khi bị từ chối. Trang của đề nghị nói ai đang xem và người gửi có cần làm gì không.
+- **Sổ dữ liệu nhắc trước hạn và chia sẻ cho nhiều nhóm (SQL 055).** Nhắc đúng ngày, trước 7, 14 hoặc 30 ngày; dòng quá hạn hiện ở Trang chính. Mỗi sổ mở được cho nhiều nhóm cùng xem.
+- **Ngân sách năm của mọi đơn vị trên một trang** cho Kế toán và Ban Giám đốc; trưởng đơn vị xem ngân sách của đơn vị mình. Trợ lý trả lời được "các phòng đã tiêu bao nhiêu, còn bao nhiêu".
+- **Mã rút gọn của văn bản** (VB-năm-8 ký tự) in cạnh mã QR và tìm được ở mọi danh sách. Trang kiểm tra công khai vẫn chỉ nhận mã dài.
+- **Trưởng đơn vị xem được các dòng lấy từ phần mềm của đơn vị mình** (chỉ xem, trừ dữ liệu cá nhân).
+
 - **Gói Một cửa phường và gói Phòng khám (`app/goi/mot-cua-phuong/`, `app/goi/benh-vien/`).** Hai gói ngành có dịch vụ công khai gọi theo số thứ tự: hộ tịch và chứng thực (một bước tại quầy), khám bệnh (tiếp đón, phòng khám theo loại khám, xét nghiệm khi được chỉ định, khám lại được ưu tiên, gọi xen kẽ với người mới đến). Gói Phòng khám chỉ gồm tệp của gói.
 - **Gói khai nhóm riêng (`goi.json` `vaiTro`) và quy trình vẽ trên khung vẽ (`processes/canvas/`).** Cài gói tạo các nhóm còn thiếu trước khi tạo người dùng; `scripts/e2e-goi-cong-khai.mts` đi hết mọi dịch vụ công khai của một gói đã cài.
 - **Bảng luật và rẽ nhánh đọc được mục nhân viên nhập ở bước trước** (mục bắt buộc); mức ưu tiên (`uuTien`) được tính lại giữa quy trình.
 
 ### Changed
 
+- **Giao diện làm lại để ai cũng dùng được ngay** ([PHASE_14.md](docs/product-rediscovery/PHASE_14.md)). Một khung cho mọi trang, điện thoại có thanh dưới; Trang chính mở đầu bằng **Cần bạn làm**; người duyệt đọc điều nặng nhất trước và ba nút quyết định luôn trong tầm tay; quy trình soạn bằng danh sách bước, chạy thử trước khi dùng; **Người và đơn vị** là một trang; ngày luôn viết ngày/tháng/năm.
+- **Duyệt một hồ sơ không đạt quy tắc phải ghi vì sao.** Máy chủ trả 400 khi thiếu lý do; người chỉ được xem một phần hồ sơ cũng được báo là có quy tắc không đạt.
+- **Quyền `admin` (Toàn quyền) không cấp hay bỏ được trong ứng dụng nữa**, chỉ trong Keycloak.
+- **Đăng xuất đưa về trang đầu.**
 - **Tên người đáng tin và trang Tài khoản và mật khẩu.** Quyết định, nhật ký quyết định và tin nhắn ghi tên theo danh sách nhân sự, không theo tên người dùng tự đặt; chỉ người quản trị sửa được họ tên và email. Trang **Tài khoản và mật khẩu** (thay **Passkey của tôi**) để đổi mật khẩu và đăng ký vân tay hoặc khuôn mặt; mật khẩu có ít nhất 8 ký tự, nhập sai 10 lần thì tạm khóa; tệp tải lên phải đúng loại đã khai ([UPGRADING.md](docs/guides/UPGRADING.md)).
 - **Không có mô hình AI thì không nói tới AI, và không việc nào phải chờ.** `LLM_PROVIDER=off` là mặc định của bản cài mới; model không kết nối được thì các lượt sau báo ngay; số liệu tác động và bản tin hiện trước, câu của AI đến sau; kết quả kiểm tra ghi rõ từ quy tắc hay từ AI. Mức tác động tính theo phần của chính hồ sơ; nhật ký quyết định chỉ ghi số liệu đã hiện trên màn hình người duyệt ([UPGRADING.md](docs/guides/UPGRADING.md)).
 - **Câu hỏi gửi trợ lý không còn nằm trong địa chỉ.** `GET /api/tro-ly/suy-luan` thành `POST` với thân JSON; nhật ký của máy chủ và nhật ký truy cập của cổng chỉ ghi đường dẫn, không ghi phần sau dấu `?`. Phải khởi động lại cổng ([UPGRADING.md](docs/guides/UPGRADING.md)).
