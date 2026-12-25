@@ -3,7 +3,7 @@
 // amount, the price against the same kind already approved, who may approve it, the reason such requests are sent back.
 // Pure, rules only, in the shape of goi-y.ts so the same block shows it. The requester decides whether to send.
 import { T } from '../ekg/thresholds.ts'
-import { gon } from './goi-y.ts'
+import { gon, one } from './goi-y.ts'
 import type { GoiYChiBudget, GoiYChiLyDo, GoiYChiResult, GoiYChip, GoiYGia, GoiYMuc, GoiYNganSach } from './types.ts'
 
 const ORDER: readonly GoiYMuc[] = ['chan', 'luu-y', 'ok', 'chua-kiem-tra']
@@ -26,17 +26,21 @@ export function goiYChi({ soTien, budget, gia = [], lyDo = [] }: {
   const chips: GoiYChip[] = []
   let nganSach: GoiYNganSach | null = null
   if (budget?.limit! > 0) {
-    const used = (budget!.approved ?? 0) + (budget!.pending ?? 0)
+    const [approved, pending] = [budget!.approved ?? 0, budget!.pending ?? 0]
+    const used = approved + pending
+    const cho = pending > 0 ? `, đang chờ ${gon(pending)}` : ''
     if (Number.isFinite(soTien) && soTien! > 0) {
       const after = used + soTien!
       const share = after / budget!.limit
       const muc: GoiYMuc = share > T.usage.over ? 'chan' : share >= T.usage.medium ? 'luu-y' : 'ok'
-      chips.push({ ma: 'ngan-sach', muc, nhan: share > T.usage.over ? `Vượt ngân sách ${gon(after - budget!.limit)}` : `Ngân sách ${pct(share)} sau khoản này`,
-        canCu: [{ fact: `hạn mức ${gon(budget!.limit)}, đã dùng ${gon(used)}` }] })
+      chips.push({ ma: 'ngan-sach', muc, nhan: share > T.usage.over ? (approved + soTien! > budget!.limit ? `Vượt ngân sách ${gon(approved + soTien! - budget!.limit)}` : `Thiếu ${gon(after - budget!.limit)} nếu duyệt cả khoản chờ`) : `Ngân sách ${pct(share)} sau khoản này`,
+        canCu: [{ fact: `hạn mức ${gon(budget!.limit)}, đã duyệt ${gon(approved)}${cho}` }] })
     } else {
-      chips.push({ ma: 'ngan-sach', muc: used > budget!.limit ? 'chan' : 'ok', nhan: `Ngân sách còn ${gon(budget!.limit - used)}`, canCu: [] })
+      const left = budget!.limit - approved
+      chips.push({ ma: 'ngan-sach', muc: used > budget!.limit ? 'chan' : 'ok', nhan: left < 0 ? `Đã vượt ngân sách ${gon(-left)}` : `Ngân sách còn ${gon(left)}`,
+        canCu: pending > 0 ? [{ fact: `đang chờ ${gon(pending)}, duyệt hết thì ${left < pending ? `thiếu ${gon(pending - left)}` : `còn ${gon(left - pending)}`}` }] : [] })
     }
-    nganSach = { han: budget!.limit, daDung: used, khoanNay: Number.isFinite(soTien) ? soTien! : 0, con: budget!.limit - used - (Number.isFinite(soTien) ? soTien! : 0) }
+    nganSach = { han: budget!.limit, daDung: approved, khoanNay: Number.isFinite(soTien) ? soTien! : 0, con: budget!.limit - approved - (Number.isFinite(soTien) ? soTien! : 0), ...(pending > 0 && { dangCho: pending }) }
   }
   let giaOut: GoiYGia | null = null
   // Only amounts of a comparable size count (half to double), as the impact precedents do.
@@ -45,8 +49,8 @@ export function goiYChi({ soTien, budget, gia = [], lyDo = [] }: {
     const mid = median(same)
     const diff = Math.round(((soTien! - mid) / mid) * 1000) / 1000
     const muc: GoiYMuc = diff >= T.priceBlock ? 'chan' : diff >= T.priceWarn ? 'luu-y' : 'ok'
-    chips.push({ ma: 'gia', muc, nhan: muc === 'ok' ? `Giá như ${same.length} lần trước` : `Giá +${pct(diff)} so với ${same.length} lần trước`,
-      canCu: [{ fact: `trung vị ${gon(mid)} của ${same.length} khoản cùng loại đã hoàn thành` }] })
+    chips.push({ ma: 'gia', muc, nhan: muc === 'ok' ? `Giá như ${same.length} lần trước` : diff >= 1 ? `Giá gấp ${one(1 + diff)} lần mức thường gặp` : `Giá cao hơn mức thường gặp ${pct(diff)}`,
+      canCu: [{ fact: `giá thường gặp ${gon(mid)}, theo ${same.length} khoản cùng loại đã hoàn thành` }] })
     giaOut = { diem: [...same].sort((a, b) => a - b), trungVi: mid, khoanNay: soTien!, chenh: diff }
   }
   if (budget?.headThreshold! > 0 && Number.isFinite(soTien) && soTien! > 0) {

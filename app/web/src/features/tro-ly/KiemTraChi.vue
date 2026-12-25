@@ -10,7 +10,7 @@ import GiaDiem from './GiaDiem.vue'
 
 const props = defineProps({ goiY: { type: Object as PropType<GoiYChiResult>, required: true } })
 const n = computed(() => props.goiY.nganSach)
-const bar = computed(() => n.value && budgetBar({ limit: n.value.han, approved: n.value.daDung, pending: 0, amount: n.value.khoanNay }))
+const bar = computed(() => n.value && budgetBar({ limit: n.value.han, approved: n.value.daDung, pending: n.value.dangCho ?? 0, amount: n.value.khoanNay }))
 </script>
 
 <template>
@@ -19,9 +19,10 @@ const bar = computed(() => n.value && budgetBar({ limit: n.value.han, approved: 
       <div v-if="n && bar" class="flex flex-col gap-1">
         <div class="flex h-3 overflow-hidden rounded-pill bg-paper" aria-hidden="true">
           <span class="bg-steel" :style="{ width: `${bar.approved}%` }"></span>
+          <span class="bg-silver" :style="{ width: `${bar.pending}%` }"></span>
           <span :class="bar.over ? 'bg-red' : 'bg-blue'" :style="{ width: `${bar.amount}%` }"></span>
         </div>
-        <p class="text-micro text-fog">Ngân sách: đã dùng {{ gon(n.daDung) }}, khoản này {{ gon(n.khoanNay) }}, {{ n.con < 0 ? `vượt ${gon(-n.con)}` : `còn ${gon(n.con)}` }}</p>
+        <p class="text-micro text-fog">Ngân sách: đã duyệt {{ gon(n.daDung) }}, khoản này {{ gon(n.khoanNay) }}, {{ n.con < 0 ? `vượt ${gon(-n.con)}` : `còn ${gon(n.con)}` }}{{ n.dangCho ? `; khoản khác đang chờ ${gon(n.dangCho)}` : '' }}</p>
       </div>
       <GiaDiem v-if="goiY.gia" :gia="goiY.gia" />
     </template>
