@@ -207,7 +207,7 @@ const shownChanges = (key: string, changes: MockChange[]): MockChange[] => chang
 
 // description, department, starters, steps and document are what /api/processes derives from the BPMN (server/workflow/bpmn.ts,
 // server/workflow/progress.ts planSteps from the start). The fourth process declares no department: it lands in the "Khác" group.
-const planned = (...rows: [string, string, StepState, who?: string][]) => rows.map(([id, name, state, who]) => ({ id, name, state, ...(id !== 'issue' && { ...(who && { who }), review: true }) }))
+const planned = (...rows: [string, string, StepState, who?: string, when?: string][]) => rows.map(([id, name, state, who, when]) => ({ id, name, state, ...(id !== 'issue' && { ...(who && { who }), ...(when && { when }), review: true }) }))
 
 export const processes = [
   { id: 'xac-nhan-sinh-vien:3:1', key: 'xac-nhan-sinh-vien', name: 'Giấy xác nhận sinh viên', fields: START_FORM['xac-nhan-sinh-vien'],
@@ -222,7 +222,7 @@ export const processes = [
   { id: 'duyet-to-trinh:1:3', key: 'duyet-to-trinh', name: 'Duyệt tờ trình', fields: START_FORM['duyet-to-trinh'],
   description: 'Nhân viên gửi tờ trình chi. Cấp duyệt được chọn theo ngưỡng và định mức còn lại của đơn vị; phiếu phê duyệt có mã QR.',
   department: 'Phòng Kế hoạch - Tài chính', starters: ['nhan-vien'],
-  steps: planned(['tpReview', 'Trưởng phòng duyệt', 'maybe', 'Trưởng đơn vị của bạn'], ['bgdReview', 'Ban Giám đốc duyệt', 'maybe', 'Ban Giám đốc'], ['issue', 'Cấp phiếu phê duyệt', 'next']),
+  steps: planned(['tpReview', 'Trưởng phòng duyệt', 'maybe', 'Trưởng đơn vị của bạn'], ['bgdReview', 'Ban Giám đốc duyệt', 'maybe', 'Ban Giám đốc', 'khi vượt phần ngân sách còn lại của đơn vị hoặc vượt ngưỡng Trưởng phòng được duyệt'], ['issue', 'Cấp phiếu phê duyệt', 'next']),
   document: 'Phiếu phê duyệt', congKhai: null },
   { id: 'de-nghi-khac:1:4', key: 'de-nghi-khac', name: 'Đề nghị khác gửi Phòng Hành chính - Tổng hợp', fields: START_FORM['de-nghi-khac'],
   description: 'Đề nghị chung gửi Phòng Hành chính - Tổng hợp xem xét khi chưa có quy trình riêng; không cấp văn bản.',
