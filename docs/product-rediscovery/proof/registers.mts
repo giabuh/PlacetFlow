@@ -55,7 +55,7 @@ try {
   assert.equal(sheet.rows[0].linked, sheet.rows[1].linked)
   assert.equal(sheet.rows[0].fields[0], 'A, B')
   const edit = { action: 'edit', column: 0, id: sheet.rows[0].id, revision: 3, value: 'Đã sửa' }
-  const share = { action: 'share', reader: 'sinh-vien', editor: 'ctsv', revision: 2 }
+  const share = { action: 'share', readers: ['sinh-vien'], editor: 'ctsv', revision: 2 }
   await call(id, share)
   assert.equal((await call(id, undefined, 'ctsv')).rows[0].linked, null)
   await call(id, edit, 'sinh-vien', 403)
@@ -100,7 +100,7 @@ try {
   assert.deepEqual((await call(shop.id + '/history')).map(c => c.action), ['reopen', 'retire', 'remove', 'code', 'fill', 'columns', 'edit', 'columns', 'rename', 'share', 'insert'])
   await call(shop.id + '/history', undefined, 'ctsv', 403)
   console.log('Rename, columns, code, one group for all, deletion, retirement and history passed.')
-  await call(id, { ...share, revision: 5, reader: null, editor: null })
+  await call(id, { ...share, revision: 5, readers: [], editor: null })
   await call(id, undefined, 'ctsv', 404)
   const assets = await call('', { name:'Thiết bị', fields: [
     { name:'Đội phụ trách', type:'text', required:true }, { name:'Ngày kiểm tra', type:'date', required:true },
@@ -137,12 +137,12 @@ try {
     fields:assets.fields,kind:'automation',inspection:{due:1,team:0} }
   await call('',{template},'ctsv',403)
   await call('',{template:{...template,rows:[{code:'leak'}]}},'admin',400)
-  const blank = await call('',{name:'Tên nội bộ',template,reader:'ctsv',parent:assets.id})
+  const blank = await call('',{name:'Tên nội bộ',template,readers:['ctsv'],parent:assets.id})
   const copy = await call(blank.id)
   assert.deepEqual(copy.template,template)
   assert.deepEqual(copy.rows,[])
   assert.equal(copy.parent,null)
-  assert.equal(copy.reader,null)
+  assert.deepEqual(copy.readers,[])
   assert.equal((await call(blank.id+'/inspection')).config,null)
   await call(blank.id,undefined,'ctsv',404)
   await call(blank.id,{...share,revision:1})
@@ -251,7 +251,7 @@ try {
   const kho = await call('',{name:'Tồn kho',fields:[{name:'Số lượng',type:'number'}]},'tp-kho')
   await call(kho.id,insert('Mã,Số lượng\nG1,12'),'tp-kho')
   await call(kho.id,undefined,'an',404)
-  const open = {action:'share',reader:'phong-a',editor:null,unit:'kho',unit_edit:false}
+  const open = {action:'share',readers:['phong-a'],editor:null,unit:'kho',unit_edit:false}
   await call(kho.id,{...open,revision:2,editor:'phong-a'},'tp-kho',400)
   await call(kho.id,{...open,revision:2,unit:'khac'},'tp-kho',400)
   assert.deepEqual((await call(kho.id,{...open,revision:2},'tp-kho')).sees,[{group:'don-vi:kho',others:1,me:true},{group:'phong-a',others:0,me:false}])

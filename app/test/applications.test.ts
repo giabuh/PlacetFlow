@@ -256,7 +256,7 @@ async function life(t: TestContext, { create, steps: count, books = [] }: Scenar
     assert.ok(!('problems' in read), JSON.stringify(read))
     for (const local of [...roles, ...books.map((b) => b.id)]) assert.ok(!JSON.stringify(read).includes(local), local + ' stays at home')
     const theirs = Object.fromEntries(read.slots.map((s, i) => [s.id, 'b-to-' + (read.slots.length - i)]))
-    const shelves = read.registers.map((r, i): Book => ({ id: `0000000${i}-aaaa-4aaa-8aaa-aaaaaaaaaaaa`, owner: 'id-nguoi-quan-ly', name: r.name, fields: r.fields, parent: null, reader: null, editor: null, revision: 1 }))
+    const shelves = read.registers.map((r, i): Book => ({ id: `0000000${i}-aaaa-4aaa-8aaa-aaaaaaaaaaaa`, owner: 'id-nguoi-quan-ly', name: r.name, fields: r.fields, parent: null, readers: [], editor: null, revision: 1 }))
     const copy = unpack(read, { slots: theirs, registers: Object.fromEntries(read.registers.map((r, i) => [r.id, shelves[i].id])) })
     const second = await organization(t, { roles: Object.values(theirs), books: shelves })
     const installed = await install(second, copy)

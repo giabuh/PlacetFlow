@@ -107,7 +107,7 @@ defineExpose({
 
 <template>
   <fieldset ref="root" class="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0" :class="highlight && 'rounded-card border! border-blue bg-blue-tint/50 p-3!'">
-    <legend :id="legendId" class="p-0 text-small font-medium text-charcoal">{{ legend }}</legend>
+    <legend :id="legendId" class="mb-1.5 p-0 text-small font-medium text-charcoal">{{ legend }}</legend>
     <div class="flex cursor-text flex-wrap items-center gap-1.5 rounded-input border border-field bg-canvas p-1.5 focus-frame" @click="field?.focus?.()">
       <span v-for="r in chosen" :key="r.ma" :title="dept(r) ? `${r.ten} – ${dept(r)}` : r.ten" class="inline-flex max-w-full items-center gap-0.5 rounded-pill border border-blue/30 bg-blue-tint py-0.5 pr-0.5 pl-2.5 text-small font-medium text-blue-deep">
         <span class="truncate">{{ r.ten }}</span>

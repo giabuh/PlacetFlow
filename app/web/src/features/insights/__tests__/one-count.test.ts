@@ -23,6 +23,7 @@ test('home, Việc cần làm, the menu, the overview and the list behind its fi
     tasks: ROWS.map((r) => ({ id: r.id, name: r.name, processKey: r.processKey, createTime: r.createTime, review: true, own: r.ownRequest })) }
   const figure = summarize(input).cards.find((c) => c.id === 'waiting')!, behind = lineageOf(input, 'waiting')!.members
   assert.equal(figure.value, 3)
+  assert.equal(figure.note, '1 việc quá 3 ngày, 1 dòng quá hạn trong sổ')
   assert.deepEqual(behind.map((m) => m.id).sort(), ['a', 'b', 'i1'])
   assert.deepEqual(behind.filter((m) => m.kind === 'dong').map((m) => [m.title, m.note, m.href]), [['Máy in · TB-01', 'Đến hạn trong sổ Thiết bị', '#/so-du-lieu/b1/dong/i1']])
 
@@ -41,8 +42,8 @@ test('home, Việc cần làm, the menu, the overview and the list behind its fi
   const page = await mountSfc('features/insights/Overview.vue', { user: { name: 'An' }, tasks: list(ROWS), dues: list(DUES), provide: provide('overview'),
     callApi: async (path: string) => (path === '/ban-tin' ? EMPTY : overview('tp', 30)) })
   await page.settle()
-  assert.match(page.text, /3 việc đang chờ bạn, 1 việc quá 3 ngày/)
-  assert.match(page.text, /Trong đó có 1 dòng đến hạn trong sổ dữ liệu\./)
+  assert.match(page.text, /3 việc đang chờ bạn, 1 việc quá 3 ngày, 1 dòng quá hạn/)
+  assert.match(page.text, /Trong đó có 1 dòng đến hạn trong sổ dữ liệu, trễ nhất \d+ ngày\./)
   assert.match(page.text, /Cần bạn xử lý · 1 mục/, 'the panel counts its rows, and says so')
   page.unmount()
 })

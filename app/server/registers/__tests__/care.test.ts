@@ -7,7 +7,7 @@ import type { Book, Entry, Field, Sheet, Summary } from '../model.ts'
 
 const fields: Field[] = [{ name: 'Tên', type: 'text', required: true }, { name: 'Nhóm', type: 'team', required: false }, { name: 'Dùng', type: 'lifecycle', required: true }, { name: 'Giá mua', type: 'number', required: false, hidden: true }]
 function fixture(answer = 'ok', more: Partial<Book> = {}) {
-  const book: Book = { id: 'so', owner: 'chu', name: 'Máy', parent: null, reader: 'xem', editor: 'sua', revision: 4, fields, ...more }
+  const book: Book = { id: 'so', owner: 'chu', name: 'Máy', parent: null, readers: ['xem'], editor: 'sua', revision: 4, fields, ...more }
   const rows: Entry[] = [{ id: 'r1', code: 'M1', linked: null, fields: ['Máy in', '', 'Đang sử dụng', 900] }, { id: 'r2', code: 'M2', linked: null, fields: ['Quạt', 'kt', 'Đang sử dụng', 800] }]
   const done: Care[] = [], written: Change[] = []
   const store: Store = { books: async () => [structuredClone(book)], units: async () => [{ id: 'kho', name: 'Phòng Kho', head: 'tp-kho' }], unit: async () => null, sees: async () => [], sizes: async () => [{ book: 'so', size: 2 }], teams: async () => [{ id: 'kt', name: 'Tổ Kỹ thuật' }], rows: async () => structuredClone(rows), create: async () => book,
@@ -84,7 +84,7 @@ test('the list says how many rows each register holds', async () => {
 })
 test('the head of a unit makes registers and opens them for changes only to groups they head; nobody else does', async () => {
   const made: string[] = [], written: Change[] = []
-  const book: Book = { id: 'so', owner: 'truong', name: 'Bình chữa cháy', parent: null, reader: null, editor: null, revision: 1, fields }
+  const book: Book = { id: 'so', owner: 'truong', name: 'Bình chữa cháy', parent: null, readers: [], editor: null, revision: 1, fields }
   let asked = 0
   const store: Store = { books: async () => [structuredClone(book)], sizes: async () => [], teams: async () => [{ id: 'tp-kho', name: 'Trưởng Kho' }, { id: 'kt', name: 'Tổ Kỹ thuật' }], rows: async () => [],
     units: async () => { asked++; return [{ id: 'kho', name: 'Phòng Kho', head: 'tp-kho' }] }, unit: async () => null, sees: async () => [],
@@ -96,8 +96,8 @@ test('the head of a unit makes registers and opens them for changes only to grou
   assert.deepEqual(made, ['truong'])
   const sheet = await registers(store, head, 'so') as Sheet
   assert.deepEqual([sheet.manage, sheet.head, sheet.units?.map((u) => u.id)], [true, true, ['kho']])
-  await registers(store, head, 'so', { revision: 1, action: 'share', reader: 'tp-kho', editor: null })
-  await assert.rejects(registers(store, head, 'so', { revision: 1, action: 'share', reader: null, editor: 'kt' }), /Quyền sửa/)
+  await registers(store, head, 'so', { revision: 1, action: 'share', readers: ['tp-kho'], editor: null })
+  await assert.rejects(registers(store, head, 'so', { revision: 1, action: 'share', readers: [], editor: 'kt' }), /Quyền sửa/)
   assert.equal(written.length, 1)
   // Whoever no longer heads the unit, or whose register was opened to others while they administered processes, does not manage it.
   await assert.rejects(registers(store, { id: 'truong', roles: ['nhan-vien'] }, 'so'), { status: 404 })

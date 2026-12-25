@@ -25,7 +25,7 @@ export type Change = { action:'upgrade'|'detach'|'restore-template'; data:Templa
   | { action: 'insert'; data: Omit<Entry, 'id'>[] }
   | { action: 'edit'; data: { id: string; column: number; fields: Entry['fields']; reason?: string } }
   | { action: 'request-retirement' | 'approve-retirement' | 'decline-retirement'; data: { id: string; column: number; reason: string } }
-  | { action: 'share'; data: Pick<Book, 'reader' | 'editor' | 'unit' | 'unit_edit'> }
+  | { action: 'share'; data: Pick<Book, 'readers' | 'editor' | 'unit' | 'unit_edit'> }
 // What only the owner does (SQL 050). The answer names what stands in the way; see REFUSED.
 export type Care = { action: 'rename'; data: { name: string } } | { action: 'columns'; data: { fields: Field[] } }
   | { action: 'code'; data: { id: string; code: string } } | { action: 'fill'; data: { column: number; value: string | number } }
@@ -39,7 +39,7 @@ export type Store = {
   teams(): Promise<Team[]>
   units(): Promise<Unit[]>
   unit(login: string): Promise<string | null>
-  sees(to: Pick<Book, 'reader' | 'editor' | 'unit'>): Promise<Sees[]>
+  sees(to: Pick<Book, 'readers' | 'editor' | 'unit'>): Promise<Sees[]>
   care(book: Book, actor: string, care: Care): Promise<string>
   // The cases that use a row, in words, for the refusal to delete it.
   usedBy(book: string, row: string): Promise<string>
@@ -79,7 +79,7 @@ export async function registers(store: Store, person: Actor, id?: string, body?:
     }
     const def = definition(template ? {fields:template.fields,name:input.name ?? template.title} : input)
     if (def.parent && !visible.some(x => x.id === def.parent && x.manage)) throw denied()
-    const b = await store.create({ ...def, ...(template && {template}), owner: actor.id, reader: null, editor: null })
+    const b = await store.create({ ...def, ...(template && {template}), owner: actor.id, readers: [], editor: null })
     return access(b, actor)!
   }
   const a = visible.find(b => b.id === id)
@@ -100,7 +100,7 @@ export async function registers(store: Store, person: Actor, id?: string, body?:
     ...(usesTeams(a) && { teams: [...await store.teams(), ...units.map(unitTeam).filter(x => named.has(x.id))] }),
     ...(a.manage && book.previous_template && {canRestore:true}),
     ...(a.manage && book.template && {template:book.template}),
-    ...(a.manage && { reader: book.reader, editor: book.editor, unit: book.unit ?? null, unit_edit: !!book.unit_edit, units: units.filter(u => u.id === book.unit || headed([u], actor.roles).length), ...(actor.heads && { head: true }) }) }
+    ...(a.manage && { readers: book.readers, editor: book.editor, unit: book.unit ?? null, unit_edit: !!book.unit_edit, units: units.filter(u => u.id === book.unit || headed([u], actor.roles).length), ...(actor.heads && { head: true }) }) }
   if (body === undefined) return sheet
   if (!a.edit && !(a.retired && input.action === 'reopen')) throw denied()
   if (input.revision !== a.revision) throw stale()
@@ -133,11 +133,12 @@ export async function registers(store: Store, person: Actor, id?: string, body?:
     if (!a.manage) throw denied()
     const teams = await store.teams()
     const group = (key: unknown) => key === null ? null : typeof key === 'string' && teams.some(t => t.id === key) ? key : fail('Chọn nhóm đang có trong tổ chức.')
-    const reader = group(input.reader), editor = group(input.editor), unit = sheet.units!.find(u => u.id === input.unit)?.id ?? null
+    const readers = Array.isArray(input.readers) ? [...new Set(input.readers.map(key => group(key ?? undefined)!))].sort() : fail('Chọn nhóm đang có trong tổ chức.')
+    const editor = group(input.editor), unit = sheet.units!.find(u => u.id === input.unit)?.id ?? null
     if (input.unit != null && !unit) return fail('Chỉ chia sẻ được cho mọi người trong đơn vị bạn phụ trách.')
     // Any group may read what the head of a unit keeps. Changing it stays in the unit.
     if (editor && actor.heads && !actor.heads.some(u => u.head === editor)) return fail('Quyền sửa chỉ dành cho người trong đơn vị của bạn. Nhóm khác chỉ được xem.')
-    const to = { reader, editor, unit, unit_edit: !!unit && input.unit_edit === true }
+    const to = { readers, editor, unit, unit_edit: !!unit && input.unit_edit === true }
     return { ...await save({ action: 'share', data: to }), sees: await store.sees(to) }
   }
   if (input.action === 'preview' || input.action === 'insert') {

@@ -72,4 +72,6 @@ awk -F'|' 'NR == FNR { now[$1] = $2; next }
 [ "$dated" = 1 ] || [ "$(sql -c "SELECT count(*) FROM api.studio_release WHERE published_at IS NOT NULL")" = 0 ] || { echo "old releases were given a date" >&2; exit 1; }
 # A row that waited for a group before the upgrade still does.
 [ "$(sql -c "SELECT count(*) FROM api.register_notice WHERE recipient = 'zz-nang-cap'")" = "$(sql -c "SELECT count(*) FROM api.register_notices('{zz-nang-cap}')")" ] || { echo "a due register row is no longer told" >&2; exit 1; }
+# A group that could read a register before the upgrade still can, and no other.
+[ "$(sql -c "SELECT count(*) FROM api.register_book WHERE owner = 'zz' AND (readers <> '{zz-nang-cap}' OR reader IS NOT NULL)")" = 0 ] || { echo "a register lost or gained a group that reads it" >&2; exit 1; }
 echo "Upgrade from $(git rev-parse --short "$OLD") passed: $(echo "$before" | wc -l) tables with $(echo "$before" | awk -F'|' '{ n += $2 } END { print n }') rows kept, $(echo "$second" | wc -l) tables now"
