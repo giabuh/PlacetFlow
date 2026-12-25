@@ -47,15 +47,27 @@ export function withSuppliers<F extends { id: string; type?: string; writable?: 
 
 // The suppliers of a case by name, with the number behind it (field id -> "Tên (số)"), from the look-up the case made itself: nothing is asked
 // again. A number no list knew has none, and neither has one that changed since. canRead: what of the look-up this reader's step shows.
+// look: reads the list for a case so new that it has not looked yet.
 export async function supplierNames(objects: Record<string, unknown>, fields: ReadonlyArray<{ id: string; type?: string; writable?: boolean }>, vars: Record<string, unknown>,
-  registered: () => Promise<Registration[]>, canRead: (id: string) => boolean = () => true): Promise<Map<string, string>> {
-  const made = lookupsOf(objects).filter((l) => fields.some((f) => f.id === l.from) && String(vars[`${l.name}_found`]) === 'true' && String(vars[l.from] ?? '') !== '' && String(vars[`${l.name}_${l.column}`]) === String(vars[l.from]))
-  if (!made.length) return new Map()
+  registered: () => Promise<Registration[]>, canRead: (id: string) => boolean = () => true, look?: (s: SupplierSource, number: string) => Promise<string>): Promise<Map<string, string>> {
+  const given = lookupsOf(objects).filter((l) => fields.some((f) => f.id === l.from) && String(vars[l.from] ?? '') !== '')
+  const made = given.filter((l) => String(vars[`${l.name}_found`]) === 'true' && String(vars[`${l.name}_${l.column}`]) === String(vars[l.from]))
+  if (!(look ? given : made).length) return new Map()
   const lists = supplierFields(objects, fields, await registered())
-  return new Map(made.flatMap((l): [string, string][] => {
+  const looked = !look ? [] : await Promise.all(given.filter((l) => !made.includes(l) && lists.has(l.from)).map(async (l): Promise<[string, string][]> => {
+    const number = String(vars[l.from]), name = (await look(lists.get(l.from)!, number)).trim()
+    return name ? [[l.from, `${name} (${number})`]] : []
+  }))
+  return new Map([...looked.flat(), ...made.flatMap((l): [string, string][] => {
     const s = lists.get(l.from), id = s?.view === l.view ? `${l.name}_${s.name}` : '', name = id && canRead(id) ? String(vars[id] ?? '').trim() : ''
     return name ? [[l.from, `${name} (${vars[l.from]})`]] : []
-  }))
+  })])
+}
+
+// The name of one supplier by number; '' when the list does not know it.
+export async function supplierByNumber(gw: SourceGw, svc: string, s: SupplierSource, number: string): Promise<string> {
+  const [row] = await gw(svc, `/data/${s.view}?${s.number}=eq.${encodeURIComponent(number)}&select=${s.name}&limit=1`) as Record<string, unknown>[]
+  return String(row?.[s.name] ?? '')
 }
 
 // Every word of the question begins a word of the name, or its digits are in the number. The start of the name or number comes first.

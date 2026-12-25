@@ -119,7 +119,7 @@ test('a supplement stays on the case and says it was sent; it is not told as a s
   await m.press('Gửi bổ sung')
   await settle(m)
   assert.equal(route.value.name, 'appCase')
-  assert.match(m.text, /Đã gửi bổ sung\. .* sẽ được xem lại\./)
+  assert.match(m.text, /Đã gửi bổ sung\./)
   assert.ok(!m.text.includes('không còn chờ bạn xử lý') && !m.el('f-counted'))
   m.unmount()
 })

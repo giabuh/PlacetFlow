@@ -11,13 +11,30 @@ import { standsAt, toneOf, type Tone } from '../../ui/status.ts'
 
 export type RequestState = { tone: Tone; title: string; text?: string; quote?: string; icon?: string }
 export type TimelineLike = { status: string; done: boolean; running: boolean; taskId: string | null; waitingSince: string | null; overdue: boolean; documentId: string | null
-  steps: Pick<PlannedStep, 'name' | 'state' | 'byName' | 'at' | 'decision' | 'comment' | 'issue'>[]; guidance?: RequestGuidance }
+  steps: Pick<PlannedStep, 'name' | 'state' | 'byName' | 'at' | 'decision' | 'comment' | 'issue' | 'supplement'>[]; guidance?: RequestGuidance; passedOver?: RequestTimelineResponse['passedOver'] }
 
 const DAY = 864e5
 const CALM = 'Bạn chưa cần làm gì.'
 
+// The decisions so far, without what the sender answered and the paper.
+export const decided = <S extends Pick<PlannedStep, 'state' | 'issue' | 'supplement'>>(steps: S[]): S[] => steps.filter((s) => s.state === 'done' && !s.issue && !s.supplement)
+// Why nobody of a level below was asked. The reason says that a budget is exceeded, never by how much (D72).
+export function passedText({ passedOver: p, guidance }: Pick<TimelineLike, 'passedOver' | 'guidance'>): string {
+  if (!p) return ''
+  const reason = p.reason.charAt(0).toLocaleLowerCase('vi') + p.reason.slice(1)
+  return `${guidance?.holder ? `Do ${guidance.holder.name} duyệt, không` : 'Không'} cần qua ${p.steps.map((s) => `bước “${s}”`).join(', ')}, vì: ${reason}.`
+}
+// How something is still changed or added after sending. again: the sender may send it again after taking it back.
+export function howToChange(tl: Pick<RequestTimelineResponse, 'done' | 'running' | 'taskId' | 'canWithdraw' | 'asksMore' | 'steps' | 'guidance'>, again: boolean): string {
+  if (tl.done || tl.taskId) return ''
+  if (tl.canWithdraw && again) return 'Muốn sửa hoặc thêm gì? Rút lại rồi gửi lại, nội dung được điền sẵn.'
+  if (tl.running) return ''
+  const who = tl.guidance.holder?.name ?? t('nguoiDuyet'), way = tl.asksMore ? `nhờ ${who} yêu cầu bổ sung` : `báo cho ${who}`
+  return `${!tl.canWithdraw && decided(tl.steps).length ? 'Đã có người xử lý nên không rút lại được nữa. ' : ''}Muốn sửa hoặc thêm gì, hãy ${way}.`
+}
+
 export function stateOf(tl: TimelineLike, noun: string, now = Date.now()): RequestState {
-  const last = tl.steps.findLast((s) => s.state === 'done' && !s.issue)
+  const last = decided(tl.steps).at(-1)
   const who = last?.byName || T('nguoiDuyet')
   const on = date(last?.at) && ` ngày ${date(last?.at)}`
   const holder = tl.guidance?.holder
@@ -31,12 +48,14 @@ export function stateOf(tl: TimelineLike, noun: string, now = Date.now()): Reque
     return { tone, title: `${tl.status}${on}`, quote, text: problem || (tl.documentId ? `${T('vanBan')} đã được cấp.` : undefined) }
   }
   if (tl.taskId) return { tone, title: last?.decision === 'bo-sung' ? `${who} cần bạn bổ sung` : 'Cần bạn bổ sung', quote: last?.decision === 'bo-sung' ? quote : undefined }
+  if (tl.running && last?.decision === 'bo-sung') return { tone, title: 'Đã nhận phần bổ sung, hệ thống đang kiểm tra', text: `Sau đó ${last.byName || t('nguoiDuyet')} xem lại. ${CALM}` }
   if (tl.running) return { tone, title: last?.decision === 'duyet' ? 'Đã duyệt, hệ thống đang hoàn tất' : 'Hệ thống đang kiểm tra', text: `Thường xong trong ít phút. ${CALM}` }
   const since = Date.parse(tl.waitingSince ?? '')
   const title = standsAt(tl.status, holder, Number.isFinite(since) ? ` từ ${date(since)}` : '')
   if (problem) return { tone, title, text: problem }
-  if (tl.overdue) return { tone: 'wait', title, text: `Đã chờ ${Math.floor((now - since) / DAY)} ngày, chậm hơn thường lệ. Bạn có thể hỏi ${holder?.name ?? `${t('donVi')} xử lý`}.` }
-  return { tone, title, text: CALM }
+  const passed = passedText(tl) && `${passedText(tl)} `
+  if (tl.overdue) return { tone: 'wait', title, text: `${passed}Đã chờ ${Math.floor((now - since) / DAY)} ngày, chậm hơn thường lệ. Bạn có thể hỏi ${holder?.name ?? `${t('donVi')} xử lý`}.` }
+  return { tone, title, text: passed + CALM }
 }
 
 // The same for whoever handles or manages the case, and for a step that waits for the reader (its sender or not). automatic: no step is open,

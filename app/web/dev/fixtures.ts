@@ -8,7 +8,7 @@ import type { Reminder } from '../../server/requests/types.ts'
 import type { Holder } from '../../server/requests/holder.ts'
 import { paperNote, type PaperNews } from '../../server/documents/papers.ts'
 import { describe, leftEmpty, shownValue } from '../../server/workflow/forms.ts'
-import { progressOf as progressOfSteps } from '../../server/workflow/progress.ts'
+import { progressOf as progressOfSteps, withAnswers } from '../../server/workflow/progress.ts'
 import { linkedData, ruleOf, codeLabel } from '../../server/sources/linked.ts'
 import type { DangGoi, DichVuChiTiet, HangCho, PhieuMoi } from '../../server/dich-vu/types.ts'
 import type { WebCardResponse } from '../../server/mcp/types.ts'
@@ -369,6 +369,9 @@ export const TRACK_GRAPHS: Record<string, { start: string; nodes: ReturnType<typ
   },
 }
 
+// The sender's answer among the steps, as the server puts it there.
+export const answerAt = ({ at }: { at: string }): PlannedStep => ({ id: 'supplement', name: STEP.supplement, state: 'done', supplement: true, at, byName: 'Bạn' })
+
 export const resendOf = (key: string, values: Record<string, string>) => ({ definition: processes.find((x) => x.key === key)!.id, fields: START_FORM[key].map(({ id, name, type }) => ({ id, name, type: type! })), values, again: [] as string[] })
 
 export function timeline(pid: string) {
@@ -395,9 +398,9 @@ export function timeline(pid: string) {
   const again = r.done && (!p.approved || news?.revoked)
   return {
     processInstanceId: pid, process: r.process, processKey: r.process_key, title: r.title, status: r.status, done: r.done, running: r.running, taskId: r.taskId ?? null,
-    documentId, paper: news ? { revoked: news.revoked, note: paperNote(news, {}) } : null, steps, progress: progressOf(steps), events, seals,
+    documentId, paper: news ? { revoked: news.revoked, note: paperNote(news, {}) } : null, steps: withAnswers(steps, r.revisions.map(answerAt)), progress: progressOf(steps), events, seals,
     waitingSince: r.waitingSince, overdue: r.overdue,
-    sent, guidance: r.guidance, resend: again ? resendOf(r.process_key, vars) : null, passedOver: null, canWithdraw: !r.done && !p.trail.length,
+    sent, guidance: r.guidance, resend: again ? resendOf(r.process_key, vars) : null, passedOver: null, canWithdraw: !r.done && !p.trail.length, asksMore: steps.some((s) => s.state === 'current' && !s.supplement),
   }
 }
 

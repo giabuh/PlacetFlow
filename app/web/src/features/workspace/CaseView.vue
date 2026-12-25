@@ -9,7 +9,6 @@ import type { ApiError } from '../../core/api-error.ts'
 import { money, shortDateTime } from '../../core/format.ts'
 import { SEEN } from '../../core/run.ts'
 import { whileSeen } from '../../core/shared-list.ts'
-import { capitalize } from '../../core/terms.ts'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiIconButton from '../../ui/UiIconButton.vue'
@@ -213,12 +212,12 @@ onBeforeUnmount(() => { clearInterval(timer); stopLooking() })
         </CaseState>
         <!-- On a phone the form comes before the steps. -->
         <ToldNote v-if="record.told" :id="id" :key="id" class="lg:col-start-3 lg:row-span-2 lg:row-start-1" :read="record.told.read" :call-api="callApi" />
-        <UiPanel v-else title="Các bước" class="lg:col-start-3 lg:row-span-2 lg:row-start-1" :class="step && (surface === 'page' ? 'max-lg:order-last' : 'order-last')"><UiStepCards :steps="steps" :mine="!!row!.taskId" :holder="row!.holder" class="-mb-5" /></UiPanel>
+        <UiPanel v-else title="Các bước" class="lg:col-start-3 lg:row-span-2 lg:row-start-1" :class="step && (surface === 'page' ? 'max-lg:order-last' : 'order-last')"><UiStepCards :steps="steps" :mine="!!row!.taskId" :holder="own?.guidance.holder ?? row!.holder" class="-mb-5" /></UiPanel>
         <div class="flex min-w-0 flex-col gap-4 lg:col-span-2">
           <PageView v-if="step" :page="step.page" :app="app" :data="data" :device="surface === 'panel' ? 'phone' : undefined" :typed="typed">
             <template #form>
               <TaskDetail :key="step.task.id" :task="step.task" :busy="busy" :presentation="surface === 'page' ? undefined : surface" :facts-last="step.factsLast" :in-request="answers" :record="record.row" :call-api="callApi" @values="typed = typedValues(step.task.form, $event)"
-                @back="$event ? (asked = true, emit('changed')) : emit('left')" @done="answers ? stays(`Đã gửi bổ sung. ${capitalize(noun)} sẽ được xem lại.`) : emit('done')" />
+                @back="$event ? (asked = true, emit('changed')) : emit('left')" @done="answers ? stays('Đã gửi bổ sung.') : emit('done')" />
             </template>
           </PageView>
           <PageView v-if="rest.blocks.length" :page="rest" :app="app" :data="data" :device="surface === 'panel' ? 'phone' : undefined" />

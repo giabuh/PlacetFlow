@@ -21,6 +21,7 @@ const FULL_MS = 5 * 60_000
 // The engine's clock is not ours, and a slow read must not lose a task.
 const OVERLAP_MS = 60_000
 const HOLDERS_MS = 30_000
+const SOON_MS = 60_000
 const IDP_MS = 3_000
 const PAGE = 200
 const enc = encodeURIComponent
@@ -90,6 +91,21 @@ export function createSelfApproval({ gw, bffToken, idp, definitionXml, log, now 
 
   // Who decides instead of a sender who alone holds these groups, by name; null when somebody of the groups can.
   const above = async (svc: string, groups: string[], sender: string): Promise<string | null> => (await instead(groups, [], sender)) ? levelName(svc) : null
+
+  // What the case is about to say of a review that has just opened: the next look writes it within seconds, and until then its sender would
+  // read that they look at their own request. Only for that moment: later the note itself counts.
+  async function soon(svc: string, doc: Document, task: FlowableTask, vars: Record<string, unknown>, sender: { username: string; roles: string[] }): Promise<Record<string, unknown>> {
+    if (task.assignee || levelUpOf(vars, task) || !(now() - Date.parse(task.createTime ?? '') < SOON_MS)) return vars
+    const groups = reviewGroups(doc, new Map(Object.entries(vars))).get(task.taskDefinitionKey)
+    if (!groups?.some((g) => sender.roles.includes(g))) return vars
+    try {
+      const to = await instead(groups, [], sender.username)
+      return to ? { ...vars, [LEVEL_VAR]: JSON.stringify([...levelUps(vars), { task: task.id, step: task.name, at: task.createTime, to, name: await levelName(svc) }]) } : vars
+    } catch (err) {
+      log.warn({ err, task: task.id }, 'not known whether the sender is the only approver')
+      return vars
+    }
+  }
 
   // Returns what the case now says about its tasks, for the next open task of the same case.
   async function offer(svc: string, task: FlowableTask, vars: Record<string, unknown>): Promise<string | undefined> {
@@ -238,7 +254,7 @@ export function createSelfApproval({ gw, bffToken, idp, definitionXml, log, now 
     }
   }
 
-  return { sweep, start, deadEnd, whenAlone, above }
+  return { sweep, start, deadEnd, whenAlone, above, soon }
 }
 
 // The steps after one, without those its conditions rule out.

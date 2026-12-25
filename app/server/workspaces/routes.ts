@@ -37,7 +37,7 @@ import { caseSteps, type FinishedStep } from './steps.ts'
 import { readHolders } from '../requests/holders.ts'
 import { recordedName, staffNames } from '../requests/people.ts'
 import { loadSources } from '../sources/lookup.ts'
-import { registrations, supplierNames } from '../sources/suppliers.ts'
+import { registrations, supplierByNumber, supplierNames } from '../sources/suppliers.ts'
 import { flowableDate } from '../ekg/dates.ts'
 import { canAct, caseAddress, fieldsOf, fileOf, isNumeric, pagesFor, project, readable, rolesOn, toldEnds, TOLD_DAYS, type Grants } from './access.ts'
 import { readDefinition, type Definition } from './definition.ts'
@@ -538,13 +538,15 @@ app.get('/api/workspaces/:key/records/:id', async (req): Promise<RecordDetail> =
 
 // The suppliers this person reads by number, by name as well: from the look-up of the case, as far as their steps show it.
 async function namesOf(svc: string, c: Case, { def, grants }: Access): Promise<{ names?: Record<string, string> }> {
-  if (!Object.keys(c.vars).some((id) => id.endsWith('_found'))) return {}
+  // The sender opens the case before it has looked anything up.
+  const early = !Object.keys(c.vars).some((id) => id.endsWith('_found'))
+  if (early && (!grants.starter || c.end)) return {}
   const at = (step: string) => fieldAccess(def.policy, step).canRead
   const may = (id: string): boolean => grants.manager || grants.starter || grants.current.some((step) => at(step)(id)) || grants.past.some((steps) => steps.length > 0 && steps.every((step) => at(step)(id)))
     || (!!grants.told && ['', ...def.flow.steps.map((s) => s.id)].every((step) => at(step)(id)))
   const read = readable(def, grants)
   try {
-    const found = await supplierNames(dataObjects(parseXml(await rawXml(svc, c.definition))), def.flow.start.fields.map((f) => ({ id: f.id, type: f.type, writable: !f.readOnly })), c.vars, () => registrations(gw, svc), may)
+    const found = await supplierNames(dataObjects(parseXml(await rawXml(svc, c.definition))), def.flow.start.fields.map((f) => ({ id: f.id, type: f.type, writable: !f.readOnly })), c.vars, () => registrations(gw, svc), may, early ? (s, number) => supplierByNumber(gw, svc, s, number) : undefined)
     const names = [...found].filter(([id]) => read.has(id))
     return names.length ? { names: Object.fromEntries(names) } : {}
   } catch (err) { app.log.warn({ err, pid: c.id }, 'suppliers of a case not named'); return {} }
@@ -673,7 +675,7 @@ async function historyOf(svc: string, c: Case, { def, grants }: Access, user: Au
     ...phieuEvents(tickets),
   ]
   return { events: events.flatMap((e) => { const at = iso(e.at); return at ? [{ at, text: e.text }] : [] }).sort((a, b) => a.at.localeCompare(b.at)),
-    steps: caseSteps(def.graph, { trail, finished: untold, current, ended: !!c.end, approved: !!c.end && outcomeOf(c.endId, c.why) === 'approved' },
-      { username: user.username, whole, limited, own: new Set(own) }) }
+    steps: caseSteps(def.graph, { trail, finished: untold, answers: revisions, current, ended: !!c.end, approved: !!c.end && outcomeOf(c.endId, c.why) === 'approved' },
+      { username: user.username, whole, limited, sender: grants.starter, own: new Set(own) }) }
 }
 }
