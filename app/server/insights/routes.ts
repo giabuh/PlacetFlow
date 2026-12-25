@@ -9,6 +9,7 @@ import { processName } from '../workflow/forms.ts'
 import { flowGraph, planSteps, progressOf, reviewed } from '../workflow/progress.ts'
 import { manages } from '../workflow/ownership.ts'
 import { loadConfig } from '../org/config.ts'
+import { T } from '../org/terms.ts'
 import { parseRevisions } from '../requests/assistance.ts'
 import { UNDONE } from '../requests/access.ts'
 import { varsOf, keyOf, hasApprover, parseTrail } from '../requests/instances.ts'
@@ -256,7 +257,7 @@ async function loadOverview(req: FastifyRequest, { progress: withProgress = true
   const taskOf = async (t: FlowableTask): Promise<OverviewTask> => {
     const v = varsOf(t.variables)
     const { restricted } = await shown.atStep(t.processDefinitionId, t.taskDefinitionKey)
-    return { id: t.id, name: t.name, taskDefinitionKey: t.taskDefinitionKey, processInstanceId: t.processInstanceId, processKey: keyOf(t.processDefinitionId)!,
+    return { id: t.id, name: t.name, taskDefinitionKey: t.taskDefinitionKey, processInstanceId: t.processInstanceId, processKey: keyOf(t.processDefinitionId)!, process: nameOf.get(keyOf(t.processDefinitionId)!) ?? null,
       createTime: t.createTime, aiVerdict: restricted || v.initiator === username ? null : (v.aiVerdict as string | null) ?? null, review: !(t.assignee && t.assignee === v.initiator),
       own: !t.assignee && v.initiator === username, title: t.assignee === username && v.initiator === username ? (v.title as string | null) ?? null : null }
   }
@@ -299,10 +300,12 @@ async function loadOverview(req: FastifyRequest, { progress: withProgress = true
       ...approved.map(instanceOf).filter((i) => hasApprover(i.approvers, username)).map((i) => i.processKey)].filter(Boolean))
     view = chooseView(roles, keys.size)
     if (view === 'reviewer') {
-      scope = [...keys].map((key) => ({ key, name: nameOf.get(key) ?? key }))
-      const [found, due] = await Promise.all([perProcess(scope, instancesWhere), noticesFor(gw, svc, req.user)
+      const [found, due] = await Promise.all([perProcess([...keys].map((key) => ({ key, name: '' })), instancesWhere), noticesFor(gw, svc, req.user)
         .catch((err: unknown) => { req.log.warn({ err }, 'register rows that are due are unavailable'); return [] })])
       dues = due
+      // The platform's own process is read for what they settled of it (their handled cases), and stands in no table. One that is in use
+      // no more has the name its cases kept.
+      scope = [...keys].filter((key) => !isSystemProcess(key)).map((key) => ({ key, name: nameOf.get(key) ?? found.find((i) => i.processKey === key)?.process ?? `${T(terms, 'quyTrinh')} không còn dùng` }))
       // Their own requests too, as the application lists them.
       instances = found.filter((i) => whole.has(i.processKey) || hasApprover(i.approvers, username) || waitingOn.has(i.id) || i.initiator === username)
     } else {

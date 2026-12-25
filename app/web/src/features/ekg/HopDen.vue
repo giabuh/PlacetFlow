@@ -263,7 +263,7 @@ watch(inject(RELOAD)!, load)
           <p v-if="troLyNote(record.body)" class="text-small text-steel">{{ troLyNote(record.body) }}</p>
           <p v-if="passkeyAt(record.body?.xacThuc)" class="flex items-center gap-2 font-medium text-green"><UiIcon name="check" />Đã xác nhận bằng vân tay hoặc khuôn mặt lúc {{ dateTime(passkeyAt(record.body.xacThuc)) }}</p>
           <ul v-if="devices.length" class="flex flex-col gap-1.5">
-            <li v-for="l in devices" :key="l.id"><span class="font-mono text-small text-fog">{{ l.id }}</span> · {{ l.text }}</li>
+            <li v-for="l in devices" :key="l.id" :title="l.id">{{ l.text }}</li>
           </ul>
         </div>
       </UiPanel>

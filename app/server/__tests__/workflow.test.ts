@@ -1632,6 +1632,27 @@ test('the reviewer table lists its processes by name, like the leader and admin 
   assert.deepEqual(res.json().table.map((r: { name: string }) => r.name), ['Duyệt đề cương học phần', 'Duyệt tờ trình'])
 })
 
+test('the platform\'s own process stands in no table of the overview and nothing is called by a key; what a person settled of it still counts as handled', async (t) => {
+  const { state, call } = await fixture(t, { user: { username: 'tp.hcth', roles: ['nhan-vien', 'tp-hcth'], token: 'user' },
+    queryTasks: [{ id: 'lt', name: 'Xác nhận hai cột', taskDefinitionKey: 'confirm', processInstanceId: 'p9', processDefinitionId: 'xac-nhan-lien-thong:1:5', createTime: daysAgo(1), assignee: null, variables: [] }] as never })
+  const done = (id: string, key: string, title?: string) => ({ id, processDefinitionId: `${key}:1:1`, processDefinitionKey: key, processDefinitionName: key === 'cu-ky' ? 'Mượn phòng họp' : null, startTime: daysAgo(3), endTime: daysAgo(2), endActivityId: 'end-approved',
+    variables: vars({ ...(title && { title }), approvers: ',tp.hcth,', approvalTrail: JSON.stringify([{ step: 'Duyệt', by: 'tp.hcth', at: daysAgo(2), decision: 'duyet' }]) }) })
+  const all = [done('p1', 'duyet-to-trinh', 'Máy chiếu'), done('p2', 'xac-nhan-lien-thong'), done('p3', 'cu-ky')]
+  state.route = definitions(['duyet-to-trinh'], (path, opts) => {
+    if (path !== '/workflow/query/historic-process-instances') return undefined
+    const data = opts.body!.processDefinitionKey ? all.filter((r) => r.processDefinitionKey === opts.body!.processDefinitionKey) : all
+    return { total: data.length, data }
+  })
+  const res = await call('/api/overview?days=30', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  const body = res.json()
+  assert.deepEqual(body.table.map((r: { name: string }) => r.name).sort(), ['Duyệt tờ trình', 'Mượn phòng họp'], 'one that is gone keeps the name its cases had')
+  assert.equal(body.cards.find((c: { id: string }) => c.id === 'handled').value, 3)
+  const behind = async (so: string) => (await call(`/api/overview/nguon-goc?days=30&so=${so}`, undefined, 'GET')).json().items.map((i: { title: string }) => i.title).sort()
+  assert.deepEqual(await behind('handled'), ['Dữ liệu của phòng', 'Máy chiếu', 'Mượn phòng họp'])
+  assert.deepEqual(await behind('waiting'), ['Xác nhận hai cột · Dữ liệu của phòng'])
+})
+
 test('the approver probe only finds the reviewer\'s processes: past 1000 matches it does not mark the figures limited', async (t) => {
   const { state, call } = await fixture(t, { user: { username: 'tp.hcth', roles: ['nhan-vien', 'tp-hcth'], token: 'user' } })
   const p1 = { id: 'p1', processDefinitionId: 'duyet-to-trinh:1:1', processDefinitionKey: 'duyet-to-trinh', startTime: daysAgo(2), endTime: null,

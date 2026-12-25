@@ -4,6 +4,7 @@
 // to divide by the figure is null, so the output never holds NaN or Infinity and nothing is estimated.
 import { codeLabel } from '../sources/linked.ts'
 import { cameToResult, outcomeOf } from '../workflow/progress.ts'
+import { isSystemProcess } from '../workflow/system.ts'
 import { DEFAULT_TERMS, t, T } from '../org/terms.ts'
 import type { Notice } from '../registers/automation.ts'
 import { verdictLabel } from '../requests/verdict.ts'
@@ -135,6 +136,8 @@ function figures(input: OverviewInput) {
   // Defence in depth: outside the requester view only the processes in scope count, whatever else was passed.
   const scoped = <T extends { processKey: string }>(list: T[]): T[] => (view === 'requester' ? list : list.filter((x) => keys.has(x.processKey)))
   const instances = scoped(input.instances ?? [])
+  // A process that is in no list (the platform's own, or one that is gone) is told by what it is, never by its key.
+  const nameOf = (key: string, own?: string | null): string => names.get(key) ?? (isSystemProcess(key) ? 'Dữ liệu của phòng' : own || `${T(terms, 'quyTrinh')} không còn dùng`)
   const tasks = scoped(input.tasks ?? [])
   const documents = input.documents ?? []
   const running = (i: OverviewInstance): boolean => !i.endTime
@@ -146,7 +149,8 @@ function figures(input: OverviewInput) {
   const forMe = (input.tasks ?? []).filter((t) => !t.own)
   const lateForMe = forMe.filter(isStale).length
   // Each own decision keeps its request, so its lineage can name it.
-  const ownRows: OwnRow[] = instances.flatMap((i) => (i.trail ?? []).filter((r) => r.by === username).map((r) => ({ ...r, instance: i })))
+  // A question of Dữ liệu của phòng they settled is work they did, as "Đã xử lý" lists it, though its process stands in no table.
+  const ownRows: OwnRow[] = [...instances, ...(view === 'reviewer' ? (input.instances ?? []).filter((i) => isSystemProcess(i.processKey)) : [])].flatMap((i) => (i.trail ?? []).filter((r) => r.by === username).map((r) => ({ ...r, instance: i })))
   const finished = instances.filter((i) => cameToResult(i.endActivityId, i.deleteReason))
   const startTime = (i: OverviewInstance) => i.startTime
   const endTime = (i: OverviewInstance) => i.endTime
@@ -222,7 +226,7 @@ function figures(input: OverviewInput) {
     }
   })
 
-  return { view, terms, limited, bounds, names, instances, finished, tasks, scopeDocuments, cards, perProcess, handled, rowAt, isStale }
+  return { view, terms, limited, bounds, nameOf, instances, finished, tasks, scopeDocuments, cards, perProcess, handled, rowAt, isStale }
 }
 
 // Finance may keep a budget for a unit that the organization has not added yet.
@@ -273,7 +277,7 @@ export function summarize(input: OverviewInput): OverviewResponse {
     quotas: Array.isArray(input.quotas)
       ? input.quotas.map((q) => ({ code: q.don_vi, unit: unitName(q.don_vi, input.unitLabels, terms), used: q.da_duyet, limit: q.han_muc, left: q.con_lai, ...(noUnit(q.don_vi, input.unitLabels) && { noUnit: true as const }) }))
       : null,
-    activity: activityOf(view, f.instances, f.scopeDocuments, input.docEvents ?? [], f.names, terms),
+    activity: activityOf(view, f.instances, f.scopeDocuments, input.docEvents ?? [], f.nameOf, terms),
   }
 }
 
@@ -365,20 +369,20 @@ export function lineageOf(input: OverviewInput, metric: string, { process = null
     kind = (fig as Figure).kind
   }
 
-  const titleOf = (i: OverviewInstance): string => i.title || f.names.get(i.processKey) || i.processKey
+  const titleOf = (i: OverviewInstance): string => i.title || f.nameOf(i.processKey, i.process)
   const instanceTitle = new Map(f.instances.map((i) => [i.id, titleOf(i)]))
   // A requester's own requests and tasks open for them. What anybody else may open is asked for the few that are shown (routes.ts).
   const itemOf = (x: FigureMember): LineageResult['members'][number] => {
     if (kind === 'quyetDinh') return { kind, id: (x as OwnRow).instance.id, title: titleOf((x as OwnRow).instance), at: (x as OwnRow).at, note: decisionVerb((x as OwnRow).decision), href: null, caseId: (x as OwnRow).instance.id }
     if ('due' in x) return { kind: 'dong', id: x.item, title: [x.label, x.code].filter(Boolean).join(' · '), at: x.due, note: `Đến hạn trong sổ ${x.name}`, href: `#/so-du-lieu/${x.book}/dong/${x.item}` }
     if (kind === 'viec') {
-      const title = [(x as OverviewTask).name, instanceTitle.get((x as OverviewTask).processInstanceId!) ?? (x as OverviewTask).title ?? f.names.get((x as OverviewTask).processKey) ?? (x as OverviewTask).processKey].filter(Boolean).join(' · ')
+      const title = [(x as OverviewTask).name, instanceTitle.get((x as OverviewTask).processInstanceId!) ?? (x as OverviewTask).title ?? f.nameOf((x as OverviewTask).processKey, (x as OverviewTask).process)].filter(Boolean).join(' · ')
       return { kind, id: (x as OverviewTask).id, title, at: (x as OverviewTask).createTime, note: f.isStale(x as OverviewTask) ? 'quá 3 ngày' : null, ...(requester ? { href: `#/viec/${(x as OverviewTask).id}` } : { href: null, caseId: (x as OverviewTask).processInstanceId }) }
     }
     if (kind === 'vanBan') return { kind, id: null, title: (x as OverviewDocument).doc_type_label || T(terms, 'vanBan'), at: (x as OverviewDocument).issued_at, note: null, href: null }
     const note = hoursOf ? `${HOURS.format(hoursOf.get(x as OverviewInstance)!)} giờ`
       : metric === 'process.aiWarnRate' ? verdictLabel((x as OverviewInstance).aiVerdict)
-      : (x as OverviewInstance).title ? f.names.get((x as OverviewInstance).processKey) ?? (x as OverviewInstance).processKey : null
+      : (x as OverviewInstance).title ? f.nameOf((x as OverviewInstance).processKey, (x as OverviewInstance).process) : null
     return { kind, id: (x as OverviewInstance).id, title: titleOf(x as OverviewInstance), at: fig!.atOf(x), note, ...(requester ? { href: `#/de-nghi/${(x as OverviewInstance).id}` } : { href: null, caseId: (x as OverviewInstance).id }) }
   }
   const members = fig.members.map(itemOf).sort((a, b) => (msOf(b.at) || 0) - (msOf(a.at) || 0) || String(a.id).localeCompare(String(b.id)))
@@ -390,14 +394,14 @@ export function lineageOf(input: OverviewInput, metric: string, { process = null
 // in scope. Every view also reads the issuing or revoking of its documents (for requesters, the documents passed in).
 // Each item carries its parts beside the sentence, so the page can draw them (kind, decision code, who, title); documents
 // of one type issued (or revoked) on one Vietnamese day are one item with their count.
-function activityOf(view: OverviewView, instances: OverviewInstance[], documents: OverviewDocument[], docEvents: OverviewDocEvent[], names: Map<string, string>, terms: Partial<Terms>): OverviewActivityItem[] {
+function activityOf(view: OverviewView, instances: OverviewInstance[], documents: OverviewDocument[], docEvents: OverviewDocEvent[], nameOf: (key: string, own?: string | null) => string, terms: Partial<Terms>): OverviewActivityItem[] {
   const items: { t: number; text: string; kind: string; decision: string | null; who: string | null; title: string; count: number }[] = []
   const add = (at: unknown, item: { kind: string; title: string; text: string; decision?: string | null; who?: string | null; count?: number }) => {
     const t = msOf(at)
     if (Number.isFinite(t)) items.push({ t, decision: null, who: null, count: 1, ...item })
   }
   const person = (r: TrailEntry): string | undefined => r.byName || r.by
-  const titleOf = (i: OverviewInstance): string => i.title || names.get(i.processKey) || i.processKey || ''
+  const titleOf = (i: OverviewInstance): string => i.title || nameOf(i.processKey, i.process)
 
   for (const i of instances) {
     const title = titleOf(i)

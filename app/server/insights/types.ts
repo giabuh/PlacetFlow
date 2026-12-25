@@ -171,6 +171,7 @@ export type OverviewTask = {
   review: boolean
   own?: boolean // a review of a case the viewer sent: it waits for somebody else
   title?: string | null // of a supplement of the viewer's own
+  process?: string | null // its name, also when it is not in the scope of the figures
 }
 
 export type OverviewDocument = {
