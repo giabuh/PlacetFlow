@@ -105,7 +105,8 @@ export const levelLabel = (x: string | null | undefined): string => (x ? LEVEL_L
 export const monthLabel = (m: string): string => `Tháng ${Number(m.slice(5, 7))}/${m.slice(0, 4)}`
 export function simHeadline(s: Pick<MoPhongSummary, 'doiCap' | 'soDeNghi' | 'len' | 've' | 'tien'>): string {
   const word = t('deNghi')
-  if (!s.doiCap) return `Không ${word} nào trong ${s.soDeNghi} ${word} đổi cấp duyệt.`
-  return `${s.doiCap}/${s.soDeNghi} ${word} đổi cấp duyệt: Ban Giám đốc thêm ${s.len}, bớt ${s.ve}; tổng ${money(s.tien)}.`
+  if (!s.doiCap) return `Không ${word} nào trong ${s.soDeNghi} ${word} đổi người duyệt.`
+  const more = [s.len && `thêm ${s.len}`, s.ve && `bớt ${s.ve}`].filter(Boolean).join(', ')
+  return `${s.doiCap} trong ${s.soDeNghi} ${word} đổi người duyệt: Ban Giám đốc duyệt ${more}. Tổng ${money(s.tien)}.`
 }
 export const SIM_NOTE = 'Mô phỏng chỉ cho biết ai sẽ duyệt theo quy tắc mới, không đoán người đó có duyệt hay không. Không có gì được ghi lại hay thay đổi.'
