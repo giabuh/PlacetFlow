@@ -3,7 +3,7 @@
      (App.vue, and the BFF again). -->
 <script setup lang="ts">
 import { ref, reactive, computed, inject, nextTick, watch, onMounted } from 'vue'
-import type { RoleAdminResponse, RoleAdminRow } from '../../../../server/org/types.ts'
+import type { RoleAdminResponse, RoleAdminRow, UnitsResponse } from '../../../../server/org/types.ts'
 import { api } from '../../core/api.ts'
 import type { ApiError } from '../../core/api-error.ts'
 import { RUN, RELOAD } from '../../core/run.ts'
@@ -11,8 +11,8 @@ import { routeOf } from '../../core/router.ts'
 import { pages, pagesOfRole } from '../../layout/nav.ts'
 import { toast } from '../../ui/toast.ts'
 import { input } from '../../ui/classes.ts'
-import { t } from '../../core/terms.ts'
-import { ADMIN_RIGHTS, isAdminRight } from './people.ts'
+import { t, T } from '../../core/terms.ts'
+import { FULL, FULL_ROLE, isAdminRight } from './people.ts'
 import UiPageHeader from '../../ui/UiPageHeader.vue'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
@@ -21,6 +21,7 @@ import UiAlert from '../../ui/UiAlert.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
 import UiRow from '../../ui/UiRow.vue'
+import UiSelect from '../../ui/UiSelect.vue'
 
 type RoleFormMode = 'add' | 'edit' | 'name'
 
@@ -30,12 +31,14 @@ const run = inject(RUN)!
 
 const rows = ref<RoleAdminRow[]>([])
 const unlabeled = ref<string[]>([])
+const units = ref<string[]>([])
 const loaded = ref(false)
 const failed = ref('')
 
 const load = () => run('Đang tải…', async () => {
   try {
-    const answer = await api<RoleAdminResponse>('/role-admin')
+    const [answer, known] = await Promise.all([api<RoleAdminResponse>('/role-admin'), api<UnitsResponse>('/units')])
+    units.value = known.rows.map((u) => u.ten)
     rows.value = answer.rows
     unlabeled.value = answer.unlabeled
     loaded.value = true
@@ -49,12 +52,12 @@ const columns = computed(() => [
   { key: 'actions', label: 'Thao tác', actions: true },
 ])
 // Why a role is there, when its name alone does not say it.
-const about = (r: RoleAdminRow) => (r.kind === 'unit' ? `Nhóm duyệt của ${r.phong_ban || r.unit}, đổi tên cùng ${t('donVi')} đó` : isAdminRight(r.ma) ? 'Quyền quản trị' : r.phong_ban !== r.ten ? r.phong_ban : '')
+const about = (r: RoleAdminRow) => (r.kind === 'unit' ? `Nhóm duyệt của ${r.phong_ban || r.unit}, đổi tên cùng ${t('donVi')} đó` : isAdminRight(r.ma) || r.ma === FULL_ROLE ? 'Quyền quản trị' : r.phong_ban !== r.ten ? r.phong_ban : '')
 
 // What it lets somebody do, from the menu and from the processes in use.
 const SOME = 3
 function does(r: RoleAdminRow): string {
-  if (r.ma === 'admin') return ADMIN_RIGHTS.find((x) => x.ma === r.ma)!.opens
+  if (r.ma === FULL_ROLE) return FULL.opens
   const opened = pagesOfRole(r.ma, { reviewer: !!r.phong_ban, head: r.kind === 'unit' })
   const steps = r.steps ?? []
   const said = [
@@ -69,11 +72,15 @@ function does(r: RoleAdminRow): string {
 // --- add / rename / name ---
 const form = reactive({ ma: '', ten: '', phong_ban: '' })
 const editing = ref<RoleFormMode | null>(null)
+// The group of a role may be a name that is no unit (any longer): only the role that has it keeps the choice.
+const own = ref('')
+const groups = computed(() => [{ value: '', label: `Không thuộc ${t('donVi')} nào` }, ...[...new Set([...own.value ? [own.value] : [], ...units.value])].map((ten) => ({ value: ten, label: ten }))])
 const formError = ref('')
 const missing = ref('')
 
 function openForm(mode: RoleFormMode, row?: { ma: string; ten?: string; phong_ban?: string }) {
   Object.assign(form, { ma: row?.ma ?? '', ten: row?.ten ?? '', phong_ban: row?.phong_ban ?? '' })
+  own.value = form.phong_ban
   formError.value = missing.value = ''
   editing.value = mode
 }
@@ -130,7 +137,7 @@ watch(inject(RELOAD)!, load)
     <div class="flex flex-col gap-4">
       <UiAlert v-if="formError" tone="error">{{ formError }}</UiAlert>
       <UiField id="role-name" v-slot="{ attrs }" label="Tên vai trò" required :error="missing"><input id="role-name" v-bind="attrs" v-model="form.ten" :class="input" maxlength="100" autocomplete="off" placeholder="ví dụ Thủ quỹ" /></UiField>
-      <UiField id="role-group" label="Phòng, nhóm" :hint="`Có tên phòng thì vai trò này là một nhóm duyệt của phòng đó. Để trống nếu người giữ chỉ gửi ${t('deNghi')}.`"><input id="role-group" v-model="form.phong_ban" :class="input" maxlength="80" autocomplete="off" /></UiField>
+      <UiField id="role-group" :label="T('donVi')" :hint="`Có ${t('donVi')} thì người giữ vai trò này cùng duyệt cho ${t('donVi')} đó. Không có thì họ chỉ gửi ${t('deNghi')}.`"><UiSelect id="role-group" v-model="form.phong_ban" :options="groups" /></UiField>
     </div>
   </UiDialog>
 </template>

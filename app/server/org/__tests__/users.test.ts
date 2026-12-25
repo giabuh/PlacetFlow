@@ -130,6 +130,16 @@ test('list hides service accounts and foreign roles', async (t) => {
   assert.equal(total, 2)
 })
 
+test('the account that may do everything is told apart, and that is neither given nor taken here (K2.1)', async (t) => {
+  const it = 'aaaaaaaa-0000-4000-8000-000000000001'
+  const h = await harness(t, { users: [{ id: it, username: 'admin', firstName: 'A', lastName: 'B', email: 'a@x.vn', roles: ['admin', 'nhan-vien'] }] })
+  assert.deepEqual((await h.call('GET', '/api/users')).json().rows.map((r: UserListRow) => [r.roles, r.full]), [[['nhan-vien'], true]])
+  const put = (roles: string[]) => h.call('PUT', `/api/users/${it}`, { firstName: 'A', lastName: 'B', email: 'a@x.vn', roles })
+  assert.equal((await put(['nhan-vien', 'admin'])).statusCode, 400)
+  assert.equal((await put(['nhan-vien'])).statusCode, 200)
+  assert.ok(!h.calls.some((c) => c.method === 'DELETE' && c.path.includes('role-mappings')), 'saving without it does not take it away')
+})
+
 const uid = (n: number) => `aaaaaaaa-0000-4000-8000-${String(n).padStart(12, '0')}`
 const CROWD: TestUser[] = [
   { id: uid(1), username: 'binh', firstName: 'Bình', lastName: 'Đặng Thị', email: 'b@x.vn', roles: ['nhan-vien'] },

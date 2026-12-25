@@ -58,17 +58,17 @@ export const USERS: Record<string, MockUser> = {
   ht: { sub: 'u-ht', name: 'Vũ Quản Trị', preferred_username: 'qt.hethong', realm_access: { roles: ['quan-tri-he-thong'] } },
 }
 
-export type MockManagedUser = { id: string; username: string; firstName: string; lastName: string; email: string; enabled: boolean; roles: string[]; unit: string | null; title: string; hasPassword: boolean | null }
+export type MockManagedUser = { id: string; username: string; firstName: string; lastName: string; email: string; enabled: boolean; roles: string[]; unit: string | null; title: string; hasPassword: boolean | null; full: boolean }
 // Keycloak accounts for the user administration page (the BFF's /api/users): the signed-in `ht` first, then 24 more.
 const FIRST = ['An', 'Bình', 'Châu', 'Dũng', 'Giang', 'Hà', 'Khoa', 'Lan', 'Minh', 'Nam', 'Oanh', 'Phúc']
 export const managedUsers = (): MockManagedUser[] => [
-  { id: 'u-ht', username: 'qt.hethong', firstName: 'Quản Trị', lastName: 'Vũ', email: 'qt.hethong@example.vn', enabled: true, roles: ['quan-tri-he-thong'], unit: null, title: '', hasPassword: true },
+  { id: 'u-ht', username: 'qt.hethong', firstName: 'Quản Trị', lastName: 'Vũ', email: 'qt.hethong@example.vn', enabled: true, roles: ['quan-tri-he-thong'], unit: null, title: '', hasPassword: true, full: false },
   ...Array.from({ length: 24 }, (_, i) => ({
     id: `u-${i + 1}`, username: `nv.${String(i + 1).padStart(3, '0')}`, firstName: FIRST[i % FIRST.length], lastName: i % 2 ? 'Trần Thị' : 'Nguyễn Văn',
     email: i % 5 === 4 ? '' : `nv.${String(i + 1).padStart(3, '0')}@example.vn`, enabled: i % 7 !== 6,
     roles: [['nhan-vien'], ['nhan-vien', 'tp-hcth'], ['quan-tri-quy-trinh'], ['ma-la-chua-co']][i % 4],
     ...({ 1: { unit: 'hcth', title: 'Trưởng phòng' }, 2: { unit: 'cnpm', title: 'Giảng viên' }, 3: { unit: 'qtvt', title: 'Nhân viên' } } as Record<number, { unit: string | null; title: string }>)[i] ?? { unit: null, title: '' },
-    hasPassword: i !== 4,
+    hasPassword: i !== 4, full: false, ...i === 23 && { username: 'admin', firstName: 'viên', lastName: 'Quản trị', email: 'admin@example.vn', roles: [], full: true },
   })),
 ]
 export const NOT_SYSTEM_ADMIN = 'Chỉ quản trị hệ thống được dùng chức năng này'

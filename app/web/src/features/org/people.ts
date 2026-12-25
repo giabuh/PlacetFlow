@@ -28,8 +28,10 @@ export function personErrors(f: PersonForm, adding: boolean): FormErrors<keyof P
 export const ADMIN_RIGHTS: { ma: string; opens: string }[] = [
   { ma: 'quan-tri-he-thong', opens: 'Thêm và khóa tài khoản, giao mọi vai trò, đổi tên và cách gọi của tổ chức, cài tiện ích, xem trạng thái hệ thống.' },
   { ma: 'quan-tri-quy-trinh', opens: 'Tạo, sửa và đưa quy trình vào sử dụng, tạo sổ dữ liệu, đọc nhật ký quyết định.' },
-  { ma: 'admin', opens: 'Có mọi vai trò trong hệ thống, kể cả duyệt thay các đơn vị.' },
 ]
+// The account that may do everything: said, never offered. Who installs the system gives it, outside this page.
+export const FULL_ROLE = 'admin'
+export const FULL = { name: 'Toàn quyền', opens: 'Có mọi vai trò trong hệ thống, kể cả duyệt thay các đơn vị. Chỉ người cài hệ thống đổi được quyền này.' }
 export const isAdminRight = (ma: string): boolean => ADMIN_RIGHTS.some((r) => r.ma === ma)
 
 // What everybody holds says the least, so it stands last.

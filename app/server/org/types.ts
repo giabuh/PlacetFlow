@@ -162,6 +162,7 @@ export type UserListRow = UserRow & {
   unit: string | null
   title: string
   hasPassword: boolean | null // null: not known
+  full: boolean // may do everything (realm role admin): shown, never among `roles`, because it is not given or taken here
 }
 
 // `password` only when the caller asked for one: shown once, null when it could not be set.

@@ -11,7 +11,7 @@ import { input } from '../../ui/classes.ts'
 import { roleName, type RoleCatalogItem } from '../../layout/nav.ts'
 import { t, T } from '../../core/terms.ts'
 import { debounce } from '../../core/debounce.ts'
-import { nameOf, rolesInOrder } from './people.ts'
+import { FULL, nameOf, rolesInOrder } from './people.ts'
 import HandOver, { type Handed } from './HandOver.vue'
 import MoveIn from './MoveIn.vue'
 import PersonSheet from './PersonSheet.vue'
@@ -103,7 +103,7 @@ const places = computed(() => [
 // Someone on the staff list of the unit whom this list, which holds accounts, cannot show.
 const noAccount = computed(() => (unit.value && loaded.value && !failed.value && !narrowed.value ? Math.max(0, unit.value.members - total.value) : 0))
 
-const table = computed(() => rows.value.map((r) => { const list = rolesInOrder(r).map((c) => roleName(c, props.roles)); return { ...r, name: nameOf(r), shownRoles: props.roles ? list.slice(0, 2) : [], moreRoles: props.roles ? list.slice(2) : [] } }))
+const table = computed(() => rows.value.map((r) => { const list = [...r.full ? [FULL.name] : [], ...rolesInOrder(r).map((c) => roleName(c, props.roles))]; return { ...r, name: nameOf(r), shownRoles: props.roles ? list.slice(0, 2) : [], moreRoles: props.roles ? list.slice(2) : [] } }))
 const columns = [
   { key: 'person', label: 'Người', primary: true, class: 'w-2/5 min-w-48 wrap-anywhere' },
   { key: 'unit', label: `${T('donVi')} và chức vụ`, class: 'min-w-36 wrap-anywhere' },
@@ -229,7 +229,7 @@ const me = kc.tokenParsed!.sub
               </span>
               <span class="block text-small text-fog">{{ [row.username, row.email].filter(Boolean).join(' · ') }}</span>
             </template>
-            <template #cell-unit="{ row }"><template v-if="row.unit">{{ unitName(row.unit) }}<span class="block text-small text-fog">{{ row.title }}</span></template><span v-else class="text-fog">Chưa có</span></template>
+            <template #cell-unit="{ row }"><template v-if="row.unit">{{ unitName(row.unit) }}<span class="block text-small text-fog">{{ row.enabled || !row.title ? row.title : `Trước khi khóa: ${row.title}` }}</span></template><span v-else class="text-fog">Chưa có</span></template>
             <template #cell-roles="{ row }">{{ row.shownRoles.join(', ') || (roles ? 'Chưa có' : '') }}<span v-if="row.moreRoles.length" class="text-fog" :title="row.moreRoles.join(', ')"> +{{ row.moreRoles.length }}<span class="sr-only"> vai trò: {{ row.moreRoles.join(', ') }}</span></span></template>
           </UiTable>
           <template v-else-if="!failed">

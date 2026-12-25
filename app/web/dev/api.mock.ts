@@ -912,7 +912,7 @@ function usersRoute(route: string, method: string, body: Record<string, unknown>
     const words = plain(sp.get('q') ?? '').split(/\s+/).filter(Boolean)
     const unit = sp.get('unit'), role = sp.get('role'), only = sp.get('state')
     const all = state.users.filter((u) => { const hay = plain(`${u.lastName} ${u.firstName} ${u.username} ${u.email}`)
-      return words.every((w) => hay.includes(w)) && (unit === null || (u.unit ?? '') === unit) && (!role || u.roles.includes(role)) && (only !== 'locked' || !u.enabled) && (only !== 'admin' || u.roles.some((r) => ADMIN_ROLES.includes(r))) })
+      return words.every((w) => hay.includes(w)) && (unit === null || (u.unit ?? '') === unit) && (!role || u.roles.includes(role)) && (only !== 'locked' || !u.enabled) && (only !== 'admin' || u.full || u.roles.some((r) => ADMIN_ROLES.includes(r))) })
     const from = ((Number(sp.get('page')) || 1) - 1) * 20
     return { rows: all.slice(from, from + 20), total: all.length }
   }
@@ -932,10 +932,10 @@ function usersRoute(route: string, method: string, body: Record<string, unknown>
   if (method === 'POST' && !id) {
     if (state.users.some((u) => u.username === body.username || u.email === body.email)) throw apiError(409, { message: 'Tên đăng nhập hoặc email đã được dùng' })
     const { unit, title, firstPassword, ...rest } = body
-    const user: F.MockManagedUser = { id: `u-${crypto.randomUUID()}`, enabled: true, ...rest as { username: string; firstName: string; lastName: string; email: string }, roles: (body.roles as string[]).filter((r) => !managed.has(r)), unit: null, title: '', hasPassword: !!firstPassword && params.get('fail') !== 'first-password', ...staff(false) }
+    const user: F.MockManagedUser = { id: `u-${crypto.randomUUID()}`, enabled: true, ...rest as { username: string; firstName: string; lastName: string; email: string }, roles: (body.roles as string[]).filter((r) => !managed.has(r)), unit: null, title: '', full: false, hasPassword: !!firstPassword && params.get('fail') !== 'first-password', ...staff(false) }
     state.users.push(user)
     if (params.get('fail') === 'create-lost') throw noAnswer(true) // ?fail=create-lost: made, and the answer lost on the way
-    const { unit: _, title: __, hasPassword, ...made } = user
+    const { unit: _, title: __, full: ___, hasPassword, ...made } = user
     return firstPassword ? { ...made, password: hasPassword ? 'm4kt-7xqe-hd2p' : null } : made // ?fail=first-password: made without one
   }
   const user = state.users.find((u) => u.id === id)
