@@ -103,7 +103,7 @@ const CASES: [string, RecordLink, LinkBook | null, 'register' | 'code' | number]
 ]
 for (const [code, record, b, place] of CASES) test('problem ' + code + ' shows at its control, in the words of the Canvas', () => {
   const g = made(record)
-  const full = b && { ...b, owner: 'a', revision: 1, reader: null, editor: null }
+  const full = b && { ...b, owner: 'a', revision: 1, readers: [], editor: null }
   assert.deepEqual(checkRecordLink(g.process.workspace!, START, full ?? undefined, ['phone']).map((p) => p.code), [code])
   const { columns, ...rest } = linkIssues(g, b)
   const said = { ...rest, ...columns } as Record<string, string>

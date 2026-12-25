@@ -23,7 +23,7 @@ const values = { title: 'Đề nghị', ma: ' ĐT-01 ', ten: 'An', soLuong: 3 }
 async function fixture(t: TestContext, xml = xmlOf(linked)) {
   const state = {
     reserve: { state: 'reserved', id: LINK, code: 'ĐT-01', created: true, differences: [] } as Record<string, unknown>,
-    book: { id: BOOK, name: 'Sổ A', owner: 'chu-so', reader: null, editor: null, parent: null, revision: 4,
+    book: { id: BOOK, name: 'Sổ A', owner: 'chu-so', readers: [], editor: null, parent: null, revision: 4,
       fields: [{ name: 'Tên', type: 'text', required: true }, { name: 'Số lượng', type: 'number', required: false }] } as Record<string, unknown> | null,
     start: null as Error | null, known: [] as unknown[], lookup: null as Error | null, attach: [] as (Error | 'gone')[], takeOver: 'wait', afterEnded: null as Record<string, unknown> | null, calls: [] as { path: string; body: Json }[],
   }

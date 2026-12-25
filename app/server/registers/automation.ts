@@ -3,12 +3,13 @@ import type { FastifyInstance } from 'fastify'
 import type { Ctx } from '../index.ts'
 import type { AuthPlugin, AuthUser } from '../infra/platform.ts'
 import { HttpError } from '../errors.ts'
-import { columns } from './inspection-list.ts'
+import { columns, LEADS } from './inspection-list.ts'
 import { access, cell, fail, type Book } from './model.ts'
 import { asReader, staffList } from './service.ts'
 
 export type Rule = {
   due: number
+  before?: number // days before that day; none: on the day
   team: number
   api: string | null
   webhook: string | null
@@ -30,10 +31,12 @@ const exact = (v: unknown, keys: string): v is Record<string,unknown> =>
   !!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).sort().join(',') === keys
 
 export function rule(book: Book, value: unknown): Rule {
-  if (!exact(value,'api,data,due,plugin,schedule,team,webhook,workflow')) return fail('Kiểm tra cấu hình tự động.')
-  const { due, team, api, webhook, plugin, data, workflow, schedule } = value
+  const keys = 'api,data,due,plugin,schedule,team,webhook,workflow'
+  if (!exact(value,keys) && !exact(value,keys.replace(',data',',before,data'))) return fail('Kiểm tra cấu hình tự động.')
+  const { before = 0, due, team, api, webhook, plugin, data, workflow, schedule } = value
   if (typeof due !== 'number' || typeof team !== 'number' || typeof data !== 'boolean' || typeof workflow !== 'boolean')
     return fail('Kiểm tra cấu hình tự động.')
+  if (!LEADS.includes(before as number)) return fail('Chọn nhắc đúng ngày, hoặc trước 7, 14 hay 30 ngày.')
   columns(book.fields,{due,team})
   if ((api !== null && !identifier(api)) || (webhook !== null && !identifier(webhook)) ||
       (plugin !== null && (!exact(plugin,'id,version') || !identifier(plugin.id) || !identifier(plugin.version))))

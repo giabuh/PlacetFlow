@@ -35,7 +35,7 @@ async function fixture(t: TestContext, user: string) {
     gw: async (_t: string, path: string, opts: GwOptions = {}) => {
       if (path === '/data/nguon_du_lieu') return Object.values(SOURCES)
       if (path.startsWith('/data/vai_tro')) return ['ctsv', 'phong-dao-tao', 'sinh-vien'].map((ma) => ({ ma, ten: ma, phong_ban: '' }))
-      if (path.startsWith('/data/register_book')) return [{ id: BOOK, name: 'Sổ A', owner: state.owner, reader: null, editor: null, parent: null, revision: 1,
+      if (path.startsWith('/data/register_book')) return [{ id: BOOK, name: 'Sổ A', owner: state.owner, readers: [], editor: null, parent: null, revision: 1,
         fields: [{ name: 'Tên', type: 'text', required: true }, { name: 'Số', type: 'number', required: false }] }]
       if (path.startsWith('/data/register_workflow')) return state.grants
       if (path === '/data/rpc/register_allow') { state.allowed.push(opts.body); state.order.push('allow'); return state.owner === user || state.grants.length > 0 }

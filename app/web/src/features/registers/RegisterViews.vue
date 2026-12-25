@@ -3,6 +3,7 @@
      bookmark find them again; what is searched does not, as everywhere. -->
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, onMounted, provide, ref } from 'vue'
+import type { Notice } from '../../../../server/registers/automation.ts'
 import { controlled, lifecycle, showCell, statusOptions, type Entry, type Sheet } from '../../../../server/registers/model.ts'
 import type { FlowField } from '../../../../server/studio/app.ts'
 import type { RecordPage } from '../../../../server/workspaces/types.ts'
@@ -26,7 +27,7 @@ import RecordCalendar from '../workspace/blocks/RecordCalendar.vue'
 import { PAGE, type PageContext } from '../workspace/context.ts'
 import { stateTone } from './rows.ts'
 
-const props = defineProps<{ sheet: Sheet }>()
+const props = defineProps<{ sheet: Sheet; dues?: Notice[] }>()
 const navigate = inject(NAVIGATE)!
 const route = inject(ROUTE)!
 const query = computed(() => route.value.query)
@@ -73,9 +74,11 @@ onMounted(() => { media = globalThis.matchMedia?.('(min-width: 760px)'); measure
 onBeforeUnmount(() => media?.removeEventListener('change', measure))
 provide(PAGE, computed(() => ({ device: wide.value ? 'desktop' : 'phone' }) as PageContext))
 const day = computed(() => dates.value.find(({ i }) => String(i) === query.value.ngay) ?? dates.value[0])
+// A row that waits for this person says so on its day, as the reminder counts it.
+const waits = (r: Entry, i: number) => !!props.dues?.some((n) => n.item === r.id && n.due === r.fields[i])
 const calendar = computed(() => {
   const field = { id: 'ngay', name: day.value!.field.name, type: 'date' } as FlowField
-  return { fields: [field], found: { rows: rows.value.map((r) => ({ id: r.id, title: [r.code, main(r)].filter(Boolean).join(' · '), startedAt: '', values: { ngay: String(r.fields[day.value!.i]) } })) } as unknown as RecordPage }
+  return { fields: [field], found: { rows: rows.value.map((r) => ({ id: r.id, title: [r.code, main(r)].filter(Boolean).join(' · '), startedAt: '', taskId: waits(r, day.value!.i) ? r.id : null, values: { ngay: String(r.fields[day.value!.i]) } })) } as unknown as RecordPage }
 })
 </script>
 
