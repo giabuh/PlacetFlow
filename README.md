@@ -79,9 +79,9 @@ AI chỉ chuẩn bị, người quyết định: trợ lý không tự gửi, kh
 | `giamdoc` | Ban Giám đốc (mở Hộp đen quyết định, in Tờ căn cứ) | `placet@123` |
 
 <p align="center">
-  <img src="docs/design/anh-duyet-ho-so.png" alt="Trưởng phòng duyệt đề nghị mua sắm kèm gợi ý của trợ lý và bảng tác động ngân sách"/>
+  <img src="docs/design/demo-luong-duyet.webp" alt="Một đề nghị mua sắm đi trọn vòng: nhân viên gửi, trưởng phòng duyệt với gợi ý của trợ lý và ngân sách trước mặt, Ban Giám đốc mở hộp đen quyết định và in tờ căn cứ"/>
   <br/>
-  <sub>Trưởng phòng mở một đề nghị: gợi ý của trợ lý ở trên, tác động ngân sách ở bên phải</sub>
+  <sub>Nhân viên gửi đề nghị → trưởng phòng duyệt với gợi ý của trợ lý và ngân sách trước mặt → Ban Giám đốc kiểm tra hộp đen và in tờ căn cứ</sub>
 </p>
 
 <table>

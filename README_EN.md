@@ -80,9 +80,9 @@ The AI prepares, people decide: the assistant never submits, approves or changes
 
 
 <p align="center">
-  <img src="docs/design/anh-duyet-ho-so.png" alt="Department head reviewing a procurement request with the assistant's suggestions and the budget impact panel"/>
+  <img src="docs/design/demo-luong-duyet.webp" alt="One procurement request end to end: an employee submits it, the department head approves with the assistant's suggestions and the budget in view, the director opens the decision black box and prints the basis sheet"/>
   <br/>
-  <sub>A department head opens a request: the assistant's suggestions on top, budget impact on the right</sub>
+  <sub>An employee submits → the department head approves with the assistant's suggestions and the budget in view → the director checks the decision black box and prints the basis sheet</sub>
 </p>
 
 <table>
