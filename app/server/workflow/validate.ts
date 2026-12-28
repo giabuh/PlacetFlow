@@ -8,7 +8,7 @@ import { HttpError } from '../errors.ts'
 import { availableTemplates } from './templates.ts'
 import { DEVICE_KINDS, NS, DI_NS, parseXml, all, byTag, walk, dataObjects, isReview, formRights, startForm, fieldKindsOf, passkeyStepsOf, fieldHints, parseLookups, parseWrite, screeningConfig, parsePlugin, hintLines, HINT_MAX } from './bpmn.ts'
 import { flowGraph, outcomeOf } from './progress.ts'
-import { defaultProblems, pathProblems, splits } from './single-path.ts'
+import { defaultProblems, pathProblems, splitsAt } from './single-path.ts'
 import { isSystemProcess } from './system.ts'
 import { EDITED, againstText, answersAgainst, openWays, rewrites, rewriteText, unapprovedText, unapprovedWays, writeUses, type Out } from './approved-way.ts'
 import { HANG_CHO, UU_TIEN_EXPR, switchProblems, bienSinhRa, personalOf, hangChoOf } from './cong-khai.ts'
@@ -624,8 +624,10 @@ function placesOf(doc: Document): { problems: string[]; warnings: string[] } {
     }
     return rewrites([...g.nodes.keys()], waysFrom, fieldsOf, id).filter((r) => !used || used.has(r.field)).map((r) => rewriteText(r, form.get(r.step)!.get(r.field) || r.field, id, nameOf))
   })
-  // On two ways at once, the end one of them comes to is not how the case ends.
-  const against = splits(doc) ? [] : answersAgainst(g.start, waysFrom, (id) => (g.nodes.get(id)!.kind === 'endEvent' ? outcomeOf(id) : null)).map((a) => againstText(a, nameOf))
+  // Behind a split another way may end the case, so only the steps every case is alone at are judged.
+  const split = splitsAt(doc), alone = new Set([g.start])
+  for (const id of alone) if (!split.has(id)) for (const to of g.next.get(id) ?? []) alone.add(to)
+  const against = answersAgainst(g.start, waysFrom, (id) => (g.nodes.get(id)!.kind === 'endEvent' ? outcomeOf(id) : null)).filter((a) => alone.has(a.step)).map((a) => againstText(a, nameOf))
   return { problems: [...paths, ...against, ...problems], warnings }
 }
 export const placeProblems = (doc: Document): string[] => placesOf(doc).problems
