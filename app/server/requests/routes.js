@@ -21,6 +21,7 @@ import { validateDraft, requestGuidance, parseRevisions } from './assistance.js'
 import { instanceProcess, shownChanges, isReview, parseTrail, escalationOf, varsOf } from './instances.js'
 import { LEVEL_LABEL } from '../ekg/format.js'
 import { checkDeviceFiles, headFrom } from './device.js'
+import { ownedBy, ownFile } from '../infra/platform.js'
 import { sealsOf } from '../ekg/hop-den-routes.js'
 import { phieuEvents } from '../ekg/phieu.js'
 
@@ -32,7 +33,7 @@ const enc = encodeURIComponent
 export function requestRoutes(app, ctx) {
 const { gw, bffToken, putFile, getFile, aiLimit, words, w, W, draftForm, suggestClarification,
   webSuggestClarification = suggestClarification, internalWebSurfaceToken, reviewContent,
-  startForm, taskForm, readTaskForm, rawXml, definitionXml, labelledSources, allowedTask, startableDefinition, requireLatest, completeTask, checkAttachment, passkeyTask, idp, ekg, ekgSync, lienThong, live } = ctx
+  startForm, taskForm, readTaskForm, rawXml, definitionXml, labelledSources, allowedTask, startableDefinition, requireLatest, completeTask, checkAttachment, passkeyTask, taskHasFile, idp, ekg, ekgSync, lienThong, live } = ctx
 
 // The catalog: what each startable process is, who may send it, its review steps from the start and what it issues.
 // managers (quanLyNhom) stays on the server: it only decides who administers the process.
@@ -109,7 +110,7 @@ app.post('/api/agent/preflight', aiLimit, async (req) => {
   if (screening) {
     const variables = { ...vars, ...Object.fromEntries(looked.map((v) => [v.name, v.value])) }
     try {
-      ai = await reviewContent({ objects: config, vars: variables, formProps: props, sources }, { log: req.log, readAttachment: (key) => readAttachment(key, { getFile }) })
+      ai = await reviewContent({ objects: config, vars: variables, formProps: props, sources }, { log: req.log, readAttachment: (key) => readAttachment(key, { getFile: ownFile(getFile, req.user.username) }) })
     } catch (e) {
       req.log.error({ err: e }, 'preflight AI unavailable')
       ai = null
@@ -132,7 +133,7 @@ app.post('/api/requests', async (req) => {
   const props = await startForm(svc, String(processId))
   const draft = validateDraft(props, values, false)
   checkAttachment(draft.values)
-  await checkDeviceFiles(headFrom(getFile), props, draft.values)
+  await checkDeviceFiles(headFrom(getFile, (res) => ownedBy(res, req.user.username)), props, draft.values)
   const variables = [...toVariables(props, draft.values), { name: 'initiator', type: 'string', value: req.user.username }]
   const pi = await gw(svc, '/workflow/runtime/process-instances', { method: 'POST', body: { processDefinitionId: processId, variables } })
   const title = variables.find((v) => v.name === 'title')?.value ?? pi.processDefinitionName ?? pi.processDefinitionId
@@ -535,15 +536,24 @@ app.post('/api/files', async (req) => {
   // An empty or dots-only name would give a key that KEY (and so the download route) refuses.
   if (!/[^.]/.test(name)) name = 'tep'
   const key = `${randomUUID()}/${name}`
-  await putFile(key, req.body, req.headers['content-type'])
+  await putFile(key, req.body, req.headers['content-type'], req.user.username)
   return { key }
 })
 
-// shortcut: anyone signed in who knows the random key can download; check the owning request when files get sensitive.
+// Read by its uploader, or with ?task=<id> by a holder of that open task whose request holds the key as a file
+// (spec 2026-11-25-quyen-doc-tep). Anyone else gets the answer a missing key gets.
 app.get('/api/files/:id/:name', async (req, reply) => {
+  const key = `${req.params.id}/${req.params.name}`
   // Only keys POST /api/files writes: certificates (documents/) and bucket listings ("." or "..") never pass.
-  if (!KEY.test(`${req.params.id}/${req.params.name}`)) throw new HttpError(404, 'Không tìm thấy tệp')
+  if (!KEY.test(key)) throw new HttpError(404, 'Không tìm thấy tệp')
   const res = await getFile(`${enc(req.params.id)}/${enc(req.params.name)}`)
+  let allowed = ownedBy(res, req.user.username)
+  try {
+    allowed ||= await taskHasFile(await bffToken(), req.user, req.query?.task, key)
+  } finally {
+    if (!allowed) await res.body?.cancel()
+  }
+  if (!allowed) throw new HttpError(404, 'Không tìm thấy tệp')
   reply.header('Content-Type', res.headers.get('content-type') ?? 'application/octet-stream')
   return reply.send(Buffer.from(await res.arrayBuffer()))
 })

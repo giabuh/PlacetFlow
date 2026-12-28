@@ -5,7 +5,7 @@ import { computed } from 'vue'
 import FileImage from './FileImage.vue'
 import { mapLink, parseLocation, photoKeys } from './capture.js'
 
-const props = defineProps({ kind: { type: String, required: true }, value: { type: String, default: '' } })
+const props = defineProps({ kind: { type: String, required: true }, value: { type: String, default: '' }, task: { type: String, default: '' } })
 const keys = computed(() => photoKeys(props.value))
 const loc = computed(() => parseLocation(props.value))
 const at = computed(() => {
@@ -16,10 +16,10 @@ const at = computed(() => {
 
 <template>
   <div v-if="kind === 'photo'" class="flex flex-wrap gap-2">
-    <FileImage v-for="k in keys" :key="k" :file-key="k" thumb />
+    <FileImage v-for="k in keys" :key="k" :file-key="k" :task="task" thumb />
     <span v-if="!keys.length" class="text-fog">Chưa có ảnh.</span>
   </div>
-  <FileImage v-else-if="kind === 'signature' && value" :file-key="value" alt="Bằng chứng xác nhận (nét ký tay)" />
+  <FileImage v-else-if="kind === 'signature' && value" :file-key="value" :task="task" alt="Bằng chứng xác nhận (nét ký tay)" />
   <p v-else-if="kind === 'location' && loc">
     {{ loc.lat.toFixed(6) }}, {{ loc.lng.toFixed(6) }}
     <span v-if="Number.isFinite(loc.acc)" class="text-fog">(sai số khoảng {{ Math.round(loc.acc) }} m)</span>

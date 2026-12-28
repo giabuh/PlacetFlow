@@ -113,9 +113,21 @@ export async function ensureBucket() {
   if (!res.ok && res.status !== 409) throw new Error(`create bucket: HTTP ${res.status}`)
 }
 
-export async function putFile(key, body, type) {
-  const res = await fetch(`${S3}/${BUCKET}/${key}`, { method: 'PUT', body, headers: { 'Content-Type': type } })
+// owner: the uploader's username, kept as object metadata (URI-encoded: fetch refuses header values outside Latin-1).
+export async function putFile(key, body, type, owner) {
+  const headers = { 'Content-Type': type, ...(owner && { [OWNER]: encodeURIComponent(owner) }) }
+  const res = await fetch(`${S3}/${BUCKET}/${key}`, { method: 'PUT', body, headers })
   if (!res.ok) throw new Error(`S3 put: HTTP ${res.status}`)
+}
+
+const OWNER = 'x-amz-meta-owner'
+// A stored file (a getFile response) uploaded by this user; a file stored before owners were recorded belongs to nobody.
+export const ownedBy = (res, username) => Boolean(username) && res?.headers?.get?.(OWNER) === encodeURIComponent(username)
+// getFile for a key the caller typed or sent: someone else's file reads as missing.
+export const ownFile = (getFile, username) => async (key) => {
+  const res = await getFile(key)
+  if (!ownedBy(res, username)) { await res?.body?.cancel?.(); throw new HttpError(404, 'Không tìm thấy tệp') }
+  return res
 }
 
 export async function getFile(key) {

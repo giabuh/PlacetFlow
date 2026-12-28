@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fitSize, photoKeys, parseLocation, canScanLive, locationError, mapLink, cleanScan } from '../capture.js'
+import { fitSize, photoKeys, parseLocation, canScanLive, locationError, mapLink, cleanScan, fileUrl } from '../capture.js'
+
+test('fileUrl: bare for the uploader, ?task= for a task holder', () => {
+  const k = '0b6f3c1e-2d4a-4b8c-9e1f-3a5b7c9d1e2f/anh.jpg'
+  assert.equal(fileUrl(k), `/files/${k}`)
+  assert.equal(fileUrl(k, ''), `/files/${k}`)
+  assert.equal(fileUrl(k, 't 1&x'), `/files/${k}?task=t%201%26x`)
+})
 
 test('fitSize caps the longest side and keeps the ratio', () => {
   assert.deepEqual(fitSize(5120, 2560), { w: 2560, h: 1280 })

@@ -9,7 +9,8 @@ import SignaturePad from './device/SignaturePad.vue'
 import LocationInput from './device/LocationInput.vue'
 import ScanInput from './device/ScanInput.vue'
 
-defineProps({ fields: { type: Array, required: true } })
+// task: the open task this form belongs to, so a reviser still sees the request's earlier photos and signature.
+defineProps({ fields: { type: Array, required: true }, task: { type: String, default: '' } })
 const values = defineModel({ type: Object, required: true })
 const emit = defineEmits(['upload'])
 // Fields people write sentences in (an opinion, a reason, a note): a box that wraps and grows with the text.
@@ -21,7 +22,7 @@ const uploaded = (key) => (key ? `Đã tải lên: ${key.split('/').pop()}` : un
 <template>
   <UiField v-for="f in fields.filter((x) => x.writable)" :key="f.id" :id="`f-${f.id}`" :label="f.name" :required="f.required"
     :wide="f.type === 'string' || !!f.device" :hint="f.id === 'attachment' ? uploaded(values[f.id]) : undefined">
-    <component :is="DEVICE[f.device]" v-if="DEVICE[f.device]" :id="`f-${f.id}`" v-model="values[f.id]" />
+    <component :is="DEVICE[f.device]" v-if="DEVICE[f.device]" :id="`f-${f.id}`" v-model="values[f.id]" v-bind="f.device === 'photo' || f.device === 'signature' ? { task } : {}" />
     <UiSelect v-else-if="f.type === 'enum'" :id="`f-${f.id}`" v-model="values[f.id]" :required="f.required"
       :options="[{ value: '', label: 'Chọn…', disabled: true }, ...f.enumValues.map((o) => ({ value: o.id, label: o.name }))]" />
     <input v-else-if="f.id === 'attachment'" :id="`f-${f.id}`" type="file" accept=".pdf,.png,.jpg,.jpeg,.txt"

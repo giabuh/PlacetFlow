@@ -125,17 +125,28 @@ test('input checks: exactly one of text and fileKey, no Điều, bad ma', async 
 })
 
 const KEY = '12345678-1234-1234-1234-123456789abc/q.pdf'
-const pdf = () => ({ arrayBuffer: async () => new TextEncoder().encode('%PDF-1.4 fake').buffer })
+const mine = new Headers({ 'x-amz-meta-owner': 'qt' })
+const pdf = (headers = mine) => ({ headers, arrayBuffer: async () => new TextEncoder().encode('%PDF-1.4 fake').buffer })
 test('a PDF: its text is split; unreadable is 400 with the reason; a full queue is 503', async (t) => {
   const ok = await harness(t, ADMIN, { getFile: async () => pdf(), pdfExtract: async () => `${V1}\n${'.'.repeat(300)}` })
   const r = await ok.call('POST', '/api/quy-che', { ten: 'Từ tệp', fileKey: KEY })
   assert.equal(r.statusCode, 200, r.body); assert.equal(ok.db.rpc[0].dieu.length, 2)
-  const bad = await harness(t, ADMIN, { getFile: async () => ({ arrayBuffer: async () => new TextEncoder().encode('hello').buffer }) })
+  const bad = await harness(t, ADMIN, { getFile: async () => ({ headers: mine, arrayBuffer: async () => new TextEncoder().encode('hello').buffer }) })
   const b = await bad.call('POST', '/api/quy-che', { ten: 'Từ tệp', fileKey: KEY })
   assert.equal(b.statusCode, 400); assert.match(b.json().message, /không phải tệp PDF/)
   const busy = await harness(t, ADMIN, { getFile: async () => pdf(), pdfExtract: async () => { throw new QueueFullError('full') } })
   const q = await busy.call('POST', '/api/quy-che', { ten: 'Từ tệp', fileKey: KEY })
   assert.equal(q.statusCode, 503); assert.equal(q.json().message, 'Đang bận đọc tệp, hãy thử lại sau ít phút')
+})
+
+test('a fileKey must be the admin\'s own upload: another person\'s or a legacy file is refused and never read', async (t) => {
+  for (const headers of [new Headers({ 'x-amz-meta-owner': 'sv1' }), new Headers()]) {
+    const h = await harness(t, ADMIN, { getFile: async () => pdf(headers), pdfExtract: async () => assert.fail('foreign file read') })
+    const r = await h.call('POST', '/api/quy-che', { ten: 'Từ tệp', fileKey: KEY })
+    assert.equal(r.statusCode, 400, r.body); assert.match(r.json().message, /không tìm thấy tệp/); assert.equal(h.db.rpc.length, 0)
+  }
+  const down = await harness(t, ADMIN, { getFile: async () => { throw new Error('S3 get: HTTP 500') } })
+  assert.equal((await down.call('POST', '/api/quy-che', { ten: 'Từ tệp', fileKey: KEY })).statusCode, 500)
 })
 
 test('proposals: stored as de-xuat from the model, from keywords when it fails, never over a settled link', async (t) => {

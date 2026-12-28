@@ -41,6 +41,9 @@ function table(spec, kinds, { key, file, fileId, name, hit, role, rows, outputs 
   }
 }
 
+// The AI spec has no passkey flag, so a step it names "… passkey / vân tay / Face ID" gets the box, never a name that promises it alone.
+const PASSKEY_NAME = /passkey|vân tay|face ?id/i
+
 export function specToGraph(input, { sources, skip = [] }) {
   const spec = { ...canonical(input ?? {}) }
   // The spec may not have passed validateSpec: items that are not objects are dropped so that nothing here throws.
@@ -121,7 +124,7 @@ export function specToGraph(input, { sources, skip = [] }) {
       }
       own.nodes.push(node(a.id, 'approval', a.name, {
         groups: a.groupFrom || !a.group?.length ? null : [...a.group], groupFrom: a.groupFrom || null, decisions,
-        exceptionNote: i === last || Boolean(a.escalateIf), confirm: null,
+        exceptionNote: i === last || Boolean(a.escalateIf), confirm: PASSKEY_NAME.test(a.name) ? 'passkey' : null,
       }, { gateway: `gwDecision${S}`, doneFlow: `done${S}` }))
       let approved
       if (i === last) approved = recheck(s, S, false, 'issue', `issueAfter${S}`)

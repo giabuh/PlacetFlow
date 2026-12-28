@@ -6,7 +6,7 @@ import UiButton from '../../../ui/UiButton.vue'
 import { api } from '../../../core/api.js'
 import FileImage from './FileImage.vue'
 
-const props = defineProps({ id: String })
+const props = defineProps({ id: String, task: { type: String, default: '' } })
 const value = defineModel({ type: String, default: '' })
 const canvas = ref(null)
 const drawn = ref(false)
@@ -93,7 +93,7 @@ function clear() {
   <div class="flex flex-col gap-2">
     <canvas v-show="!value" :id="props.id" ref="canvas" width="600" height="240" aria-label="Khung ký tay: dùng ngón tay hoặc bút để ký"
       class="aspect-5/2 w-full touch-none rounded-md border border-ash bg-canvas" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up"></canvas>
-    <FileImage v-if="value" :file-key="value" alt="Chữ ký tay đã lưu" />
+    <FileImage v-if="value" :file-key="value" :task="task" alt="Chữ ký tay đã lưu" />
     <p v-if="busy" class="text-small text-fog" role="status">Đang lưu chữ ký…</p>
     <p v-else-if="!value" class="text-small text-fog">Đây là bằng chứng xác nhận bằng nét ký tay, không phải chữ ký số.</p>
     <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>

@@ -2,7 +2,7 @@
 // Who may start a process and who may act on a task; completing a task with its approval trail.
 import { createHash } from 'node:crypto'
 import { HttpError } from '../errors.js'
-import { checkDeviceFiles, headFrom, MAX_FILE_BYTES } from './device.js'
+import { checkDeviceFiles, headFrom, instanceFiles, BAD_FILE, MAX_FILE_BYTES } from './device.js'
 import { checkStepUp } from './step-up.js'
 import { isSystemProcess, keyOf } from '../workflow/system.js'
 import { toVariables } from '../workflow/forms.js'
@@ -10,6 +10,7 @@ import { canStart } from './catalog.js'
 import { validateDraft, revisionVariables, parseRevisions } from './assistance.js'
 import { isReview, parseTrail } from './instances.js'
 import { KEY } from '../infra/pdftext.js'
+import { ownedBy } from '../infra/platform.js'
 import { ATTEMPT_VAR } from '../ekg/hop-den-outbox.js'
 
 const enc = encodeURIComponent
@@ -39,7 +40,7 @@ function isDefinitiveTaskReject(e) {
 // A key the store never gave fails only when the paper is issued, after every approval, and the request then comes back
 // to the approver forever. Stop it at the door.
 function checkAttachment(values) {
-  if (values.attachment && !KEY.test(values.attachment)) throw new HttpError(400, 'Tệp đính kèm không hợp lệ, hãy tải lại tệp')
+  if (values.attachment && !KEY.test(values.attachment)) throw new HttpError(400, BAD_FILE)
 }
 
 export function requestAccess(ctx) {
@@ -105,6 +106,22 @@ async function allowedTask(svc, user, taskId) {
   throw new HttpError(403, 'Bạn không có quyền xử lý việc này')
 }
 
+// GET /api/files ?task=: the user holds this open task and its request holds key as a file (attachment, photo, signature).
+// A task that is closed, unknown or not theirs is a plain no (the file answers 404); an outage is thrown, never a yes.
+async function taskHasFile(svc, user, taskId, key) {
+  if (typeof taskId !== 'string' || !/^[\w.:-]{1,100}$/.test(taskId)) return false
+  const task = await allowedTask(svc, user, taskId).catch((e) => {
+    if ([400, 403, 404].includes(upstreamStatusOf(e))) return null
+    throw e
+  })
+  if (!task) return false
+  const [vars, info] = await Promise.all([
+    gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}/variables`),
+    deviceInfoOf(svc, task.processDefinitionId),
+  ])
+  return instanceFiles(info.deviceFields, Object.fromEntries(vars.map((v) => [v.name, v.value]))).has(key)
+}
+
 // Returns the definition when the user may start it; hidden processes answer 403 on every route.
 async function startableDefinition(svc, user, processId) {
   const [def, links] = await Promise.all([
@@ -148,7 +165,8 @@ async function completeTask(svc, user, task, values, { troLy } = {}) {
   const previous = Object.fromEntries(vars.map((v) => [v.name, v.value]))
   const draft = validateDraft(props, values, false, { previous })
   checkAttachment(draft.values)
-  await checkDeviceFiles(headFrom(getFile), props, draft.values)
+  // A file the request already holds stays attachable (a revision keeps earlier files, legacy ones included).
+  await checkDeviceFiles(headFrom(getFile, (res) => ownedBy(res, user.username)), props, draft.values, instanceFiles(info.deviceFields, previous))
   let variables = toVariables(props, draft.values, { previous })
   const decidedAt = hopDenOutbox?.nowIso ? hopDenOutbox.nowIso() : new Date().toISOString()
   if (!isReview(props)) {
@@ -291,5 +309,5 @@ async function completeTask(svc, user, task, values, { troLy } = {}) {
   }
 }
 
-return { allowedTask, readTaskForm, startableDefinition, requireLatest, completeTask, checkAttachment, passkeyTask }
+return { allowedTask, readTaskForm, startableDefinition, requireLatest, completeTask, checkAttachment, passkeyTask, taskHasFile }
 }

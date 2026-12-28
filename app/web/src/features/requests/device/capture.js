@@ -17,6 +17,9 @@ export function photoKeys(value) {
   }
 }
 
+// A task holder reads a request's file through the task; the uploader reads it bare (GET /api/files).
+export const fileUrl = (key, task) => `/files/${key}${task ? `?task=${encodeURIComponent(task)}` : ''}`
+
 export function parseLocation(text) {
   try {
     const o = JSON.parse(text)

@@ -3,17 +3,19 @@
 <script setup>
 import { onBeforeUnmount, ref, watchEffect } from 'vue'
 import { api } from '../../../core/api.js'
+import { fileUrl } from './capture.js'
 
-const props = defineProps({ fileKey: { type: String, required: true }, alt: { type: String, default: 'Ảnh đã tải lên' }, thumb: Boolean })
+const props = defineProps({ fileKey: { type: String, required: true }, alt: { type: String, default: 'Ảnh đã tải lên' }, thumb: Boolean, task: { type: String, default: '' } })
 const url = ref('')
 const failed = ref(false)
 let live = ''
 let gone = false
 watchEffect(async () => {
   const key = props.fileKey
+  const path = fileUrl(key, props.task)
   failed.value = false
   try {
-    const blob = await api(`/files/${key}`)
+    const blob = await api(path)
     if (key !== props.fileKey || gone) return
     if (live) URL.revokeObjectURL(live)
     live = url.value = URL.createObjectURL(blob)
